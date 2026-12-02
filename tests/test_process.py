@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 
 import pytest
@@ -41,3 +42,20 @@ async def test_timeout_terminates_child_process() -> None:
         await run_json_process(
             "tests.fake_parser", "sleep", {}, timeout=0.1, env=os.environ.copy()
         )
+
+
+@pytest.mark.asyncio
+async def test_task_cancellation_terminates_child_process() -> None:
+    task = asyncio.create_task(
+        run_json_process(
+            "tests.fake_parser",
+            "sleep",
+            {},
+            timeout=10,
+            env=os.environ.copy(),
+        )
+    )
+    await asyncio.sleep(0.2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task

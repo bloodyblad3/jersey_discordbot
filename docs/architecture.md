@@ -61,9 +61,10 @@ during ordinary parser or bot restarts.
 `jersey.parsers.rss` is transport- and Discord-independent. It normalizes RSS
 and Atom records into `FeedEntry` values. The async HTTP helper reuses the
 caller-owned `aiohttp.ClientSession`, applies a request timeout, limits
-concurrency, retries transient failures with exponential backoff and supports
-ETag / Last-Modified conditional requests. HTTP validators are stored in the
-parser state database. Feedparser parsing is moved to a worker thread.
+response size and concurrency, retries transient failures with exponential
+backoff and supports ETag / Last-Modified conditional requests. HTTP validators
+are stored in the parser state database. Feedparser parsing is moved to a
+worker thread.
 
 The existing production source is the Fetchlayer RSS endpoint for each
 configured subreddit. There were no separate general-purpose RSS subscriptions

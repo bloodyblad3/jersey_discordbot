@@ -21,15 +21,10 @@ RELEVANT_KEYWORDS = (
 )
 
 
-def is_relevant(entry: FeedEntry, allowed_flairs: list[str] | None = None) -> bool:
-    """Preserve Jersey's keyword filter and apply configured flair allow-lists."""
+def is_relevant(entry: FeedEntry) -> bool:
+    """Keep the original Jersey title-keyword filter unchanged."""
     title = entry.title.casefold()
-    if not any(keyword in title for keyword in RELEVANT_KEYWORDS):
-        return False
-    allowed = {flair.casefold() for flair in (allowed_flairs or [])}
-    if allowed and not allowed.intersection(category.casefold() for category in entry.categories):
-        return False
-    return True
+    return any(keyword in title for keyword in RELEVANT_KEYWORDS)
 
 
 def _feed_key(feed: dict[str, Any]) -> str:
@@ -55,6 +50,8 @@ async def fetch_reddit_posts(
     concurrency: int = 5,
 ) -> list[dict[str, Any]]:
     """Fetch configured subreddit RSS feeds and return durably queued, leased posts."""
+    if not feeds:
+        return store.claim_pending()
     if not token:
         raise ValueError("FETCHLAYER_TOKEN is required to fetch Reddit feeds")
 
@@ -101,7 +98,7 @@ async def fetch_reddit_posts(
             for entry in entries:
                 if cursor and entry.id == cursor:
                     break
-                if is_relevant(entry, list(feed.get("allowed_flairs") or [])):
+                if is_relevant(entry):
                     selected.append(entry)
                 if len(selected) >= limit:
                     break
@@ -111,7 +108,17 @@ async def fetch_reddit_posts(
                     store.enqueue(feed_key, _normalise_post(feed, entry))
                 store.set_cursor(feed_key, selected[0].id)
 
-        await asyncio.gather(*(fetch_one(feed) for feed in feeds))
+        results = await asyncio.gather(
+            *(fetch_one(feed) for feed in feeds),
+            return_exceptions=True,
+        )
+        for feed, result in zip(feeds, results, strict=True):
+            if isinstance(result, BaseException):
+                log.error(
+                    "Unexpected parser error for configured subreddit %s (%s)",
+                    feed.get("subreddit", "<unknown>"),
+                    type(result).__name__,
+                )
     return store.claim_pending()
 
 

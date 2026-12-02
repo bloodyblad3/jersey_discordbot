@@ -9,9 +9,9 @@ Jersey публикует отфильтрованные новости из в�
 
 - Получение новых публикаций из настроенных subreddit’ов через существующий
   Fetchlayer RSS endpoint.
-- Фильтрация по ключевым словам (`patch`, `update`, `hotfix`, `version`,
-  `announcement`, `notes`, `balance`, `nerf`, `buff`, `dlc` и др.) и
-  необязательным allow-list flairs.
+- Фильтрация по исходному набору ключевых слов в заголовке (`patch`, `update`,
+  `hotfix`, `version`, `announcement`, `notes`, `balance`, `nerf`,
+  `buff`, `dlc` и др.).
 - Публикация в назначенный канал сервера с красной embed-палитрой Jersey.
 - Настраиваемые embed-сообщения, роли за реакции и ручная выдача ролей.
 - Создание приватных текстовых каналов для выбранной роли.
@@ -30,7 +30,7 @@ src/jersey/
 ├── cogs/                  # admin, reaction roles, slash commands, Reddit scheduler
 ├── parsers/rss.py         # transport-independent RSS/Atom normalization + async HTTP
 ├── reddit_parser/         # standalone CLI; no Discord imports
-│   ├── client.py          # Fetchlayer requests and keyword/flair filtering
+│   ├── client.py          # Fetchlayer requests and keyword filtering
 │   ├── state.py           # SQLite queue, cursor, HTTP cache and leases
 │   └── cli.py             # JSON stdin/stdout contract
 ├── services/process.py    # safe async child-process adapter
@@ -89,7 +89,7 @@ Example initial feeds:
 
 ```dotenv
 REDDIT_FEEDS_JSON='[
-  {"subreddit":"DotA2","channel_id":111111111111111111,"allowed_flairs":["Update","Patch","Article"]}
+  {"subreddit":"DotA2","channel_id":111111111111111111}
 ]'
 ```
 
@@ -108,7 +108,7 @@ Do not commit `.env` or paste credentials into issue reports.
    `/setup_reddit` or `REDDIT_FEEDS_JSON`.
 
 Only the non-privileged Guilds and Guild Reactions Gateway intents are enabled.
-Message Content and the privileged Members intent are not required.
+Message Content and the privileged Members intent are not requested.
 
 ## Running the bot
 
@@ -138,10 +138,10 @@ The existing commands are available as slash commands:
 The Reddit Cog starts its task after Discord is ready and polls every **15
 minutes**. On each cycle:
 
-1. The bot serializes configured feed IDs, channels and filters as JSON.
+1. The bot serializes configured feed IDs and channels as JSON.
 2. A separate Python process fetches the configured subreddit RSS endpoints.
-3. The parser normalizes records, applies the existing keyword filter and
-   optional flair allow-list, and stores new posts in its SQLite queue.
+3. The parser normalizes records, applies the original title keyword filter and
+   stores new posts in its SQLite queue.
 4. The parser returns only leased, structured post records over stdout.
 5. The bot builds Jersey embeds and sends them to configured channels.
 6. Successful and already-recorded deliveries are acknowledged; temporary
@@ -161,9 +161,10 @@ stdout is reserved for machine-readable JSON.
 
 `jersey.parsers.rss` accepts RSS and Atom, normalizes missing fields and image
 metadata, and is independent of Discord. Its async HTTP helper supports request
-timeouts, bounded concurrency, exponential retry, ETag and Last-Modified
-conditional requests. The current application consumes Reddit's RSS endpoint
-through this layer; no unrelated RSS sources are added automatically.
+timeouts, bounded response sizes and concurrency, exponential retry, ETag and
+Last-Modified conditional requests. The current application consumes Reddit's
+RSS endpoint through this layer; no unrelated RSS sources are added
+automatically.
 
 ## Storage and upgrades
 

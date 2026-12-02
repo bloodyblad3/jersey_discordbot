@@ -69,7 +69,7 @@ class AdminCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=True)
         log.warning("Restart requested by the bot owner")
         await self.bot.close()
-        os.execv(sys.executable, [sys.executable, "-m", "jersey"])
+        os.execv(sys.executable, [sys.executable, "-m", "jersey"])  # nosec B606
 
 
 async def setup(bot: commands.Bot) -> None:

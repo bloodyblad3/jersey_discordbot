@@ -23,6 +23,6 @@ def test_keyword_filter_ignores_unrelated_posts() -> None:
     assert not is_relevant(make_entry("Funny cat compilation"))
 
 
-def test_configured_flair_allow_list_is_applied() -> None:
-    assert is_relevant(make_entry("Update: balance changes", ("Patch",)), ["Patch"])
-    assert not is_relevant(make_entry("Update: balance changes", ("Discussion",)), ["Patch"])
+def test_filter_preserves_original_title_only_semantics() -> None:
+    # The old allowed_flairs database field was stored but never enforced by the Cog.
+    assert is_relevant(make_entry("Patch 1.2 released", ("Discussion",)))

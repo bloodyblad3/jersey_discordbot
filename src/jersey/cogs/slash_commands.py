@@ -119,7 +119,9 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).first()
             if feed is None:
-                await interaction.followup.send(f"❌ Лента r/{clean_sub} не найдена.", ephemeral=True)
+                await interaction.followup.send(
+                    f"❌ Лента r/{clean_sub} не найдена.", ephemeral=True
+                )
                 return
             await session.delete(feed)
             await session.commit()
@@ -227,7 +229,9 @@ class SlashCommandsCog(commands.Cog):
                 await message.add_reaction(emoji)
             except discord.HTTPException:
                 log.exception("Could not add reaction %s to message %s", emoji, numeric_id)
-                await interaction.followup.send("❌ Не удалось добавить эту реакцию.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ Не удалось добавить эту реакцию.", ephemeral=True
+                )
                 return
             emoji_role_map[emoji] = role.id
             role_message.emoji_role_map = json.dumps(emoji_role_map, ensure_ascii=False)
@@ -384,7 +388,9 @@ class SlashCommandsCog(commands.Cog):
             or member.guild.id != interaction.guild.id
             or role.guild.id != interaction.guild.id
         ):
-            await interaction.response.send_message("Укажите участника и роль этого сервера.", ephemeral=True)
+            await interaction.response.send_message(
+                "Укажите участника и роль этого сервера.", ephemeral=True
+            )
             return
         try:
             await member.add_roles(role, reason=f"Выдано {interaction.user}")
@@ -393,7 +399,9 @@ class SlashCommandsCog(commands.Cog):
             return
         except discord.HTTPException:
             log.exception("Could not assign role %s to member %s", role.id, member.id)
-            await interaction.response.send_message("❌ Discord не принял изменение роли.", ephemeral=True)
+            await interaction.response.send_message(
+                "❌ Discord не принял изменение роли.", ephemeral=True
+            )
             return
         await interaction.response.send_message(
             f"✅ Роль {role.mention} выдана {member.mention}.",

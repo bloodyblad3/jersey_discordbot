@@ -216,7 +216,9 @@ class SlashCommandsCog(commands.Cog):
             try:
                 message = await channel.fetch_message(numeric_id)
             except discord.NotFound:
-                await interaction.followup.send("❌ Сообщение не найдено в Discord.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ Сообщение не найдено в Discord.", ephemeral=True
+                )
                 return
             emoji_role_map: dict[str, int] = json.loads(role_message.emoji_role_map)
             if emoji in emoji_role_map:
@@ -367,7 +369,9 @@ class SlashCommandsCog(commands.Cog):
                 reason=f"Создано {interaction.user} для {role.name}",
             )
         except discord.Forbidden:
-            await interaction.followup.send("❌ У бота нет права `Manage Channels`.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ У бота нет права `Manage Channels`.", ephemeral=True
+            )
             return
         await interaction.followup.send(
             f"✅ Канал {channel.mention} создан. Виден только роли {role.mention}.",

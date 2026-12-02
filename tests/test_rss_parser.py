@@ -4,7 +4,6 @@ import pytest
 
 from jersey.parsers.rss import RSSParseError, parse_feed
 
-
 FEED = """<?xml version="1.0"?>
 <rss version="2.0"><channel><title>Test feed</title>
 <item>

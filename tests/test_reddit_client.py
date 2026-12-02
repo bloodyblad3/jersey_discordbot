@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import pytest
 from unittest.mock import AsyncMock
+
+import pytest
 
 from jersey.parsers.rss import HTTPFeedResponse, RSSFetchError
 from jersey.reddit_parser import client
@@ -34,9 +35,7 @@ async def test_reddit_unavailable_is_a_non_fatal_empty_cycle(tmp_path, monkeypat
 
 @pytest.mark.asyncio
 async def test_not_modified_feed_returns_no_new_posts(tmp_path, monkeypatch) -> None:
-    fetch_mock = AsyncMock(
-        return_value=HTTPFeedResponse(304, b"", '"etag"', None)
-    )
+    fetch_mock = AsyncMock(return_value=HTTPFeedResponse(304, b"", '"etag"', None))
     monkeypatch.setattr(client, "fetch_feed", fetch_mock)
     posts = await client.fetch_reddit_posts(
         [FEED],

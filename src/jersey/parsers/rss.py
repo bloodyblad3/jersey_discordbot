@@ -76,9 +76,7 @@ def parse_feed(payload: str | bytes, source_url: str = "") -> list[FeedEntry]:
             raw_summary = str(raw_content[0].get("value") or "")
         clean_summary = _SUBMITTED_BY_RE.sub("", raw_summary)
         categories = tuple(
-            str(item.get("term")).strip()
-            for item in raw.get("tags", [])
-            if item.get("term")
+            str(item.get("term")).strip() for item in raw.get("tags", []) if item.get("term")
         )
         entry_id = str(raw.get("id") or raw.get("guid") or link).strip()
         if not entry_id:

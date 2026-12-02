@@ -86,9 +86,7 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).all()
         if not feeds:
-            await interaction.followup.send(
-                "На сервере пока нет активных лент.", ephemeral=True
-            )
+            await interaction.followup.send("На сервере пока нет активных лент.", ephemeral=True)
             return
         embed = create_embed(title="📡 Активные Reddit-ленты", guild=guild)
         embed.set_footer(
@@ -143,9 +141,7 @@ class SlashCommandsCog(commands.Cog):
         footer: str = "Выберите игры реакциями ниже 👇",
     ) -> None:
         if interaction.guild is None or channel.guild.id != interaction.guild.id:
-            await interaction.response.send_message(
-                "Выберите канал этого сервера.", ephemeral=True
-            )
+            await interaction.response.send_message("Выберите канал этого сервера.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         embed = create_embed(title=title, description=description, guild=interaction.guild)
@@ -200,9 +196,7 @@ class SlashCommandsCog(commands.Cog):
             )
             return
         if interaction.guild is None or role.guild.id != interaction.guild.id:
-            await interaction.followup.send(
-                "Выберите роль этого сервера.", ephemeral=True
-            )
+            await interaction.followup.send("Выберите роль этого сервера.", ephemeral=True)
             return
 
         async with get_session() as session:
@@ -370,9 +364,7 @@ class SlashCommandsCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         bot_member = guild.me
         if bot_member is None:
-            await interaction.followup.send(
-                "Не удалось определить участника-бота.", ephemeral=True
-            )
+            await interaction.followup.send("Не удалось определить участника-бота.", ephemeral=True)
             return
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(view_channel=False),

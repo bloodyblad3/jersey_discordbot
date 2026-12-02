@@ -191,9 +191,7 @@ class SlashCommandsCog(commands.Cog):
         try:
             numeric_id = int(message_id)
         except ValueError:
-            await interaction.followup.send(
-                "❌ `message_id` должен быть числом.", ephemeral=True
-            )
+            await interaction.followup.send("❌ `message_id` должен быть числом.", ephemeral=True)
             return
         if interaction.guild is None or role.guild.id != interaction.guild.id:
             await interaction.followup.send("Выберите роль этого сервера.", ephemeral=True)

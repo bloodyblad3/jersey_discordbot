@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 import discord
 from discord import app_commands
@@ -13,6 +14,8 @@ from jersey.models import ReactionRoleMessage, RedditFeed
 from jersey.utils.embeds import create_embed
 
 log = logging.getLogger(__name__)
+PHOENIX_LOGO_PATH = Path(__file__).resolve().parents[2] / "imgs" / "phoenix_logo.jpg"
+PHOENIX_LOGO_FILENAME = "phoenix_logo.jpg"
 
 
 def _clean_subreddit(value: str) -> str:
@@ -148,17 +151,17 @@ class SlashCommandsCog(commands.Cog):
         guild_id = interaction.guild.id
         await interaction.response.defer(ephemeral=True)
         embed = create_embed(title=title, description=description, guild=interaction.guild)
-        embed.set_thumbnail(
-            url="https://cdn.discordapp.com/attachments/1577141129965473904/1577141487626493962/phoenix_logo.jpg"
-        )
+        embed.set_thumbnail(url=f"attachment://{PHOENIX_LOGO_FILENAME}")
         embed.set_footer(
             text=footer,
             icon_url=interaction.guild.icon.url if interaction.guild.icon else None,
         )
-        message = await channel.send(
-            embed=embed,
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        with discord.File(PHOENIX_LOGO_PATH, filename=PHOENIX_LOGO_FILENAME) as logo:
+            message = await channel.send(
+                embed=embed,
+                file=logo,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
         try:
             async with get_session() as session:
                 session.add(

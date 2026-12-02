@@ -24,9 +24,11 @@ def create_reddit_embed(post: dict[str, object], guild: discord.Guild | None) ->
     """Render normalized parser output as a Discord embed; parser code stays Discord-free."""
     title = str(post.get("title") or "Без заголовка")[:256]
     summary = str(post.get("summary") or "").strip()
+    if len(summary) > 400:
+        summary = summary[:397] + "..."
     embed = create_embed(
         title=title,
-        description=summary[:400] or None,
+        description=summary or None,
         guild=guild,
         url=str(post.get("url") or "") or None,
     )

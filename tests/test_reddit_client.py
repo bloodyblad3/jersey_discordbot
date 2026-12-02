@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from jersey.parsers.rss import HTTPFeedResponse, RSSFetchError
+from jersey.parsers.rss import FeedEntry, HTTPFeedResponse, RSSFetchError
 from jersey.reddit_parser import client
 from jersey.reddit_parser.state import RedditStateStore
 
@@ -53,3 +53,44 @@ async def test_empty_feed_list_does_not_require_reddit_credentials(tmp_path) -> 
         RedditStateStore(tmp_path / "state.sqlite3"),
     )
     assert posts == []
+
+
+
+def _entry(post_id: str) -> FeedEntry:
+    return FeedEntry(
+        id=post_id,
+        title=f"Update {post_id}",
+        url=f"https://reddit.com/r/example/{post_id}",
+        summary="Patch information",
+        author="author",
+        published=None,
+        image_url=None,
+        categories=(),
+    )
+
+
+def test_existing_cursor_does_not_drop_bursts_larger_than_ten_posts() -> None:
+    entries = [_entry(f"post-{index}") for index in range(15, 0, -1)]
+    entries.append(_entry("known-post"))
+
+    selected = client.select_new_entries(entries, "known-post")
+
+    assert len(selected) == 15
+    assert selected[0].id == "post-15"
+    assert selected[-1].id == "post-1"
+
+
+def test_first_run_keeps_three_post_bootstrap_limit() -> None:
+    entries = [_entry(f"post-{index}") for index in range(10, 0, -1)]
+
+    selected = client.select_new_entries(entries, None)
+
+    assert [entry.id for entry in selected] == ["post-10", "post-9", "post-8"]
+
+
+def test_cursor_boundary_excludes_cursor_and_older_entries() -> None:
+    entries = [_entry("new-post"), _entry("known-post"), _entry("older-post")]
+
+    selected = client.select_new_entries(entries, "known-post")
+
+    assert [entry.id for entry in selected] == ["new-post"]

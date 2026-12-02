@@ -41,6 +41,25 @@ def is_relevant(entry: FeedEntry) -> bool:
     return any(keyword in title for keyword in RELEVANT_KEYWORDS)
 
 
+def select_new_entries(entries: list[FeedEntry], cursor: str | None) -> list[FeedEntry]:
+    """Select posts newer than the cursor without dropping burst traffic.
+
+    On a feed's first run, keep the historic three-post bootstrap limit. Once a
+    cursor exists, collect every relevant entry up to that cursor; imposing the
+    old ten-post cap at a 15-minute poll interval silently skipped the rest.
+    """
+    selected: list[FeedEntry] = []
+    initial_limit = 3 if cursor is None else None
+    for entry in entries:
+        if cursor and entry.id == cursor:
+            break
+        if is_relevant(entry):
+            selected.append(entry)
+        if initial_limit is not None and len(selected) >= initial_limit:
+            break
+    return selected
+
+
 def _feed_key(feed: dict[str, Any]) -> str:
     return f"{int(feed['guild_id'])}:{str(feed['subreddit']).casefold()}"
 
@@ -115,15 +134,7 @@ async def fetch_reddit_posts(
                 return
 
             cursor = store.get_cursor(feed_key)
-            limit = 3 if cursor is None else 10
-            selected: list[FeedEntry] = []
-            for entry in entries:
-                if cursor and entry.id == cursor:
-                    break
-                if is_relevant(entry):
-                    selected.append(entry)
-                if len(selected) >= limit:
-                    break
+            selected = select_new_entries(entries, cursor)
             if selected:
                 # Publish oldest first, matching the previous Cog's ordering.
                 for entry in reversed(selected):

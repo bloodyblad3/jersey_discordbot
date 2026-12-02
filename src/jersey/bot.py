@@ -34,6 +34,8 @@ class JerseyBot(commands.Bot):
             allowed_mentions=discord.AllowedMentions.none(),
             help_command=None,
         )
+        # CommandTree errors are not dispatched through the prefix-command error hook.
+        self.tree.on_error = self.on_app_command_error
 
     async def setup_hook(self) -> None:
         await init_db()

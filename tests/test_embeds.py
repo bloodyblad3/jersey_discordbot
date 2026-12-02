@@ -29,3 +29,18 @@ def test_reddit_embed_uses_normalised_post_data() -> None:
     assert embed.image.url == "https://example.com/image.png"
     assert embed.footer.text is not None
     assert "r/example" in embed.footer.text
+
+
+
+def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
+    embed = create_reddit_embed(
+        {
+            "title": "Patch notes",
+            "summary": "x" * 500,
+            "url": "https://reddit.com/r/example/1",
+            "author": "poster",
+        },
+        None,
+    )
+    assert embed.description == ("x" * 397) + "..."
+    assert len(embed.description) == 400

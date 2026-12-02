@@ -6,6 +6,8 @@ __pycache__/
 *.db
 *.db-journal
 
+dev/
+*dev*
 logs/
 *.log
 .DS_Store

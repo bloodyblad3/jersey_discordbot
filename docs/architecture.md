@@ -31,6 +31,13 @@ The parser package imports neither `discord` nor `nextcord`. It can be run
 independently of the gateway process. Its state database is separate from the
 SQLModel application database and is persisted at `REDDIT_STATE_DB`.
 
+The bot passes an explicit environment allow-list to the child process:
+Python runtime/path and certificate settings, `FETCHLAYER_TOKEN`,
+`REDDIT_STATE_DB` and `LOG_LEVEL`. It does not pass `DISCORD_TOKEN`,
+`DATABASE_URL` or `SENTRY_DSN`. When the CLI is run directly, it reads only
+those three parser-specific values from `.env`; unrelated secrets are not
+loaded into the parser process.
+
 ## JSON process contract
 
 The child process accepts one JSON object on stdin and emits exactly one JSON
@@ -43,9 +50,15 @@ object on stdout. Diagnostic logs are written to stderr.
 - `release`: same input shape; returns failed deliveries to the pending queue.
 
 A fetch stores newly discovered records before returning them. Queue rows are
-unique by feed key and Reddit post ID. Claims use a short SQLite transaction and
-a 12-minute lease, preventing another bot instance from concurrently claiming
-the same records. An unacknowledged lease becomes eligible again after expiry.
+unique by feed key and Reddit post ID. On a feed's first run, the parser retains
+the original three-post bootstrap behavior. After a cursor exists, it collects
+all relevant posts newer than that cursor instead of imposing a ten-post cap;
+this avoids silently skipping a burst of posts during the 15-minute polling
+interval. Results are returned oldest-first.
+
+Claims use a short SQLite transaction and a 12-minute lease, preventing another
+bot instance from concurrently claiming the same records. An unacknowledged
+lease becomes eligible again after expiry.
 
 The Discord application also writes a delivery ledger to the main database.
 This protects the normal retry case where Discord accepted a message but the
@@ -78,10 +91,15 @@ reused by a future feed source without adding Discord dependencies.
 - Cogs are isolated by responsibility: admin, reaction roles, slash commands,
   and Reddit delivery orchestration.
 - `discord.py` application commands preserve the existing command names.
+- The application-command tree routes uncaught slash-command errors to the
+  central handler, which logs the original exception and returns an ephemeral
+  user-facing message.
+- Reaction-role setup attaches the repository's Phoenix image as a Discord
+  message attachment, avoiding an expiring external asset URL.
 - Gateway intents are limited to guilds and guild reactions. Message content
   and the privileged members intent are not requested.
 - Application and parser logs use the standard `logging` package. Secrets are
-  not included in parser request logs.
+  not included in parser request logs or forwarded to the child process.
 
 ## Persistence and compatibility
 

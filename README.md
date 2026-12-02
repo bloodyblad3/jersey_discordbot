@@ -63,14 +63,15 @@ git switch dev
 # Install uv using the official instructions for your platform:
 # https://docs.astral.sh/uv/getting-started/installation/
 
-uv sync --all-groups
+uv sync --locked --all-groups
 cp .env.example .env
 ```
 
 Edit `.env` and set at least `DISCORD_TOKEN` and `FETCHLAYER_TOKEN`.
-The first `uv sync` resolves dependencies from `pyproject.toml`; run
-`uv lock` and commit the generated `uv.lock` when updating dependencies for
-a reproducible deployment.
+The committed `uv.lock` pins the full dependency graph. `uv sync --locked`
+installs that exact resolution and fails rather than silently changing it.
+When dependencies change, run `uv lock`, review the resulting diff, and commit
+both `pyproject.toml` and `uv.lock` together.
 
 ## Configuration
 
@@ -192,7 +193,7 @@ on the host.
 ## Tests and developer workflow
 
 ```bash
-uv sync --all-groups
+uv sync --locked --all-groups
 uv run pytest --cov=jersey --cov-report=term-missing
 uv run ruff check .
 uv run ruff format --check .

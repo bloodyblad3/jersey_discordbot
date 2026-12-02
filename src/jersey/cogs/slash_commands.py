@@ -156,12 +156,15 @@ class SlashCommandsCog(commands.Cog):
             text=footer,
             icon_url=interaction.guild.icon.url if interaction.guild.icon else None,
         )
-        with discord.File(PHOENIX_LOGO_PATH, filename=PHOENIX_LOGO_FILENAME) as logo:
+        logo_file = discord.File(PHOENIX_LOGO_PATH, filename=PHOENIX_LOGO_FILENAME)
+        try:
             message = await channel.send(
                 embed=embed,
-                file=logo,
+                file=logo_file,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
+        finally:
+            logo_file.close()
         try:
             async with get_session() as session:
                 session.add(

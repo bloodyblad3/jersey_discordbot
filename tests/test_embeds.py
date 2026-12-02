@@ -41,5 +41,6 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
         },
         None,
     )
+    assert embed.description is not None
     assert embed.description == ("x" * 397) + "..."
     assert len(embed.description) == 400

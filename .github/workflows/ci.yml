@@ -27,6 +27,20 @@ jobs:
       - name: Install project and development dependencies
         run: uv sync --all-groups
 
+      - name: Export initial resolved lockfile
+        if: ${{ hashFiles('uv.lock') == '' }}
+        run: |
+          python - <<'PY'
+          import base64
+          from pathlib import Path
+
+          encoded = base64.b64encode(Path("uv.lock").read_bytes()).decode("ascii")
+          print("UV_LOCK_BEGIN")
+          for offset in range(0, len(encoded), 3000):
+              print("UV_LOCK_CHUNK:" + encoded[offset : offset + 3000])
+          print("UV_LOCK_END")
+          PY
+
       - name: Ruff lint
         run: uv run ruff check .
 

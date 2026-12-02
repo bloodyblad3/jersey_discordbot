@@ -14,6 +14,11 @@ def test_bot_requests_only_required_gateway_intents() -> None:
     assert bot.tree.on_error == bot.on_app_command_error
 
 
+def test_bot_restart_flag_defaults_to_false() -> None:
+    bot = JerseyBot()
+    assert bot.restart_requested is False
+
+
 def test_expected_extensions_are_registered() -> None:
     assert set(EXTENSIONS) == {
         "jersey.cogs.reddit",
@@ -38,7 +43,7 @@ def test_existing_slash_command_names_are_preserved() -> None:
     }
 
 
-def test_reddit_poll_interval_is_fifteen_minutes() -> None:
+def test_reddit_poll_interval_uses_configured_default() -> None:
     assert RedditCog.check_feeds.minutes == 15
 
 

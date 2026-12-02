@@ -1,21 +1,36 @@
 from __future__ import annotations
 
+import itertools
 import logging
 import sys
 
 from jersey.config import settings
 
 
+class _SequenceFilter(logging.Filter):
+    """Attach a monotonically increasing number to every emitted log record."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._counter = itertools.count(1)
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.sequence = next(self._counter)
+        return True
+
+
 def setup_logging() -> None:
-    """Configure one predictable application-wide logging format."""
+    """Configure readable, ordered application-wide logs."""
     level = getattr(logging, settings.log_level.upper(), logging.INFO)
-    logging.basicConfig(
-        level=level,
-        stream=sys.stdout,
-        format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-        force=True,
+    handler = logging.StreamHandler(sys.stdout)
+    handler.addFilter(_SequenceFilter())
+    handler.setFormatter(
+        logging.Formatter(
+            "%(asctime)s | %(levelname)-8s | #%(sequence)04d | %(name)s | %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
     )
+    logging.basicConfig(level=level, handlers=[handler], force=True)
     logging.getLogger("discord.http").setLevel(max(level, logging.WARNING))
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
 

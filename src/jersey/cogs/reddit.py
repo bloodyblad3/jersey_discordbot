@@ -34,16 +34,19 @@ class RedditCog(commands.Cog):
         self._poll_lock = asyncio.Lock()
 
     async def cog_load(self) -> None:
+        log.info("[R01] Запуск планировщика Reddit (интервал: %d мин.)", settings.reddit_poll_interval_minutes)
+        self.check_feeds.change_interval(minutes=settings.reddit_poll_interval_minutes)
         self.check_feeds.start()
 
     async def cog_unload(self) -> None:
+        log.info("[R90] Остановка планировщика Reddit")
         self.check_feeds.cancel()
         task = self.check_feeds.get_task()
         if task is not None and task is not asyncio.current_task():
             try:
                 await task
             except asyncio.CancelledError:
-                pass
+                log.info("[R91] Цикл Reddit корректно остановлен")
 
     @tasks.loop(minutes=15)
     async def check_feeds(self) -> None:
@@ -52,36 +55,23 @@ class RedditCog(commands.Cog):
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.exception(
-                "Unexpected error in the Reddit polling cycle; next cycle remains scheduled"
-            )
+            log.exception("Необработанная ошибка цикла Reddit; следующая проверка останется запланирована")
 
     @check_feeds.before_loop
     async def before_check_feeds(self) -> None:
+        log.info("[R02] Ожидание готовности Discord перед проверкой Reddit")
         await self.bot.wait_until_ready()
+        log.info("[R03] Discord готов; запускается проверка Reddit")
 
     @check_feeds.error
     async def check_feeds_error(self, error: BaseException) -> None:
         log.error("Reddit polling task stopped unexpectedly", exc_info=error)
 
     def _parser_environment(self) -> dict[str, str]:
-        # The child only receives runtime variables required to run Python and
-        # fetch Reddit feeds. In particular, Discord and database credentials
-        # must never cross this process boundary.
         inherited_keys = (
-            "PATH",
-            "PYTHONPATH",
-            "PYTHONHOME",
-            "SYSTEMROOT",
-            "WINDIR",
-            "TEMP",
-            "TMP",
-            "TMPDIR",
-            "LANG",
-            "LC_ALL",
-            "TZ",
-            "SSL_CERT_FILE",
-            "SSL_CERT_DIR",
+            "PATH", "PYTHONPATH", "PYTHONHOME", "SYSTEMROOT", "WINDIR",
+            "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "TZ",
+            "SSL_CERT_FILE", "SSL_CERT_DIR",
         )
         env = {key: os.environ[key] for key in inherited_keys if key in os.environ}
         env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)
@@ -90,20 +80,24 @@ class RedditCog(commands.Cog):
         return env
 
     async def _run_parser(self, operation: str, payload: JSONDict) -> JSONDict:
-        return await run_json_process(
+        log.info("[R10] Запуск Reddit-парсера: операция %s", operation)
+        result = await run_json_process(
             "jersey.reddit_parser",
             operation,
             payload,
             timeout_seconds=float(settings.reddit_parser_timeout_seconds),
             env=self._parser_environment(),
         )
+        log.info("[R11] Reddit-парсер завершил операцию %s", operation)
+        return result
 
     async def poll_once(self) -> None:
         """Run one parser cycle; exposed separately so scheduling can be tested."""
         if self._poll_lock.locked():
-            log.warning("Skipping Reddit cycle because the previous cycle is still active")
+            log.warning("Проверка Reddit пропущена: предыдущий цикл ещё выполняется")
             return
         async with self._poll_lock:
+            log.info("[R04] Начало цикла проверки Reddit")
             async with get_session() as session:
                 feed_rows = (await session.exec(select(RedditFeed))).all()
                 feeds: list[JSONDict] = [
@@ -116,63 +110,75 @@ class RedditCog(commands.Cog):
                     }
                     for row in feed_rows
                 ]
+            log.info("[R05] Загружено Reddit-лент из базы: %d", len(feeds))
             if not feeds:
-                log.debug("No Reddit feeds are configured")
+                log.warning("Reddit: нет настроенных лент. Используйте /setup_reddit.")
                 return
             if not settings.fetchlayer_token:
-                log.error("Reddit polling is disabled: FETCHLAYER_TOKEN is not configured")
+                log.error("Reddit отключён: FETCHLAYER_TOKEN не настроен")
                 return
 
             try:
                 result = await self._run_parser("fetch", {"feeds": feeds})
             except (TimeoutError, ProcessExecutionError, OSError):
-                log.exception("Could not execute the standalone Reddit parser")
+                log.exception("Не удалось выполнить отдельный Reddit-парсер")
                 return
 
             raw_posts = result.get("posts")
             if result.get("schema_version") != 1 or not isinstance(raw_posts, list):
-                log.error("Reddit parser returned an unsupported JSON contract")
+                log.error("Reddit-парсер вернул неподдерживаемый JSON-контракт")
                 return
+            log.info("[R12] Парсер вернул записей для публикации: %d", len(raw_posts))
 
             active_feeds: dict[str, JSONDict] = {
                 f"{feed['guild_id']}:{str(feed['subreddit']).casefold()}": feed for feed in feeds
             }
             acknowledged: list[JSONDict] = []
             released: list[JSONDict] = []
+            published = 0
+            duplicates = 0
             for post in raw_posts:
                 if not _is_json_dict(post):
-                    log.warning("Ignoring malformed Reddit post record")
+                    log.warning("Пропущена некорректная запись Reddit")
                     continue
                 claim = self._claim_reference(post)
                 if claim is None:
-                    log.warning("Ignoring Reddit post without delivery identifiers")
+                    log.warning("Пропущен Reddit-пост без идентификаторов доставки")
                     continue
                 feed = active_feeds.get(str(post.get("feed_key", "")))
                 if feed is None:
+                    log.warning("Пост %s относится к неизвестной ленте; подтверждаем claim", post.get("post_id"))
                     acknowledged.append(claim)
                     continue
                 post["channel_id"] = feed["channel_id"]
                 try:
-                    already_delivered = await self._was_delivered(post)
-                    if already_delivered:
+                    if await self._was_delivered(post):
+                        duplicates += 1
+                        log.info("Пост %s уже опубликован; повтор пропущен", post["post_id"])
                         acknowledged.append(claim)
                         continue
                     await self._publish_post(post)
+                    published += 1
                     acknowledged.append(claim)
                     await asyncio.sleep(1.5)
                 except (discord.Forbidden, discord.NotFound, discord.HTTPException):
                     log.exception(
-                        "Could not publish Reddit post %s from r/%s",
-                        post.get("post_id"),
-                        post.get("subreddit"),
+                        "Не удалось опубликовать Reddit-пост %s из r/%s",
+                        post.get("post_id"), post.get("subreddit"),
                     )
                     released.append(claim)
                 except Exception:
-                    log.exception("Unexpected error while publishing a Reddit post")
+                    log.exception("Неожиданная ошибка публикации Reddit-поста %s", post.get("post_id"))
                     released.append(claim)
 
+            log.info(
+                "[R13] Итог цикла Reddit: получено=%d, опубликовано=%d, дубликатов=%d, "
+                "освобождено для повтора=%d",
+                len(raw_posts), published, duplicates, len(released),
+            )
             await self._finish_claims("ack", acknowledged)
             await self._finish_claims("release", released)
+            log.info("[R14] Цикл Reddit завершён")
 
     @staticmethod
     def _decode_flairs(value: str) -> list[str]:
@@ -207,16 +213,22 @@ class RedditCog(commands.Cog):
         channel_id = int(post["channel_id"])
         channel = self.bot.get_channel(channel_id)
         if channel is None:
+            log.info("Канал %s отсутствует в кэше; запрашиваем Discord API", channel_id)
             channel = await self.bot.fetch_channel(channel_id)
         if not isinstance(channel, discord.abc.Messageable):
             raise TypeError(f"Configured Discord channel {channel_id} is not messageable")
 
         guild = self.bot.get_guild(int(post["guild_id"]))
         embed = create_reddit_embed(post, guild)
+        log.info(
+            "Отправка r/%s: %s (канал %s)",
+            post.get("subreddit"), post.get("title", post.get("post_id")), channel_id,
+        )
         message = await channel.send(
             embed=embed,
             allowed_mentions=discord.AllowedMentions.none(),
         )
+        log.info("Опубликован Reddit-пост %s: %s", post.get("post_id"), message.jump_url)
         async with get_session() as session:
             session.add(
                 RedditDelivery(
@@ -231,10 +243,7 @@ class RedditCog(commands.Cog):
                 await session.commit()
             except IntegrityError:
                 await session.rollback()
-                log.warning(
-                    "Reddit post %s was recorded by another delivery attempt",
-                    post["post_id"],
-                )
+                log.warning("Reddit-пост %s уже записан другой попыткой доставки", post["post_id"])
 
             feed = (
                 await session.exec(
@@ -252,13 +261,16 @@ class RedditCog(commands.Cog):
     async def _finish_claims(self, operation: str, items: list[JSONDict]) -> None:
         if not items:
             return
+        log.info("[R15] Передача %d claim в операцию %s", len(items), operation)
         try:
             result = await self._run_parser(operation, {"items": items})
             if not result.get("ok"):
-                log.error("Reddit parser did not confirm operation %s", operation)
+                log.error("Reddit-парсер не подтвердил операцию %s", operation)
+            else:
+                log.info("Reddit-парсер подтвердил %d записей (%s)", result.get("updated", 0), operation)
         except (TimeoutError, ProcessExecutionError, OSError):
             log.exception(
-                "Could not %s Reddit parser claims; they will become available after lease expiry",
+                "Не удалось выполнить %s для Reddit claims; они станут доступны после lease",
                 operation,
             )
 

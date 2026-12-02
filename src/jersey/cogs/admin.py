@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import logging
-import os
 import platform
-import sys
+from typing import TYPE_CHECKING
 
 import discord
 from discord import app_commands
@@ -11,11 +10,14 @@ from discord.ext import commands
 
 from jersey.utils.embeds import create_embed
 
+if TYPE_CHECKING:
+    from jersey.bot import JerseyBot
+
 log = logging.getLogger(__name__)
 
 
 class AdminCog(commands.Cog):
-    def __init__(self, bot: commands.Bot) -> None:
+    def __init__(self, bot: JerseyBot) -> None:
         self.bot = bot
 
     @app_commands.command(
@@ -67,14 +69,14 @@ class AdminCog(commands.Cog):
             return
         embed = create_embed(
             "🔄 Перезапуск",
-            "Бот перезагружается...",
+            "Бот перезапускается после корректного завершения текущего процесса...",
             interaction.guild,
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         log.warning("Restart requested by the bot owner")
+        self.bot.restart_requested = True
         await self.bot.close()
-        os.execv(sys.executable, [sys.executable, "-m", "jersey"])  # nosec B606
 
 
 async def setup(bot: commands.Bot) -> None:
-    await bot.add_cog(AdminCog(bot))
+    await bot.add_cog(AdminCog(bot))  # type: ignore[arg-type]

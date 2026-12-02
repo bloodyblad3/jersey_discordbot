@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
@@ -15,7 +15,7 @@ class RedditFeed(SQLModel, table=True):
     channel_id: int
     allowed_flairs_json: str = Field(default="[]")
     last_post_id: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class ReactionRoleMessage(SQLModel, table=True):
@@ -42,4 +42,4 @@ class RedditDelivery(SQLModel, table=True):
     post_id: str
     channel_id: int
     message_id: int
-    delivered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    delivered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

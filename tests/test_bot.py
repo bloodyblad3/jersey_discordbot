@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from jersey.bot import JerseyBot, EXTENSIONS
+from jersey.bot import EXTENSIONS, JerseyBot
 from jersey.cogs.reddit import RedditCog
 from jersey.cogs.slash_commands import SlashCommandsCog
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import discord
 
-
 JERSEY_RED = 0xB30000
 FOOTER_TEXT = "Jersey • News & Roles"
 

@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 
 class RedditStateStore:
@@ -123,7 +124,7 @@ class RedditStateStore:
 
     def claim_pending(self, lease_seconds: int = 720) -> list[dict[str, Any]]:
         """Atomically lease pending rows so two bot instances cannot claim the same batch."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
         token = uuid.uuid4().hex
         with self._connect() as connection:
@@ -157,7 +158,7 @@ class RedditStateStore:
             return claimed
 
     def acknowledge(self, items: list[dict[str, Any]]) -> int:
-        delivered_at = datetime.now(timezone.utc).isoformat()
+        delivered_at = datetime.now(UTC).isoformat()
         updated = 0
         with self._connect() as connection:
             for item in items:

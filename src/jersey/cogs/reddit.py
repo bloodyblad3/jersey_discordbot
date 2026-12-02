@@ -67,7 +67,7 @@ class RedditCog(commands.Cog):
             "jersey.reddit_parser",
             operation,
             payload,
-            timeout=float(settings.reddit_parser_timeout_seconds),
+            timeout_seconds=float(settings.reddit_parser_timeout_seconds),
             env=self._parser_environment(),
         )
 
@@ -98,7 +98,7 @@ class RedditCog(commands.Cog):
 
             try:
                 result = await self._run_parser("fetch", {"feeds": feeds})
-            except (ProcessExecutionError, OSError, asyncio.TimeoutError):
+            except (TimeoutError, ProcessExecutionError, OSError):
                 log.exception("Could not execute the standalone Reddit parser")
                 return
 
@@ -232,7 +232,7 @@ class RedditCog(commands.Cog):
             result = await self._run_parser(operation, {"items": items})
             if not result.get("ok"):
                 log.error("Reddit parser did not confirm operation %s", operation)
-        except (ProcessExecutionError, OSError, asyncio.TimeoutError):
+        except (TimeoutError, ProcessExecutionError, OSError):
             log.exception(
                 "Could not %s Reddit parser claims; they will become available after lease expiry",
                 operation,

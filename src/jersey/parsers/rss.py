@@ -4,9 +4,10 @@ import asyncio
 import html
 import logging
 import re
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from typing import Any, AsyncIterator
+from typing import Any
 
 import aiohttp
 import feedparser
@@ -177,7 +178,7 @@ async def fetch_feed(
                     )
         except RSSFetchError:
             raise
-        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+        except (TimeoutError, aiohttp.ClientError) as exc:
             if attempt + 1 == retries:
                 raise RSSFetchError(f"Feed request failed ({type(exc).__name__})") from exc
             delay = 2**attempt

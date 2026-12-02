@@ -19,7 +19,7 @@ async def run_json_process(
     operation: str,
     payload: Mapping[str, Any],
     *,
-    timeout: float = 120,
+    timeout_seconds: float = 120,
     env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run a module as a child process and validate its JSON response."""
@@ -33,17 +33,21 @@ async def run_json_process(
     )
     input_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     try:
-        stdout, stderr = await asyncio.wait_for(process.communicate(input_bytes), timeout=timeout)
+        async with asyncio.timeout(timeout_seconds):
+            stdout, stderr = await process.communicate(input_bytes)
     except TimeoutError as exc:
         if process.returncode is None:
             process.kill()
             await process.wait()
-        raise ProcessExecutionError(f"{module} {operation} timed out after {timeout:.0f}s") from exc
+        raise ProcessExecutionError(
+            f"{module} {operation} timed out after {timeout_seconds:.0f}s"
+        ) from exc
     except asyncio.CancelledError:
         if process.returncode is None:
             process.terminate()
             try:
-                await asyncio.wait_for(process.wait(), timeout=3)
+                async with asyncio.timeout(3):
+                    await process.wait()
             except TimeoutError:
                 if process.returncode is None:
                     process.kill()

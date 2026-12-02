@@ -30,16 +30,7 @@ jobs:
       - name: Export initial resolved lockfile
         run: |
           if ! git ls-files --error-unmatch uv.lock >/dev/null 2>&1; then
-            python - <<'PY'
-            import base64
-            from pathlib import Path
-
-            encoded = base64.b64encode(Path("uv.lock").read_bytes()).decode("ascii")
-            print("UV_LOCK_BEGIN")
-            for offset in range(0, len(encoded), 3000):
-                print("UV_LOCK_CHUNK:" + encoded[offset : offset + 3000])
-            print("UV_LOCK_END")
-            PY
+            python -c 'import base64; from pathlib import Path; data=base64.b64encode(Path("uv.lock").read_bytes()).decode("ascii"); print("UV_LOCK_BEGIN"); [print("UV_LOCK_CHUNK:" + data[i:i+3000]) for i in range(0, len(data), 3000)]; print("UV_LOCK_END")'
           fi
 
       - name: Ruff lint

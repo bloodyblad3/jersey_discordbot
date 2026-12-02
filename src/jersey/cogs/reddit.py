@@ -294,9 +294,7 @@ class RedditCog(commands.Cog):
                 log.error("Reddit-парсер не подтвердил операцию %s", operation)
             else:
                 log.info(
-                    "Reddit-парсер подтвердил %d записей (%s)",
-                    result.get("updated", 0),
-                    operation,
+                    "Reddit-парсер подтвердил %d записей (%s)", result.get("updated", 0), operation
                 )
         except (TimeoutError, ProcessExecutionError, OSError):
             log.exception(

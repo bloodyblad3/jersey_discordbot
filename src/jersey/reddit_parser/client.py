@@ -15,9 +15,23 @@ from jersey.reddit_parser.state import RedditStateStore
 log = logging.getLogger(__name__)
 
 RELEVANT_KEYWORDS = (
-    "patch", "update", "hotfix", "version", "leak", "official",
-    "announcement", "notes", "balance", "nerf", "buff", "dlc",
-    "new hero", "new item", "event", "battle pass", "treasure",
+    "patch",
+    "update",
+    "hotfix",
+    "version",
+    "leak",
+    "official",
+    "announcement",
+    "notes",
+    "balance",
+    "nerf",
+    "buff",
+    "dlc",
+    "new hero",
+    "new item",
+    "event",
+    "battle pass",
+    "treasure",
 )
 
 
@@ -59,6 +73,7 @@ async def fetch_reddit_posts(
     connector = aiohttp.TCPConnector(limit=max(concurrency, 1))
     semaphore = asyncio.Semaphore(max(concurrency, 1))
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+
         async def fetch_one(feed: dict[str, Any]) -> None:
             subreddit = str(feed["subreddit"]).removeprefix("r/").strip("/")
             if not subreddit:
@@ -66,7 +81,10 @@ async def fetch_reddit_posts(
                 return
             feed_key = _feed_key(feed)
             store.seed_cursor(feed_key, feed.get("last_post_id"))
-            url = f"https://api.fetchlayer.dev/feed/{quote(token, safe='')}/r/{quote(subreddit, safe='')}/new/.rss"
+            url = (
+                f"https://api.fetchlayer.dev/feed/{quote(token, safe='')}"
+                f"/r/{quote(subreddit, safe='')}/new/.rss"
+            )
             cache_key = hashlib.sha256(url.encode("utf-8")).hexdigest()
             etag, last_modified = store.get_http_cache(cache_key)
             try:
@@ -89,7 +107,11 @@ async def fetch_reddit_posts(
             try:
                 entries = await parse_feed_async(response.body, source_url=public_source)
             except ValueError as exc:
-                log.warning("Invalid RSS response for r/%s (%s)", subreddit, type(exc).__name__)
+                log.warning(
+                    "Invalid RSS response for r/%s (%s)",
+                    subreddit,
+                    type(exc).__name__,
+                )
                 return
 
             cursor = store.get_cursor(feed_key)

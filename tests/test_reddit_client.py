@@ -8,6 +8,7 @@ from jersey.parsers.rss import HTTPFeedResponse, RSSFetchError
 from jersey.reddit_parser import client
 from jersey.reddit_parser.state import RedditStateStore
 
+
 FEED = {
     "guild_id": 123,
     "subreddit": "Example",

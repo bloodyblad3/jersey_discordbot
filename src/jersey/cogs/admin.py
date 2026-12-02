@@ -18,7 +18,9 @@ class AdminCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    @app_commands.command(name="status", description="Показать статус бота и системы (только владелец)")
+    @app_commands.command(
+        name="status", description="Показать статус бота и системы (только владелец)"
+    )
     async def status(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await interaction.response.send_message("Отказано.", ephemeral=True)
@@ -56,7 +58,9 @@ class AdminCog(commands.Cog):
         log.warning("Shutdown requested by the bot owner")
         await self.bot.close()
 
-    @app_commands.command(name="restart", description="Перезапустить процесс бота (только владелец)")
+    @app_commands.command(
+        name="restart", description="Перезапустить процесс бота (только владелец)"
+    )
     async def restart(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await interaction.response.send_message("Отказано.", ephemeral=True)

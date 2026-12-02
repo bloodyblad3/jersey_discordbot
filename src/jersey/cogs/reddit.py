@@ -45,7 +45,9 @@ class RedditCog(commands.Cog):
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.exception("Unexpected error in the Reddit polling cycle; next cycle remains scheduled")
+            log.exception(
+                "Unexpected error in the Reddit polling cycle; next cycle remains scheduled"
+            )
 
     @check_feeds.before_loop
     async def before_check_feeds(self) -> None:
@@ -107,8 +109,7 @@ class RedditCog(commands.Cog):
                 return
 
             active_feeds = {
-                f"{feed['guild_id']}:{str(feed['subreddit']).casefold()}": feed
-                for feed in feeds
+                f"{feed['guild_id']}:{str(feed['subreddit']).casefold()}": feed for feed in feeds
             }
             acknowledged: list[dict[str, object]] = []
             released: list[dict[str, object]] = []
@@ -223,9 +224,7 @@ class RedditCog(commands.Cog):
                 session.add(feed)
                 await session.commit()
 
-    async def _finish_claims(
-        self, operation: str, items: list[dict[str, object]]
-    ) -> None:
+    async def _finish_claims(self, operation: str, items: list[dict[str, object]]) -> None:
         if not items:
             return
         try:

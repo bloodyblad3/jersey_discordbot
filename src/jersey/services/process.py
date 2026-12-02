@@ -71,5 +71,7 @@ async def run_json_process(
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ProcessExecutionError(f"{module} {operation} returned invalid JSON") from exc
     if not isinstance(result, dict):
-        raise ProcessExecutionError(f"{module} {operation} returned a non-object JSON response")
+        raise ProcessExecutionError(
+            f"{module} {operation} returned a non-object JSON response"
+        )
     return result

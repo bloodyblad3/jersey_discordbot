@@ -28,7 +28,9 @@ class SlashCommandsCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    @app_commands.command(name="setup_reddit", description="Привязать или изменить канал для сабреддита")
+    @app_commands.command(
+        name="setup_reddit", description="Привязать или изменить канал для сабреддита"
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def setup_reddit(
@@ -36,7 +38,10 @@ class SlashCommandsCog(commands.Cog):
     ) -> None:
         clean_sub = _clean_subreddit(subreddit)
         if not clean_sub or channel.guild.id != interaction.guild_id:
-            await interaction.response.send_message("Укажите корректный subreddit и канал этого сервера.", ephemeral=True)
+            await interaction.response.send_message(
+                "Укажите корректный subreddit и канал этого сервера.",
+                ephemeral=True,
+            )
             return
         await interaction.response.defer(ephemeral=True)
         async with get_session() as session:
@@ -64,7 +69,9 @@ class SlashCommandsCog(commands.Cog):
             await session.commit()
         await interaction.followup.send(message, ephemeral=True)
 
-    @app_commands.command(name="list_reddit_feeds", description="Показать все активные Reddit-ленты на сервере")
+    @app_commands.command(
+        name="list_reddit_feeds", description="Показать все активные Reddit-ленты на сервере"
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def list_reddit_feeds(self, interaction: discord.Interaction) -> None:
@@ -79,7 +86,9 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).all()
         if not feeds:
-            await interaction.followup.send("На сервере пока нет активных лент.", ephemeral=True)
+            await interaction.followup.send(
+                "На сервере пока нет активных лент.", ephemeral=True
+            )
             return
         embed = create_embed(title="📡 Активные Reddit-ленты", guild=guild)
         embed.set_footer(
@@ -112,13 +121,17 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).first()
             if feed is None:
-                await interaction.followup.send(f"❌ Лента r/{clean_sub} не найдена.", ephemeral=True)
+                await interaction.followup.send(
+                    f"❌ Лента r/{clean_sub} не найдена.", ephemeral=True
+                )
                 return
             await session.delete(feed)
             await session.commit()
         await interaction.followup.send(f"🗑️ Лента r/{clean_sub} удалена.", ephemeral=True)
 
-    @app_commands.command(name="create_reaction_roles", description="Создать сообщение для выдачи ролей")
+    @app_commands.command(
+        name="create_reaction_roles", description="Создать сообщение для выдачи ролей"
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def create_reaction_roles(
@@ -130,7 +143,9 @@ class SlashCommandsCog(commands.Cog):
         footer: str = "Выберите игры реакциями ниже 👇",
     ) -> None:
         if interaction.guild is None or channel.guild.id != interaction.guild.id:
-            await interaction.response.send_message("Выберите канал этого сервера.", ephemeral=True)
+            await interaction.response.send_message(
+                "Выберите канал этого сервера.", ephemeral=True
+            )
             return
         await interaction.response.defer(ephemeral=True)
         embed = create_embed(title=title, description=description, guild=interaction.guild)
@@ -164,7 +179,9 @@ class SlashCommandsCog(commands.Cog):
             ephemeral=True,
         )
 
-    @app_commands.command(name="add_reaction_role", description="Добавить пару эмодзи→роль к сообщению")
+    @app_commands.command(
+        name="add_reaction_role", description="Добавить пару эмодзи→роль к сообщению"
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def add_reaction_role(
@@ -178,10 +195,14 @@ class SlashCommandsCog(commands.Cog):
         try:
             numeric_id = int(message_id)
         except ValueError:
-            await interaction.followup.send("❌ `message_id` должен быть числом.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ `message_id` должен быть числом.", ephemeral=True
+            )
             return
         if interaction.guild is None or role.guild.id != interaction.guild.id:
-            await interaction.followup.send("Выберите роль этого сервера.", ephemeral=True)
+            await interaction.followup.send(
+                "Выберите роль этого сервера.", ephemeral=True
+            )
             return
 
         async with get_session() as session:
@@ -194,16 +215,22 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).first()
             if role_message is None:
-                await interaction.followup.send("❌ Сообщение не найдено в базе.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ Сообщение не найдено в базе.", ephemeral=True
+                )
                 return
             channel = interaction.guild.get_channel(role_message.channel_id)
             if not isinstance(channel, discord.TextChannel):
-                await interaction.followup.send("❌ Канал сообщения не найден.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ Канал сообщения не найден.", ephemeral=True
+                )
                 return
             try:
                 message = await channel.fetch_message(numeric_id)
             except discord.NotFound:
-                await interaction.followup.send("❌ Сообщение не найдено в Discord.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ Сообщение не найдено в Discord.", ephemeral=True
+                )
                 return
             emoji_role_map: dict[str, int] = json.loads(role_message.emoji_role_map)
             if emoji in emoji_role_map:
@@ -216,7 +243,9 @@ class SlashCommandsCog(commands.Cog):
                 await message.add_reaction(emoji)
             except discord.HTTPException:
                 log.exception("Could not add reaction %s to message %s", emoji, numeric_id)
-                await interaction.followup.send("❌ Не удалось добавить эту реакцию.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ Не удалось добавить эту реакцию.", ephemeral=True
+                )
                 return
             emoji_role_map[emoji] = role.id
             role_message.emoji_role_map = json.dumps(emoji_role_map, ensure_ascii=False)
@@ -234,7 +263,9 @@ class SlashCommandsCog(commands.Cog):
         try:
             numeric_id = int(message_id)
         except ValueError:
-            await interaction.followup.send("❌ `message_id` должен быть числом.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ `message_id` должен быть числом.", ephemeral=True
+            )
             return
         async with get_session() as session:
             role_message = (
@@ -246,7 +277,9 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).first()
         if role_message is None:
-            await interaction.followup.send("❌ Сообщение не найдено.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ Сообщение не найдено.", ephemeral=True
+            )
             return
         emoji_role_map = json.loads(role_message.emoji_role_map)
         lines = [f"{emoji} → <@&{role_id}>" for emoji, role_id in emoji_role_map.items()]
@@ -267,7 +300,9 @@ class SlashCommandsCog(commands.Cog):
         try:
             numeric_id = int(message_id)
         except ValueError:
-            await interaction.followup.send("❌ `message_id` должен быть числом.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ `message_id` должен быть числом.", ephemeral=True
+            )
             return
         async with get_session() as session:
             role_message = (
@@ -279,29 +314,44 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).first()
             if role_message is None:
-                await interaction.followup.send("❌ Сообщение не найдено.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ Сообщение не найдено.", ephemeral=True
+                )
                 return
             emoji_role_map = json.loads(role_message.emoji_role_map)
             if emoji not in emoji_role_map:
-                await interaction.followup.send(f"❌ Пары с `{emoji}` нет.", ephemeral=True)
+                await interaction.followup.send(
+                    f"❌ Пары с `{emoji}` нет.", ephemeral=True
+                )
                 return
             role_id = emoji_role_map.pop(emoji)
             role_message.emoji_role_map = json.dumps(emoji_role_map, ensure_ascii=False)
             session.add(role_message)
             await session.commit()
-            channel = interaction.guild.get_channel(role_message.channel_id) if interaction.guild else None
+            channel = (
+                interaction.guild.get_channel(role_message.channel_id)
+                if interaction.guild
+                else None
+            )
             if isinstance(channel, discord.TextChannel) and self.bot.user:
                 try:
                     message = await channel.fetch_message(numeric_id)
                     await message.remove_reaction(emoji, self.bot.user)
                 except discord.HTTPException:
-                    log.warning("Could not remove bot reaction %s from message %s", emoji, numeric_id)
+                    log.warning(
+                        "Could not remove bot reaction %s from message %s",
+                        emoji,
+                        numeric_id,
+                    )
         await interaction.followup.send(
             f"✅ Удалена пара {emoji} (роль <@&{role_id}>)",
             ephemeral=True,
         )
 
-    @app_commands.command(name="create_private_channel", description="Создать канал, видимый только одной роли")
+    @app_commands.command(
+        name="create_private_channel",
+        description="Создать канал, видимый только одной роли",
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def create_private_channel(
@@ -313,12 +363,16 @@ class SlashCommandsCog(commands.Cog):
     ) -> None:
         guild = interaction.guild
         if guild is None or role.guild.id != guild.id:
-            await interaction.response.send_message("Выберите роль этого сервера.", ephemeral=True)
+            await interaction.response.send_message(
+                "Выберите роль этого сервера.", ephemeral=True
+            )
             return
         await interaction.response.defer(ephemeral=True)
         bot_member = guild.me
         if bot_member is None:
-            await interaction.followup.send("Не удалось определить участника-бота.", ephemeral=True)
+            await interaction.followup.send(
+                "Не удалось определить участника-бота.", ephemeral=True
+            )
             return
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(view_channel=False),
@@ -343,7 +397,9 @@ class SlashCommandsCog(commands.Cog):
                 reason=f"Создано {interaction.user} для {role.name}",
             )
         except discord.Forbidden:
-            await interaction.followup.send("❌ У бота нет права `Manage Channels`.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ У бота нет права `Manage Channels`.", ephemeral=True
+            )
             return
         await interaction.followup.send(
             f"✅ Канал {channel.mention} создан. Виден только роли {role.mention}.",
@@ -359,8 +415,14 @@ class SlashCommandsCog(commands.Cog):
         member: discord.Member,
         role: discord.Role,
     ) -> None:
-        if interaction.guild is None or member.guild.id != interaction.guild.id or role.guild.id != interaction.guild.id:
-            await interaction.response.send_message("Укажите участника и роль этого сервера.", ephemeral=True)
+        if (
+            interaction.guild is None
+            or member.guild.id != interaction.guild.id
+            or role.guild.id != interaction.guild.id
+        ):
+            await interaction.response.send_message(
+                "Укажите участника и роль этого сервера.", ephemeral=True
+            )
             return
         try:
             await member.add_roles(role, reason=f"Выдано {interaction.user}")
@@ -369,7 +431,9 @@ class SlashCommandsCog(commands.Cog):
             return
         except discord.HTTPException:
             log.exception("Could not assign role %s to member %s", role.id, member.id)
-            await interaction.response.send_message("❌ Discord не принял изменение роли.", ephemeral=True)
+            await interaction.response.send_message(
+                "❌ Discord не принял изменение роли.", ephemeral=True
+            )
             return
         await interaction.response.send_message(
             f"✅ Роль {role.mention} выдана {member.mention}.",

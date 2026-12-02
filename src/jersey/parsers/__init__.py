@@ -1,1 +1,1 @@
-"""Independent content parsers. These modules must not import Discord."""
+"""Transport-independent RSS and Atom parsers."""

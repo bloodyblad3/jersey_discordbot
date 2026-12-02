@@ -16,7 +16,12 @@ class RedditStateStore:
     def __init__(self, database_path: str | Path):
         self.database_path = str(database_path)
         if self.database_path != ":memory:":
-            Path(self.database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+            (
+                Path(self.database_path)
+                .expanduser()
+                .resolve()
+                .parent.mkdir(parents=True, exist_ok=True)
+            )
         self._initialise()
 
     @contextmanager
@@ -97,7 +102,10 @@ class RedditStateStore:
         return (row["etag"], row["last_modified"]) if row else (None, None)
 
     def update_http_cache(
-        self, url: str, etag: str | None, last_modified: str | None
+        self,
+        url: str,
+        etag: str | None,
+        last_modified: str | None,
     ) -> None:
         with self._connect() as connection:
             connection.execute(

@@ -27,9 +27,7 @@ class ReactionRolesCog(commands.Cog):
     async def on_raw_reaction_remove(self, payload: discord.RawReactionActionEvent) -> None:
         await self._handle_reaction(payload, add=False)
 
-    async def _handle_reaction(
-        self, payload: discord.RawReactionActionEvent, *, add: bool
-    ) -> None:
+    async def _handle_reaction(self, payload: discord.RawReactionActionEvent, *, add: bool) -> None:
         if payload.guild_id is None:
             return
         async with get_session() as session:

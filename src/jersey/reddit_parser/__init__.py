@@ -1,1 +1,1 @@
-"""Standalone Reddit feed parser; this package deliberately has no Discord dependency."""
+"""Standalone Reddit feed parser with no Discord dependency."""

@@ -165,7 +165,10 @@ async def fetch_feed(
                 elif 400 <= response.status < 500:
                     raise RSSFetchError(f"Feed returned non-retryable HTTP {response.status}")
                 else:
-                    if response.content_length is not None and response.content_length > MAX_FEED_BYTES:
+                    if (
+                        response.content_length is not None
+                        and response.content_length > MAX_FEED_BYTES
+                    ):
                         raise RSSFetchError("Feed response exceeded the 5 MiB size limit")
                     body = await response.content.read(MAX_FEED_BYTES + 1)
                     if len(body) > MAX_FEED_BYTES:

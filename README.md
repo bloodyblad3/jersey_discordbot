@@ -1,91 +1,221 @@
 # Jersey Discord Bot
 
-> Новости с Reddit, гибкие фильтры, выразительные embed-сообщения и удобные инструменты для Discord-сервера.
-
-<p align="center">
-  <img src="src/imgs/ava_guild.jpg" alt="Баннер Jersey Discord Bot" width="100%">
-</p>
-
-**Jersey Discord Bot** помогает автоматизировать публикацию новостей и работу с сообществом. Бот отслеживает выбранные subreddit’ы, отбирает публикации по настраиваемым фильтрам и отправляет подходящие новости в указанный канал Discord. Дополнительно он позволяет оформлять сообщения в виде embed-карточек, выдавать роли за реакции и следить за состоянием запущенного экземпляра через мини админ-панель.
-
-Тёмная палитра, красные акценты и образы, созданные специально для бота и сервера, задают ему собственный визуальный характер — не просто набор функций, а цельный инструмент для сообщества.
+Jersey публикует отфильтрованные новости из выбранных subreddit’ов, оформляет
+сообщения в фирменном стиле и помогает управлять ролями и каналами Discord.
+В проекте сохранены исходные возможности: Reddit-ленты, красные embed-карточки,
+роли за реакции, приватные каналы и мини-админ-команды.
 
 ## Возможности
 
-### Новости из Reddit
+- Получение новых публикаций из настроенных subreddit’ов через существующий
+  Fetchlayer RSS endpoint.
+- Фильтрация по ключевым словам (`patch`, `update`, `hotfix`, `version`,
+  `announcement`, `notes`, `balance`, `nerf`, `buff`, `dlc` и др.) и
+  необязательным allow-list flairs.
+- Публикация в назначенный канал сервера с красной embed-палитрой Jersey.
+- Настраиваемые embed-сообщения, роли за реакции и ручная выдача ролей.
+- Создание приватных текстовых каналов для выбранной роли.
+- Команды владельца `/status`, `/shutdown` и `/restart`.
+- Независимый RSS/Atom parser, очередь Reddit-публикаций и постоянное состояние.
 
-- Чтение публикаций из выбранных subreddit’ов.
-- Фильтрация новостей по заданным условиям.
-- Отправка подходящих публикаций в выбранный канал сервера.
-- Настраиваемая подача новостей — удобно адаптировать ленту под тематику и интересы сообщества.
+## Архитектура
 
-### Красивые embed-сообщения
+```text
+src/jersey/
+├── bot.py                 # Discord client, setup_hook, extensions, app commands
+├── main.py                # application entry point
+├── config.py              # environment settings and validation
+├── database.py            # async SQLModel session lifecycle
+├── models.py              # feed, reaction-role and delivery records
+├── cogs/                  # admin, reaction roles, slash commands, Reddit scheduler
+├── parsers/rss.py         # transport-independent RSS/Atom normalization + async HTTP
+├── reddit_parser/         # standalone CLI; no Discord imports
+│   ├── client.py          # Fetchlayer requests and keyword/flair filtering
+│   ├── state.py           # SQLite queue, cursor, HTTP cache and leases
+│   └── cli.py             # JSON stdin/stdout contract
+├── services/process.py    # safe async child-process adapter
+├── logging_config.py      # centralized logging and optional Sentry
+└── utils/embeds.py        # Jersey Embed presentation
+```
 
-- Создание визуально оформленных сообщений для Discord.
-- Настройка содержания и оформления embed’ов.
-- Возможность использовать embed-сообщения для новостей и других публикаций бота.
+Discord code is isolated from the parser. The bot launches
+`python -m jersey.reddit_parser` with `asyncio.create_subprocess_exec`,
+validates the exit code and JSON response, and handles stdout/stderr separately.
+The parser does not import `discord.py`, create embeds or send messages.
 
-### Роли за реакции
+See [docs/architecture.md](docs/architecture.md) for the process protocol,
+queue states, persistence and failure recovery.
 
-- Назначение ролей участникам по реакции на emoji.
-- Удобный способ дать пользователям самостоятельно выбрать интересующие роли.
-- Меньше ручной работы для администрации сервера.
+## Requirements
 
-### Мини админ-панель
+- Python 3.12 or newer.
+- [uv](https://docs.astral.sh/uv/) for the virtual environment and dependencies.
+- A Discord application and bot token.
+- A Fetchlayer token for the current Reddit feed provider.
 
-- Наблюдение за работой бота после развёртывания на сервере.
-- Быстрый доступ к основным сведениям о запущенном боте.
-- Удобный способ следить за состоянием инстанса без постоянной проверки Discord.
-
-> Возможности и доступные настройки зависят от текущей реализации проекта.
-
-## Как это работает
-
-1. Бот получает публикации из настроенных subreddit’ов.
-2. Фильтры определяют, какие новости подходят серверу.
-3. Подходящие публикации оформляются и отправляются в заданный Discord-канал.
-4. Участники могут получать роли, реагируя на соответствующие emoji.
-5. Администратор следит за работой бота через мини админ-панель.
-
-## Визуальный стиль
-
-Для бота и сервера подготовлены оригинальные изображения в тёмной эстетике с красными и серебристыми акцентами. Абстрактный фон и образ огненной птицы создают единый визуальный язык проекта.
-
-<p align="center">
-  <img src="src/imgs/ava_guild.jpg" alt="Абстрактный красно-чёрный фон" width="100%">
-</p>
-
-<p align="center">
-  <img src="src/imgs/phoenix_logo.jpg" alt="Арт с огненной птицей" width="100%">
-</p>
-
-## Установка и запуск
-
-Инструкции зависят от используемого в проекте языка, библиотек и способа развёртывания. Заполни этот раздел точными командами из репозитория.
-
-### Требования
-
-- Python 3.12
-- Discord application и bot token
-
-### Локальный запуск
+## Installation
 
 ```bash
-# Клонировать репозиторий
-git clone https://github.com/bloodyblad3/jersey\_discordbot.git
-cd jersey\_discordbot
+git clone https://github.com/bloodyblad3/jersey_discordbot.git
+cd jersey_discordbot
+git switch dev
 
-# Установка uv — выберите команду для своей системы:
+# Install uv using the official instructions for your platform:
+# https://docs.astral.sh/uv/getting-started/installation/
 
-# macOS/Linux: скачивает и запускает официальный установщик uv
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Windows PowerShell: скачивает и запускает официальный установщик uv
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-# Создаём виртуальное окружение при необходимости и устанавливаем зависимости проекта
-uv sync
-
-# Запускаем бота
-uv run python -m jersey.main
+uv sync --all-groups
+cp .env.example .env
 ```
+
+Edit `.env` and set at least `DISCORD_TOKEN` and `FETCHLAYER_TOKEN`.
+The first `uv sync` resolves dependencies from `pyproject.toml`; run
+`uv lock` and commit the generated `uv.lock` when updating dependencies for
+a reproducible deployment.
+
+## Configuration
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | Yes | Bot token from Discord Developer Portal |
+| `DISCORD_GUILD_ID` | No | Guild for fast guild-scoped slash-command sync and initial feed seeding |
+| `FETCHLAYER_TOKEN` | Yes for Reddit | Token for the existing Fetchlayer Reddit RSS endpoint |
+| `REDDIT_FEEDS_JSON` | No | Initial feed definitions inserted if they do not exist in the database |
+| `DATABASE_URL` | No | SQLModel database URL; defaults to local SQLite |
+| `REDDIT_STATE_DB` | No | Standalone parser's persistent SQLite state file |
+| `SENTRY_DSN` | No | Enables Sentry telemetry when configured |
+| `LOG_LEVEL` | No | Standard Python log level; defaults to `INFO` |
+
+Example initial feeds:
+
+```dotenv
+REDDIT_FEEDS_JSON='[
+  {"subreddit":"DotA2","channel_id":111111111111111111,"allowed_flairs":["Update","Patch","Article"]}
+]'
+```
+
+The bot retains feeds already stored in `jersey.db`. The JSON setting is used
+to seed missing feed records and does not overwrite existing destinations.
+Do not commit `.env` or paste credentials into issue reports.
+
+### Discord setup and permissions
+
+1. Create an application and bot in the Discord Developer Portal.
+2. Invite it with the `bot` and `applications.commands` OAuth scopes.
+3. Grant the permissions required by configured features: View Channels,
+   Send Messages, Embed Links, Read Message History, Add Reactions, Manage
+   Roles and Manage Channels. Keep the bot's highest role above roles it assigns.
+4. Set `DISCORD_TOKEN` in `.env`. Configure the Reddit channel using
+   `/setup_reddit` or `REDDIT_FEEDS_JSON`.
+
+Only the non-privileged Guilds and Guild Reactions Gateway intents are enabled.
+Message Content and the privileged Members intent are not required.
+
+## Running the bot
+
+```bash
+uv run python -m jersey
+```
+
+The existing commands are available as slash commands:
+
+| Command | Purpose |
+| --- | --- |
+| `/setup_reddit` | Add or change a subreddit destination |
+| `/list_reddit_feeds` | Show configured feeds |
+| `/remove_reddit` | Remove a feed |
+| `/create_reaction_roles` | Create a role-reaction message |
+| `/add_reaction_role` | Map an emoji to a role |
+| `/list_reaction_roles` | Show mappings for a message |
+| `/remove_reaction_role` | Remove an emoji-role mapping |
+| `/create_private_channel` | Create a role-restricted text channel |
+| `/give_role` | Assign a role manually |
+| `/status` | Owner-only bot and host status |
+| `/shutdown` | Owner-only graceful shutdown |
+| `/restart` | Owner-only process restart |
+
+## Reddit parser and 15-minute schedule
+
+The Reddit Cog starts its task after Discord is ready and polls every **15
+minutes**. On each cycle:
+
+1. The bot serializes configured feed IDs, channels and filters as JSON.
+2. A separate Python process fetches the configured subreddit RSS endpoints.
+3. The parser normalizes records, applies the existing keyword filter and
+   optional flair allow-list, and stores new posts in its SQLite queue.
+4. The parser returns only leased, structured post records over stdout.
+5. The bot builds Jersey embeds and sends them to configured channels.
+6. Successful and already-recorded deliveries are acknowledged; temporary
+   Discord failures are released for retry.
+
+The parser has its own CLI and can be invoked manually with JSON on stdin:
+
+```bash
+echo '{"feeds":[]}' | uv run python -m jersey.reddit_parser fetch
+```
+
+Operations are `fetch`, `ack` and `release`. The protocol is documented in
+[docs/architecture.md](docs/architecture.md). Parser diagnostics go to stderr;
+stdout is reserved for machine-readable JSON.
+
+## RSS/Atom parser
+
+`jersey.parsers.rss` accepts RSS and Atom, normalizes missing fields and image
+metadata, and is independent of Discord. Its async HTTP helper supports request
+timeouts, bounded concurrency, exponential retry, ETag and Last-Modified
+conditional requests. The current application consumes Reddit's RSS endpoint
+through this layer; no unrelated RSS sources are added automatically.
+
+## Storage and upgrades
+
+The existing `jersey.db` database and its `reddit_feeds` and
+`reaction_role_messages` tables remain in use. The refactor creates an
+additional `reddit_deliveries` table without rewriting existing rows. Parser
+cursors, HTTP validators and its pending/sent queue are stored separately in
+`data/reddit_state.sqlite3`.
+
+Back up `jersey.db` and `data/` before upgrading. Do not delete either file
+to reset the bot unless you intentionally want to discard delivery history.
+
+## Docker
+
+```bash
+cp .env.example .env
+# Edit .env first
+docker compose up --build -d
+docker compose logs -f bot
+```
+
+The compose file persists the application database and parser state directory
+on the host.
+
+## Tests and developer workflow
+
+```bash
+uv sync --all-groups
+uv run pytest --cov=jersey --cov-report=term-missing
+uv run ruff check .
+uv run ruff format --check .
+uv run basedpyright
+uv run pip-audit
+uv run bandit -r src/jersey
+uv run pre-commit install
+uv run pre-commit run --all-files
+```
+
+Tests use local fixtures and stub child processes. They do not require Discord
+tokens, Reddit credentials or real Discord message sends.
+
+Changes are developed on `dev`. GitHub Actions runs lint, formatting, static
+typing, tests, dependency auditing and Bandit on pushes and pull requests to
+that branch. Dependabot checks uv and GitHub Actions dependencies weekly.
+
+## Extending the project
+
+- Add Discord-facing features as a Cog under `src/jersey/cogs/`.
+- Put application orchestration and integrations in `services/`.
+- Add transport-independent feed normalization to `parsers/`.
+- Keep Reddit acquisition and filtering in `reddit_parser/`; do not import
+  Discord modules there.
+- Put durable schema changes in `models.py` and include migration/backward
+  compatibility coverage when changing existing tables.
+- Add fixture-based tests under `tests/` for every new independent component.

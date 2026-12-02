@@ -137,26 +137,28 @@ class RedditStateStore:
         token = uuid.uuid4().hex
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            cutoff = now.isoformat()
             rows = connection.execute(
                 """
-                SELECT sequence, payload FROM reddit_post_queue
+                SELECT payload FROM reddit_post_queue
                 WHERE status = 'pending'
                    OR (status = 'leased' AND lease_until < ?)
                 ORDER BY sequence ASC
                 """,
-                (now.isoformat(),),
+                (cutoff,),
             ).fetchall()
             if not rows:
                 return []
-            sequence_ids = [int(row["sequence"]) for row in rows]
-            placeholders = ",".join("?" for _ in sequence_ids)
+            # BEGIN IMMEDIATE holds SQLite's writer lock between selection and update.
+            # Reusing the predicate makes the lease update static and parameterized.
             connection.execute(
-                f"""
+                """
                 UPDATE reddit_post_queue
                 SET status = 'leased', claim_token = ?, lease_until = ?
-                WHERE sequence IN ({placeholders})
+                WHERE status = 'pending'
+                   OR (status = 'leased' AND lease_until < ?)
                 """,
-                (token, lease_until, *sequence_ids),
+                (token, lease_until, cutoff),
             )
             claimed: list[dict[str, Any]] = []
             for row in rows:

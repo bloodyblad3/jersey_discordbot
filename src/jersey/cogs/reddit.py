@@ -74,9 +74,19 @@ class RedditCog(commands.Cog):
 
     def _parser_environment(self) -> dict[str, str]:
         inherited_keys = (
-            "PATH", "PYTHONPATH", "PYTHONHOME", "SYSTEMROOT", "WINDIR",
-            "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "TZ",
-            "SSL_CERT_FILE", "SSL_CERT_DIR",
+            "PATH",
+            "PYTHONPATH",
+            "PYTHONHOME",
+            "SYSTEMROOT",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "LANG",
+            "LC_ALL",
+            "TZ",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
         )
         env = {key: os.environ[key] for key in inherited_keys if key in os.environ}
         env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)

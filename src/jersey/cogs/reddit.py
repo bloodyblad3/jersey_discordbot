@@ -65,7 +65,25 @@ class RedditCog(commands.Cog):
         log.error("Reddit polling task stopped unexpectedly", exc_info=error)
 
     def _parser_environment(self) -> dict[str, str]:
-        env = os.environ.copy()
+        # The child only receives runtime variables required to run Python and
+        # fetch Reddit feeds. In particular, Discord and database credentials
+        # must never cross this process boundary.
+        inherited_keys = (
+            "PATH",
+            "PYTHONPATH",
+            "PYTHONHOME",
+            "SYSTEMROOT",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "LANG",
+            "LC_ALL",
+            "TZ",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
+        )
+        env = {key: os.environ[key] for key in inherited_keys if key in os.environ}
         env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)
         env["FETCHLAYER_TOKEN"] = settings.fetchlayer_token
         env["LOG_LEVEL"] = settings.log_level

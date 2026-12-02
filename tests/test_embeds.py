@@ -31,7 +31,6 @@ def test_reddit_embed_uses_normalised_post_data() -> None:
     assert "r/example" in embed.footer.text
 
 
-
 def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     embed = create_reddit_embed(
         {

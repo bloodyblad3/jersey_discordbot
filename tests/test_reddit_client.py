@@ -55,7 +55,6 @@ async def test_empty_feed_list_does_not_require_reddit_credentials(tmp_path) -> 
     assert posts == []
 
 
-
 def _entry(post_id: str) -> FeedEntry:
     return FeedEntry(
         id=post_id,

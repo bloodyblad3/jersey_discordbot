@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 from jersey.reddit_parser.client import run_fetch_from_environment
 from jersey.reddit_parser.state import RedditStateStore
@@ -48,8 +48,16 @@ async def _dispatch(operation: str, payload: dict[str, Any], database_path: str)
     return {"ok": True, "updated": updated}
 
 
+def _load_parser_environment() -> None:
+    """Load only parser settings from .env, never unrelated bot credentials."""
+    dotenv_settings = dotenv_values()
+    for key in ("FETCHLAYER_TOKEN", "REDDIT_STATE_DB", "LOG_LEVEL"):
+        if not os.environ.get(key) and dotenv_settings.get(key):
+            os.environ[key] = str(dotenv_settings[key])
+
+
 def main(argv: list[str] | None = None) -> int:
-    load_dotenv()
+    _load_parser_environment()
     parser = argparse.ArgumentParser(description="Independent Jersey Reddit RSS parser")
     parser.add_argument("operation", choices=("fetch", "ack", "release"))
     args = parser.parse_args(argv)

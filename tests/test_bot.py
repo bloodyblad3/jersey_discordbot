@@ -42,7 +42,6 @@ def test_reddit_poll_interval_is_fifteen_minutes() -> None:
     assert RedditCog.check_feeds.minutes == 15
 
 
-
 def test_reaction_role_logo_asset_is_present() -> None:
     from jersey.cogs.slash_commands import PHOENIX_LOGO_PATH
 

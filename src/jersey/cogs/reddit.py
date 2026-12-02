@@ -172,7 +172,8 @@ class RedditCog(commands.Cog):
                 except (discord.Forbidden, discord.NotFound, discord.HTTPException):
                     log.exception(
                         "Не удалось опубликовать Reddit-пост %s из r/%s",
-                        post.get("post_id"), post.get("subreddit"),
+                        post.get("post_id"),
+                        post.get("subreddit"),
                     )
                     released.append(claim)
                 except Exception:
@@ -184,7 +185,10 @@ class RedditCog(commands.Cog):
             log.info(
                 "[R13] Итог цикла Reddit: получено=%d, опубликовано=%d, дубликатов=%d, "
                 "освобождено для повтора=%d",
-                len(raw_posts), published, duplicates, len(released),
+                len(raw_posts),
+                published,
+                duplicates,
+                len(released),
             )
             await self._finish_claims("ack", acknowledged)
             await self._finish_claims("release", released)
@@ -232,7 +236,9 @@ class RedditCog(commands.Cog):
         embed = create_reddit_embed(post, guild)
         log.info(
             "Отправка r/%s: %s (канал %s)",
-            post.get("subreddit"), post.get("title", post.get("post_id")), channel_id,
+            post.get("subreddit"),
+            post.get("title", post.get("post_id")),
+            channel_id,
         )
         message = await channel.send(
             embed=embed,

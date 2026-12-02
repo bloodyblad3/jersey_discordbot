@@ -15,9 +15,23 @@ from jersey.reddit_parser.state import RedditStateStore
 log = logging.getLogger(__name__)
 
 RELEVANT_KEYWORDS = (
-    "patch", "update", "hotfix", "version", "leak", "official", "announcement",
-    "notes", "balance", "nerf", "buff", "dlc", "new hero", "new item", "event",
-    "battle pass", "treasure",
+    "patch",
+    "update",
+    "hotfix",
+    "version",
+    "leak",
+    "official",
+    "announcement",
+    "notes",
+    "balance",
+    "nerf",
+    "buff",
+    "dlc",
+    "new hero",
+    "new item",
+    "event",
+    "battle pass",
+    "treasure",
 )
 
 
@@ -93,7 +107,11 @@ async def fetch_reddit_posts(
             log.info("Fetching r/%s RSS feed", subreddit)
             try:
                 response = await fetch_feed(
-                    session, url, etag=etag, last_modified=last_modified, semaphore=semaphore,
+                    session,
+                    url,
+                    etag=etag,
+                    last_modified=last_modified,
+                    semaphore=semaphore,
                 )
             except RSSFetchError as exc:
                 log.warning("Reddit feed r/%s temporarily unavailable (%s)", subreddit, exc)
@@ -115,7 +133,10 @@ async def fetch_reddit_posts(
             selected = select_new_entries(entries, cursor)
             log.info(
                 "r/%s: RSS entries=%d, keyword matches=%d, selected new=%d, cursor=%s",
-                subreddit, len(entries), relevant_count, len(selected),
+                subreddit,
+                len(entries),
+                relevant_count,
+                len(selected),
                 "set" if cursor else "initial",
             )
             queued = 0
@@ -133,7 +154,8 @@ async def fetch_reddit_posts(
             if isinstance(result, BaseException):
                 log.error(
                     "Unexpected parser error for r/%s: %s",
-                    feed.get("subreddit", "<unknown>"), result,
+                    feed.get("subreddit", "<unknown>"),
+                    result,
                     exc_info=(type(result), result, result.__traceback__),
                 )
     claimed = store.claim_pending()

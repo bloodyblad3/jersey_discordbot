@@ -1,156 +1,243 @@
-import asyncio
-import html
-import json
-import re
-from datetime import datetime, timedelta, timezone
+from __future__ import annotations
 
-import feedparser
-import nextcord
-import requests
-from loguru import logger
-from nextcord.ext import commands, tasks
+import asyncio
+import json
+import logging
+import os
+
+import discord
+from discord.ext import commands, tasks
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from jersey.config import settings
 from jersey.database import get_session
-from jersey.models import RedditFeed
-from jersey.utils.embeds import create_embed
+from jersey.models import RedditDelivery, RedditFeed
+from jersey.services.process import ProcessExecutionError, run_json_process
+from jersey.utils.embeds import create_reddit_embed
 
-# Восстановленный фильтр ключевых слов (чтобы отсеивать мемы)
-RELEVANT_KEYWORDS = (
-    "patch", "update", "hotfix", "version", "leak", "official",
-    "announcement", "notes", "balance", "nerf", "buff", "dlc",
-    "new hero", "new item", "event", "battle pass", "treasure"
-)
+log = logging.getLogger(__name__)
 
-def fetch_rss_sync(url: str) -> str | None:
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-        "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8"
-    }
-    try:
-        resp = requests.get(url, headers=headers, timeout=15)
-        if resp.status_code == 200:
-            return resp.text
-    except Exception as e:
-        logger.error("RedditCog: Ошибка сети: {}", e)
-    return None
 
 class RedditCog(commands.Cog):
+    """Orchestrate the independent parser and publish its structured results."""
+
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
+        self._poll_lock = asyncio.Lock()
 
-    def cog_unload(self) -> None:
+    async def cog_load(self) -> None:
+        self.check_feeds.start()
+
+    async def cog_unload(self) -> None:
         self.check_feeds.cancel()
+        task = self.check_feeds.get_task()
+        if task is not None and task is not asyncio.current_task():
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
-    @tasks.loop(minutes=5)
+    @tasks.loop(minutes=15)
     async def check_feeds(self) -> None:
-        logger.info("=== Запуск цикла проверки Reddit ===")
-        async with get_session() as db_session:
-            feeds = (await db_session.exec(select(RedditFeed))).all()
-            for feed in feeds:
-                try:
-                    await self._process_feed(feed, db_session)
-                except Exception:
-                    logger.exception("RedditCog: Ошибка в r/{}", feed.subreddit)
-
-    @check_feeds.error
-    async def check_feeds_error(self, error: Exception) -> None:
-        logger.error("КРИТИЧЕСКАЯ ОШИБКА в цикле Reddit: {}", error)
+        try:
+            await self.poll_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Unexpected error in the Reddit polling cycle; next cycle remains scheduled")
 
     @check_feeds.before_loop
     async def before_check_feeds(self) -> None:
         await self.bot.wait_until_ready()
-        await asyncio.sleep(10)
 
-    async def _process_feed(self, feed: RedditFeed, db_session) -> None:
-        channel = self.bot.get_channel(feed.channel_id)
-        if not channel:
+    @check_feeds.error
+    async def check_feeds_error(self, error: Exception) -> None:
+        log.error("Reddit polling task stopped unexpectedly", exc_info=error)
+
+    def _parser_environment(self) -> dict[str, str]:
+        env = os.environ.copy()
+        env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)
+        env["FETCHLAYER_TOKEN"] = settings.fetchlayer_token
+        env["LOG_LEVEL"] = settings.log_level
+        return env
+
+    async def _run_parser(self, operation: str, payload: dict[str, object]) -> dict[str, object]:
+        return await run_json_process(
+            "jersey.reddit_parser",
+            operation,
+            payload,
+            timeout=float(settings.reddit_parser_timeout_seconds),
+            env=self._parser_environment(),
+        )
+
+    async def poll_once(self) -> None:
+        """Run one parser cycle; exposed separately so scheduling can be tested."""
+        if self._poll_lock.locked():
+            log.warning("Skipping Reddit cycle because the previous cycle is still active")
             return
+        async with self._poll_lock:
+            async with get_session() as session:
+                feed_rows = (await session.exec(select(RedditFeed))).all()
+                feeds = [
+                    {
+                        "guild_id": row.guild_id,
+                        "subreddit": row.subreddit,
+                        "channel_id": row.channel_id,
+                        "allowed_flairs": self._decode_flairs(row.allowed_flairs_json),
+                        "last_post_id": row.last_post_id,
+                    }
+                    for row in feed_rows
+                ]
+            if not feeds:
+                log.debug("No Reddit feeds are configured")
+                return
+            if not settings.fetchlayer_token:
+                log.error("Reddit polling is disabled: FETCHLAYER_TOKEN is not configured")
+                return
 
-        url = f"https://api.fetchlayer.dev/feed/{settings.fetchlayer_token}/r/{feed.subreddit}/new/.rss"
-        text = await asyncio.to_thread(fetch_rss_sync, url)
-        if not text:
-            return
+            try:
+                result = await self._run_parser("fetch", {"feeds": feeds})
+            except (ProcessExecutionError, OSError, asyncio.TimeoutError):
+                log.exception("Could not execute the standalone Reddit parser")
+                return
 
-        parsed = await asyncio.to_thread(feedparser.parse, text)
-        if not parsed.entries:
-            return
+            if result.get("schema_version") != 1 or not isinstance(result.get("posts"), list):
+                log.error("Reddit parser returned an unsupported JSON contract")
+                return
 
-        new_entries = []
-        max_posts = 3 if feed.last_post_id is None else 10
+            active_feeds = {
+                f"{feed['guild_id']}:{str(feed['subreddit']).casefold()}": feed
+                for feed in feeds
+            }
+            acknowledged: list[dict[str, object]] = []
+            released: list[dict[str, object]] = []
+            posts = result["posts"]
+            for post in posts:
+                if not isinstance(post, dict):
+                    log.warning("Ignoring malformed Reddit post record")
+                    continue
+                claim = self._claim_reference(post)
+                if claim is None:
+                    log.warning("Ignoring Reddit post without delivery identifiers")
+                    continue
+                feed = active_feeds.get(str(post.get("feed_key", "")))
+                if feed is None:
+                    acknowledged.append(claim)
+                    continue
+                post["channel_id"] = feed["channel_id"]
+                try:
+                    already_delivered = await self._was_delivered(post)
+                    if already_delivered:
+                        acknowledged.append(claim)
+                        continue
+                    await self._publish_post(post)
+                    acknowledged.append(claim)
+                    await asyncio.sleep(1.5)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    log.exception(
+                        "Could not publish Reddit post %s from r/%s",
+                        post.get("post_id"),
+                        post.get("subreddit"),
+                    )
+                    released.append(claim)
+                except Exception:
+                    log.exception("Unexpected error while publishing a Reddit post")
+                    released.append(claim)
 
-        for entry in parsed.entries:
-            entry_id = entry.get("id", entry.get("link", ""))
-            if feed.last_post_id and entry_id == feed.last_post_id:
-                break
-            
-            if self._is_relevant(entry):
-                new_entries.append(entry)
-                
-            if len(new_entries) >= max_posts:
-                break
+            await self._finish_claims("ack", acknowledged)
+            await self._finish_claims("release", released)
 
-        if not new_entries:
-            return
+    @staticmethod
+    def _decode_flairs(value: str) -> list[str]:
+        try:
+            result = json.loads(value or "[]")
+            return [str(item) for item in result] if isinstance(result, list) else []
+        except json.JSONDecodeError:
+            log.warning("Invalid allowed_flairs_json; falling back to keyword filtering")
+            return []
 
-        for entry in reversed(new_entries):
-            title = html.unescape(entry.get("title", "Без заголовка"))[:256]
-            link = entry.get("link", "")
-            author = entry.get("author", "Неизвестный").replace("/u/", "")
-            
-            raw_summary = entry.get("summary", "")
-            
-            # 1. Ищем картинку в HTML-тегах ДО того, как мы их удалим
-            img_match = re.search(r'<img[^>]+src="([^">]+)"', raw_summary)
-            
-            # 2. Очищаем текст от мусора
-            clean_summary = re.sub(r"submitted by.*", "", raw_summary, flags=re.DOTALL)
-            clean_summary = re.sub(r"<[^>]+>", "", clean_summary)
-            clean_summary = html.unescape(clean_summary)
-            clean_summary = " ".join(clean_summary.split())
-            
-            if len(clean_summary) > 400:
-                clean_summary = clean_summary[:397] + "..."
+    @staticmethod
+    def _claim_reference(post: dict[str, object]) -> dict[str, object] | None:
+        keys = ("feed_key", "post_id", "claim_token")
+        if any(not post.get(key) for key in keys):
+            return None
+        return {key: post[key] for key in keys}
 
-            # 3. Если текста нет, ставим None (Discord просто скроет описание)
-            description_text = clean_summary if clean_summary.strip() else None
+    async def _was_delivered(self, post: dict[str, object]) -> bool:
+        async with get_session() as session:
+            existing = (
+                await session.exec(
+                    select(RedditDelivery).where(
+                        RedditDelivery.guild_id == int(post["guild_id"]),
+                        RedditDelivery.subreddit == str(post["subreddit"]),
+                        RedditDelivery.post_id == str(post["post_id"]),
+                    )
+                )
+            ).first()
+            return existing is not None
 
-            embed = create_embed(
-                title=title,
-                description=description_text,
-                guild=channel.guild,
-                url=link
+    async def _publish_post(self, post: dict[str, object]) -> None:
+        channel_id = int(post["channel_id"])
+        channel = self.bot.get_channel(channel_id)
+        if channel is None:
+            channel = await self.bot.fetch_channel(channel_id)
+        if not hasattr(channel, "send"):
+            raise TypeError(f"Configured Discord channel {channel_id} is not messageable")
+
+        guild = self.bot.get_guild(int(post["guild_id"]))
+        embed = create_reddit_embed(post, guild)
+        message = await channel.send(
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+        async with get_session() as session:
+            session.add(
+                RedditDelivery(
+                    guild_id=int(post["guild_id"]),
+                    subreddit=str(post["subreddit"]),
+                    post_id=str(post["post_id"]),
+                    channel_id=channel_id,
+                    message_id=message.id,
+                )
             )
-            
-            embed.set_author(
-                name=f"u/{author}", 
-                url=f"https://reddit.com/user/{author}", 
-                icon_url="https://www.redditstatic.com/desktop2x/img/favicon/apple-icon-57x57.png"
+            try:
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
+                log.warning(
+                    "Reddit post %s was recorded by another delivery attempt",
+                    post["post_id"],
+                )
+
+            feed = (
+                await session.exec(
+                    select(RedditFeed).where(
+                        RedditFeed.guild_id == int(post["guild_id"]),
+                        RedditFeed.subreddit == str(post["subreddit"]),
+                    )
+                )
+            ).first()
+            if feed is not None:
+                feed.last_post_id = str(post["post_id"])
+                session.add(feed)
+                await session.commit()
+
+    async def _finish_claims(
+        self, operation: str, items: list[dict[str, object]]
+    ) -> None:
+        if not items:
+            return
+        try:
+            result = await self._run_parser(operation, {"items": items})
+            if not result.get("ok"):
+                log.error("Reddit parser did not confirm operation %s", operation)
+        except (ProcessExecutionError, OSError, asyncio.TimeoutError):
+            log.exception(
+                "Could not %s Reddit parser claims; they will become available after lease expiry",
+                operation,
             )
-            
-            # 4. Пытаемся прикрепить картинку (сначала из media_thumbnail, потом из HTML)
-            if hasattr(entry, 'media_thumbnail') and entry.media_thumbnail:
-                embed.set_image(url=entry.media_thumbnail[0]['url'])
-            elif img_match:
-                embed.set_image(url=img_match.group(1))
-            
-            await channel.send(embed=embed)
-            await asyncio.sleep(1.5)
 
-        feed.last_post_id = new_entries[0].get("id", new_entries[0].get("link", ""))
-        db_session.add(feed)
-        await db_session.commit()
 
-    def _is_relevant(self, entry) -> bool:
-        """Проверяет, стоит ли отправлять пост."""
-        title_lower = entry.get("title", "").lower()
-        
-        # Проверяем, есть ли ключевые слова в заголовке
-        if any(keyword in title_lower for keyword in RELEVANT_KEYWORDS):
-            return True
-            
-        return False
-
-def setup(bot: commands.Bot) -> None:
-    bot.add_cog(RedditCog(bot))
+async def setup(bot: commands.Bot) -> None:
+    await bot.add_cog(RedditCog(bot))

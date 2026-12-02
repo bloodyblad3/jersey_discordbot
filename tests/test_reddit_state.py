@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+from jersey.reddit_parser.state import RedditStateStore
+
+
+def post(post_id: str = "post-1") -> dict[str, str]:
+    return {
+        "post_id": post_id,
+        "title": "Patch notes",
+        "url": "https://reddit.com/r/example/1",
+        "summary": "News",
+        "feed_key": "42:example",
+    }
+
+
+def test_queue_deduplicates_posts_and_acknowledges_delivery(tmp_path) -> None:
+    database = tmp_path / "reddit.sqlite3"
+    store = RedditStateStore(database)
+    assert store.enqueue("42:example", post())
+    assert not store.enqueue("42:example", post())
+
+    claimed = store.claim_pending()
+    assert len(claimed) == 1
+    assert claimed[0]["claim_token"]
+    assert RedditStateStore(database).claim_pending() == []
+
+    # Acknowledgement survives constructing a brand-new parser/store instance.
+    assert RedditStateStore(database).acknowledge(claimed) == 1
+    assert RedditStateStore(database).claim_pending() == []
+
+
+def test_failed_delivery_can_be_released_for_retry(tmp_path) -> None:
+    store = RedditStateStore(tmp_path / "reddit.sqlite3")
+    store.enqueue("42:example", post())
+    claimed = store.claim_pending()
+    assert store.release(claimed) == 1
+    retried = store.claim_pending()
+    assert len(retried) == 1
+    assert retried[0]["post_id"] == "post-1"
+    assert retried[0]["claim_token"] != claimed[0]["claim_token"]
+
+
+def test_cursor_and_http_validators_are_persistent(tmp_path) -> None:
+    database = tmp_path / "reddit.sqlite3"
+    first = RedditStateStore(database)
+    first.seed_cursor("42:example", "old-post")
+    first.update_http_cache("url-hash", '"etag-value"', "Wed, 01 Jan 2025 00:00:00 GMT")
+
+    second = RedditStateStore(database)
+    assert second.get_cursor("42:example") == "old-post"
+    assert second.get_http_cache("url-hash") == (
+        '"etag-value"',
+        "Wed, 01 Jan 2025 00:00:00 GMT",
+    )

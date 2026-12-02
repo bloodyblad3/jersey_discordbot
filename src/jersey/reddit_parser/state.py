@@ -1,0 +1,197 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+
+class RedditStateStore:
+    """Durable parser queue, HTTP validators and feed cursors backed by SQLite."""
+
+    def __init__(self, database_path: str | Path):
+        self.database_path = str(database_path)
+        if self.database_path != ":memory:":
+            Path(self.database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+        self._initialise()
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.database_path, timeout=30)
+        connection.row_factory = sqlite3.Row
+        try:
+            connection.execute("PRAGMA busy_timeout=30000")
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def _initialise(self) -> None:
+        with self._connect() as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS reddit_feed_cursors (
+                    feed_key TEXT PRIMARY KEY,
+                    post_id TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS reddit_http_cache (
+                    url TEXT PRIMARY KEY,
+                    etag TEXT,
+                    last_modified TEXT
+                );
+                CREATE TABLE IF NOT EXISTS reddit_post_queue (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    feed_key TEXT NOT NULL,
+                    post_id TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    claim_token TEXT,
+                    lease_until TEXT,
+                    delivered_at TEXT,
+                    UNIQUE(feed_key, post_id)
+                );
+                CREATE INDEX IF NOT EXISTS ix_reddit_queue_status
+                    ON reddit_post_queue(status, lease_until, sequence);
+                """
+            )
+
+    def seed_cursor(self, feed_key: str, post_id: str | None) -> None:
+        if not post_id:
+            return
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO reddit_feed_cursors(feed_key, post_id) VALUES (?, ?)",
+                (feed_key, post_id),
+            )
+
+    def get_cursor(self, feed_key: str) -> str | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT post_id FROM reddit_feed_cursors WHERE feed_key = ?", (feed_key,)
+            ).fetchone()
+        return str(row["post_id"]) if row else None
+
+    def set_cursor(self, feed_key: str, post_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO reddit_feed_cursors(feed_key, post_id) VALUES (?, ?)
+                ON CONFLICT(feed_key) DO UPDATE SET post_id = excluded.post_id
+                """,
+                (feed_key, post_id),
+            )
+
+    def get_http_cache(self, url: str) -> tuple[str | None, str | None]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT etag, last_modified FROM reddit_http_cache WHERE url = ?", (url,)
+            ).fetchone()
+        return (row["etag"], row["last_modified"]) if row else (None, None)
+
+    def update_http_cache(
+        self, url: str, etag: str | None, last_modified: str | None
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO reddit_http_cache(url, etag, last_modified) VALUES (?, ?, ?)
+                ON CONFLICT(url) DO UPDATE SET
+                    etag = COALESCE(excluded.etag, reddit_http_cache.etag),
+                    last_modified = COALESCE(excluded.last_modified, reddit_http_cache.last_modified)
+                """,
+                (url, etag, last_modified),
+            )
+
+    def enqueue(self, feed_key: str, post: dict[str, Any]) -> bool:
+        post_id = str(post["post_id"])
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT OR IGNORE INTO reddit_post_queue(feed_key, post_id, payload)
+                VALUES (?, ?, ?)
+                """,
+                (feed_key, post_id, json.dumps(post, ensure_ascii=False)),
+            )
+            return cursor.rowcount == 1
+
+    def claim_pending(self, lease_seconds: int = 720) -> list[dict[str, Any]]:
+        """Atomically lease pending rows so two bot instances cannot claim the same batch."""
+        now = datetime.now(timezone.utc)
+        lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
+        token = uuid.uuid4().hex
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                """
+                SELECT sequence, payload FROM reddit_post_queue
+                WHERE status = 'pending'
+                   OR (status = 'leased' AND lease_until < ?)
+                ORDER BY sequence ASC
+                """,
+                (now.isoformat(),),
+            ).fetchall()
+            if not rows:
+                return []
+            sequence_ids = [int(row["sequence"]) for row in rows]
+            placeholders = ",".join("?" for _ in sequence_ids)
+            connection.execute(
+                f"""
+                UPDATE reddit_post_queue
+                SET status = 'leased', claim_token = ?, lease_until = ?
+                WHERE sequence IN ({placeholders})
+                """,
+                (token, lease_until, *sequence_ids),
+            )
+            claimed: list[dict[str, Any]] = []
+            for row in rows:
+                payload = json.loads(row["payload"])
+                payload["claim_token"] = token
+                claimed.append(payload)
+            return claimed
+
+    def acknowledge(self, items: list[dict[str, Any]]) -> int:
+        delivered_at = datetime.now(timezone.utc).isoformat()
+        updated = 0
+        with self._connect() as connection:
+            for item in items:
+                cursor = connection.execute(
+                    """
+                    UPDATE reddit_post_queue
+                    SET status = 'sent', delivered_at = ?, claim_token = NULL, lease_until = NULL
+                    WHERE feed_key = ? AND post_id = ? AND claim_token = ? AND status = 'leased'
+                    """,
+                    (
+                        delivered_at,
+                        str(item["feed_key"]),
+                        str(item["post_id"]),
+                        str(item["claim_token"]),
+                    ),
+                )
+                updated += cursor.rowcount
+        return updated
+
+    def release(self, items: list[dict[str, Any]]) -> int:
+        updated = 0
+        with self._connect() as connection:
+            for item in items:
+                cursor = connection.execute(
+                    """
+                    UPDATE reddit_post_queue
+                    SET status = 'pending', claim_token = NULL, lease_until = NULL
+                    WHERE feed_key = ? AND post_id = ? AND claim_token = ? AND status = 'leased'
+                    """,
+                    (
+                        str(item["feed_key"]),
+                        str(item["post_id"]),
+                        str(item["claim_token"]),
+                    ),
+                )
+                updated += cursor.rowcount
+        return updated

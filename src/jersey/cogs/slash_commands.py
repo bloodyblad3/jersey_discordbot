@@ -37,18 +37,20 @@ class SlashCommandsCog(commands.Cog):
         self, interaction: discord.Interaction, subreddit: str, channel: discord.TextChannel
     ) -> None:
         clean_sub = _clean_subreddit(subreddit)
-        if not clean_sub or channel.guild.id != interaction.guild_id:
+        guild = interaction.guild
+        if guild is None or not clean_sub or channel.guild.id != guild.id:
             await interaction.response.send_message(
                 "Укажите корректный subreddit и канал этого сервера.",
                 ephemeral=True,
             )
             return
+        guild_id = guild.id
         await interaction.response.defer(ephemeral=True)
         async with get_session() as session:
             existing = (
                 await session.exec(
                     select(RedditFeed).where(
-                        RedditFeed.guild_id == interaction.guild_id,
+                        RedditFeed.guild_id == guild_id,
                         RedditFeed.subreddit == clean_sub,
                     )
                 )
@@ -60,7 +62,7 @@ class SlashCommandsCog(commands.Cog):
             else:
                 session.add(
                     RedditFeed(
-                        guild_id=interaction.guild_id,
+                        guild_id=guild_id,
                         subreddit=clean_sub,
                         channel_id=channel.id,
                     )
@@ -143,6 +145,7 @@ class SlashCommandsCog(commands.Cog):
         if interaction.guild is None or channel.guild.id != interaction.guild.id:
             await interaction.response.send_message("Выберите канал этого сервера.", ephemeral=True)
             return
+        guild_id = interaction.guild.id
         await interaction.response.defer(ephemeral=True)
         embed = create_embed(title=title, description=description, guild=interaction.guild)
         embed.set_thumbnail(
@@ -160,7 +163,7 @@ class SlashCommandsCog(commands.Cog):
             async with get_session() as session:
                 session.add(
                     ReactionRoleMessage(
-                        guild_id=interaction.guild_id,
+                        guild_id=guild_id,
                         message_id=message.id,
                         channel_id=channel.id,
                         emoji_role_map="{}",
@@ -364,7 +367,7 @@ class SlashCommandsCog(commands.Cog):
         try:
             channel = await guild.create_text_channel(
                 name=name,
-                topic=topic or None,
+                topic=topic,
                 overwrites=overwrites,
                 reason=f"Создано {interaction.user} для {role.name}",
             )

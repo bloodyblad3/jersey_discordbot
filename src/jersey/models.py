@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import ClassVar
 
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
 class RedditFeed(SQLModel, table=True):
-    __tablename__ = "reddit_feeds"
+    __tablename__: ClassVar[str] = "reddit_feeds"
 
     id: int | None = Field(default=None, primary_key=True)
     guild_id: int = Field(index=True)
@@ -19,7 +20,7 @@ class RedditFeed(SQLModel, table=True):
 
 
 class ReactionRoleMessage(SQLModel, table=True):
-    __tablename__ = "reaction_role_messages"
+    __tablename__: ClassVar[str] = "reaction_role_messages"
 
     id: int | None = Field(default=None, primary_key=True)
     guild_id: int = Field(index=True)
@@ -31,7 +32,7 @@ class ReactionRoleMessage(SQLModel, table=True):
 class RedditDelivery(SQLModel, table=True):
     """Discord-side delivery ledger; protects retries after parser acknowledgements fail."""
 
-    __tablename__ = "reddit_deliveries"
+    __tablename__: ClassVar[str] = "reddit_deliveries"
     __table_args__ = (
         UniqueConstraint("guild_id", "subreddit", "post_id", name="uq_reddit_delivery"),
     )

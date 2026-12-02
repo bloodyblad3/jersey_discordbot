@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 from unittest.mock import AsyncMock
 
 import aiohttp
@@ -15,10 +16,11 @@ async def start_server(handler):
     app.router.add_get("/feed", handler)
     runner = web.AppRunner(app)
     await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", 0)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    site = web.TCPSite(runner, "127.0.0.1", port)
     await site.start()
-    assert site._server is not None
-    port = site._server.sockets[0].getsockname()[1]
     return runner, f"http://127.0.0.1:{port}/feed"
 
 

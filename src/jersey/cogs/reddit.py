@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+from typing import Any, TypeGuard
 
 import discord
 from discord.ext import commands, tasks
@@ -17,6 +18,12 @@ from jersey.services.process import ProcessExecutionError, run_json_process
 from jersey.utils.embeds import create_reddit_embed
 
 log = logging.getLogger(__name__)
+
+JSONDict = dict[str, Any]
+
+
+def _is_json_dict(value: object) -> TypeGuard[JSONDict]:
+    return isinstance(value, dict) and all(isinstance(key, str) for key in value)
 
 
 class RedditCog(commands.Cog):
@@ -54,7 +61,7 @@ class RedditCog(commands.Cog):
         await self.bot.wait_until_ready()
 
     @check_feeds.error
-    async def check_feeds_error(self, error: Exception) -> None:
+    async def check_feeds_error(self, error: BaseException) -> None:
         log.error("Reddit polling task stopped unexpectedly", exc_info=error)
 
     def _parser_environment(self) -> dict[str, str]:
@@ -64,7 +71,7 @@ class RedditCog(commands.Cog):
         env["LOG_LEVEL"] = settings.log_level
         return env
 
-    async def _run_parser(self, operation: str, payload: dict[str, object]) -> dict[str, object]:
+    async def _run_parser(self, operation: str, payload: JSONDict) -> JSONDict:
         return await run_json_process(
             "jersey.reddit_parser",
             operation,
@@ -81,7 +88,7 @@ class RedditCog(commands.Cog):
         async with self._poll_lock:
             async with get_session() as session:
                 feed_rows = (await session.exec(select(RedditFeed))).all()
-                feeds = [
+                feeds: list[JSONDict] = [
                     {
                         "guild_id": row.guild_id,
                         "subreddit": row.subreddit,
@@ -104,18 +111,18 @@ class RedditCog(commands.Cog):
                 log.exception("Could not execute the standalone Reddit parser")
                 return
 
-            if result.get("schema_version") != 1 or not isinstance(result.get("posts"), list):
+            raw_posts = result.get("posts")
+            if result.get("schema_version") != 1 or not isinstance(raw_posts, list):
                 log.error("Reddit parser returned an unsupported JSON contract")
                 return
 
-            active_feeds = {
+            active_feeds: dict[str, JSONDict] = {
                 f"{feed['guild_id']}:{str(feed['subreddit']).casefold()}": feed for feed in feeds
             }
-            acknowledged: list[dict[str, object]] = []
-            released: list[dict[str, object]] = []
-            posts = result["posts"]
-            for post in posts:
-                if not isinstance(post, dict):
+            acknowledged: list[JSONDict] = []
+            released: list[JSONDict] = []
+            for post in raw_posts:
+                if not _is_json_dict(post):
                     log.warning("Ignoring malformed Reddit post record")
                     continue
                 claim = self._claim_reference(post)
@@ -159,13 +166,13 @@ class RedditCog(commands.Cog):
             return []
 
     @staticmethod
-    def _claim_reference(post: dict[str, object]) -> dict[str, object] | None:
+    def _claim_reference(post: JSONDict) -> JSONDict | None:
         keys = ("feed_key", "post_id", "claim_token")
         if any(not post.get(key) for key in keys):
             return None
         return {key: post[key] for key in keys}
 
-    async def _was_delivered(self, post: dict[str, object]) -> bool:
+    async def _was_delivered(self, post: JSONDict) -> bool:
         async with get_session() as session:
             existing = (
                 await session.exec(
@@ -178,12 +185,12 @@ class RedditCog(commands.Cog):
             ).first()
             return existing is not None
 
-    async def _publish_post(self, post: dict[str, object]) -> None:
+    async def _publish_post(self, post: JSONDict) -> None:
         channel_id = int(post["channel_id"])
         channel = self.bot.get_channel(channel_id)
         if channel is None:
             channel = await self.bot.fetch_channel(channel_id)
-        if not hasattr(channel, "send"):
+        if not isinstance(channel, discord.abc.Messageable):
             raise TypeError(f"Configured Discord channel {channel_id} is not messageable")
 
         guild = self.bot.get_guild(int(post["guild_id"]))
@@ -224,7 +231,7 @@ class RedditCog(commands.Cog):
                 session.add(feed)
                 await session.commit()
 
-    async def _finish_claims(self, operation: str, items: list[dict[str, object]]) -> None:
+    async def _finish_claims(self, operation: str, items: list[JSONDict]) -> None:
         if not items:
             return
         try:

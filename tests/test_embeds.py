@@ -5,6 +5,7 @@ def test_default_embed_preserves_jersey_style() -> None:
     embed = create_embed("Title", "Description")
     assert embed.title == "Title"
     assert embed.description == "Description"
+    assert embed.color is not None
     assert embed.color.value == JERSEY_RED
     assert embed.footer.text == FOOTER_TEXT
 
@@ -26,4 +27,5 @@ def test_reddit_embed_uses_normalised_post_data() -> None:
     assert embed.url == "https://reddit.com/r/example/1"
     assert embed.author.name == "u/poster"
     assert embed.image.url == "https://example.com/image.png"
+    assert embed.footer.text is not None
     assert "r/example" in embed.footer.text

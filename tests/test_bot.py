@@ -38,4 +38,4 @@ def test_existing_slash_command_names_are_preserved() -> None:
 
 
 def test_reddit_poll_interval_is_fifteen_minutes() -> None:
-    assert RedditCog.check_feeds.seconds == 15 * 60
+    assert RedditCog.check_feeds.minutes == 15

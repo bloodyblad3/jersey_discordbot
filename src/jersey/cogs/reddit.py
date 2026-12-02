@@ -34,7 +34,10 @@ class RedditCog(commands.Cog):
         self._poll_lock = asyncio.Lock()
 
     async def cog_load(self) -> None:
-        log.info("[R01] Запуск планировщика Reddit (интервал: %d мин.)", settings.reddit_poll_interval_minutes)
+        log.info(
+            "[R01] Запуск планировщика Reddit (интервал: %d мин.)",
+            settings.reddit_poll_interval_minutes,
+        )
         self.check_feeds.change_interval(minutes=settings.reddit_poll_interval_minutes)
         self.check_feeds.start()
 
@@ -55,7 +58,9 @@ class RedditCog(commands.Cog):
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.exception("Необработанная ошибка цикла Reddit; следующая проверка останется запланирована")
+            log.exception(
+                "Необработанная ошибка цикла Reddit; следующая проверка останется запланирована"
+            )
 
     @check_feeds.before_loop
     async def before_check_feeds(self) -> None:
@@ -147,7 +152,10 @@ class RedditCog(commands.Cog):
                     continue
                 feed = active_feeds.get(str(post.get("feed_key", "")))
                 if feed is None:
-                    log.warning("Пост %s относится к неизвестной ленте; подтверждаем claim", post.get("post_id"))
+                    log.warning(
+                        "Пост %s относится к неизвестной ленте; подтверждаем claim",
+                        post.get("post_id"),
+                    )
                     acknowledged.append(claim)
                     continue
                 post["channel_id"] = feed["channel_id"]
@@ -168,7 +176,9 @@ class RedditCog(commands.Cog):
                     )
                     released.append(claim)
                 except Exception:
-                    log.exception("Неожиданная ошибка публикации Reddit-поста %s", post.get("post_id"))
+                    log.exception(
+                        "Неожиданная ошибка публикации Reddit-поста %s", post.get("post_id")
+                    )
                     released.append(claim)
 
             log.info(
@@ -267,7 +277,11 @@ class RedditCog(commands.Cog):
             if not result.get("ok"):
                 log.error("Reddit-парсер не подтвердил операцию %s", operation)
             else:
-                log.info("Reddit-парсер подтвердил %d записей (%s)", result.get("updated", 0), operation)
+                log.info(
+                    "Reddit-парсер подтвердил %d записей (%s)",
+                    result.get("updated", 0),
+                    operation,
+                )
         except (TimeoutError, ProcessExecutionError, OSError):
             log.exception(
                 "Не удалось выполнить %s для Reddit claims; они станут доступны после lease",

@@ -78,5 +78,5 @@ class AdminCog(commands.Cog):
         await self.bot.close()
 
 
-async def setup(bot: commands.Bot) -> None:
-    await bot.add_cog(AdminCog(bot))  # type: ignore[arg-type]
+async def setup(bot: JerseyBot) -> None:
+    await bot.add_cog(AdminCog(bot))

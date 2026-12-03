@@ -26,9 +26,28 @@ def _read_input() -> dict[str, Any]:
 
 
 def _write_output(value: dict[str, Any]) -> None:
-    json.dump(value, sys.stdout, ensure_ascii=False, separators=(",", ":"))
-    sys.stdout.write("\n")
+    """Write the JSON protocol as UTF-8 bytes, independent of Windows code pages."""
+    payload = (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode(
+        "utf-8"
+    )
+    stdout_buffer = getattr(sys.stdout, "buffer", None)
+    if stdout_buffer is not None:
+        stdout_buffer.write(payload)
+        stdout_buffer.flush()
+        return
+
+    # String-only streams are useful for tests and embedded callers.
+    sys.stdout.write(payload.decode("utf-8"))
     sys.stdout.flush()
+
+
+def _configure_stdio() -> None:
+    """Use UTF-8 for child-process text streams on Windows and other locales."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            errors = "backslashreplace" if stream is sys.stderr else "strict"
+            reconfigure(encoding="utf-8", errors=errors)
 
 
 async def _dispatch(operation: str, payload: dict[str, Any], database_path: str) -> dict[str, Any]:
@@ -57,6 +76,7 @@ def _load_parser_environment() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     _load_parser_environment()
     parser = argparse.ArgumentParser(description="Independent Jersey Reddit RSS parser")
     parser.add_argument("operation", choices=("fetch", "ack", "release"))

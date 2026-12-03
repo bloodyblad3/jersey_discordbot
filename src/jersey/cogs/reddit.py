@@ -89,6 +89,7 @@ class RedditCog(commands.Cog):
         )
         env = {key: os.environ[key] for key in inherited_keys if key in os.environ}
         env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)
+        env["PYTHONIOENCODING"] = "utf-8"
         env["REDLISTEN_KEY"] = settings.redlisten_key
         env["LOG_LEVEL"] = settings.log_level
         return env

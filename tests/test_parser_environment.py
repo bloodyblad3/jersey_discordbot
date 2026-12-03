@@ -19,6 +19,7 @@ def test_reddit_child_environment_excludes_discord_secrets(monkeypatch) -> None:
 
     assert env["PATH"] == "/usr/bin"
     assert env["PYTHONPATH"] == "src"
+    assert env["PYTHONIOENCODING"] == "utf-8"
     assert env["REDLISTEN_KEY"] == "redlisten-test-key"
     assert env["REDDIT_STATE_DB"] == "data/parser.sqlite3"
     assert "DISCORD_TOKEN" not in env

@@ -142,7 +142,7 @@ The existing commands are available as slash commands:
 
 ## Reddit RSS parser and monthly quota
 
-The Reddit Cog starts its task after Discord is ready and polls every **47
+The Reddit Cog starts its task after Discord is ready and polls every **48
 minutes**. All configured communities are combined into one RSS request per
 cycle. The free Redlisten tier currently allows 1,000 requests per calendar
 month; the parser enforces a hard cap of 950 requests per UTC month, preserving

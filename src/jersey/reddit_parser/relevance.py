@@ -31,11 +31,12 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "UPDATE": (
         re.compile(r"\b(update|updated|updating|version|build|client|test server|pts|beta)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b", re.I),
         re.compile(r"\b(major|next|upcoming|latest|new)\s+(game\s+)?(update|patch|version|build)\b", re.I),
+        re.compile(r"\bofficial\s+(?:game\s+)?update\b", re.I),
         re.compile(r"\b(upcoming|next)\s+changes?\s+(?:to|for)\s+(?:the\s+)?game\b", re.I),
         re.compile(r"\b(game|gameplay)\s+(?:is\s+)?(changing|updated|getting|will get)\b", re.I),
     ),
     "PATCH_NOTES": (
-        re.compile(r"\b(patch(?:\s*(?:v|#)?\d+(?:\.\d+)*)?\s*notes?|patch\s*(?:v|#)?\d+(?:\.\d+)*|hotfix|release\s+notes?|balance\s+(?:changes?|update|pass)|nerf(?:ed|s)?|buff(?:ed|s)?|rework(?:ed|s)?)\b", re.I),
+        re.compile(r"\b(patch(?:\s*(?:v|#)?\d+(?:\.\d+)*)?\s*notes?|patch\s*(?:v|#)?\d+(?:\.\d+)*|patch|hotfix|release\s+notes?|balance\s+(?:changes?|update|pass)|nerf(?:ed|s)?|buff(?:ed|s)?|rework(?:ed|s)?)\b", re.I),
         re.compile(r"\b(fixes?|adjustments?|tuning)\b.{0,45}\b(weapons?|characters?|heroes|maps?|gameplay|balance)\b", re.I),
     ),
     "LEAK": (

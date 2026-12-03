@@ -1,4 +1,4 @@
-from types import SimpleNamespace
+from typing import Any
 
 from jersey.utils.embeds import (
     JERSEY_RED,
@@ -9,7 +9,7 @@ from jersey.utils.embeds import (
 )
 
 
-def _fake_bot() -> SimpleNamespace:
+def _fake_bot() -> Any:
     return SimpleNamespace(
         user=SimpleNamespace(display_avatar=SimpleNamespace(url="https://cdn.example.com/bot.png"))
     )

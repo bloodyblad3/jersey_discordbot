@@ -151,7 +151,9 @@ class SlashCommandsCog(commands.Cog):
             return
         guild_id = interaction.guild.id
         await interaction.response.defer(ephemeral=True)
-        embed = create_embed(title=title, description=description, guild=interaction.guild, bot=self.bot)
+        embed = create_embed(
+            title=title, description=description, guild=interaction.guild, bot=self.bot
+        )
         if footer.strip():
             embed.add_field(name="Инструкция", value=footer[:1024], inline=False)
         message = await channel.send(
@@ -635,9 +637,8 @@ class SlashCommandsCog(commands.Cog):
                 )
             if len(records) > 20:
                 embed.description = (
-                    (embed.description + "\n\n" if embed.description else "")
-                    + f"Показаны первые 20 из {len(records)} сообщений."
-                )
+                    embed.description + "\n\n" if embed.description else ""
+                ) + f"Показаны первые 20 из {len(records)} сообщений."
         await interaction.followup.send(embed=embed, ephemeral=True)
 
     @app_commands.command(

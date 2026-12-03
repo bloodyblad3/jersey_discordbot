@@ -65,7 +65,10 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             r"(?:announced|confirmed|revealed|set|shared)\b",
             re.I,
         ),
-        re.compile(r"\b(?:нов(?:ый|ые)|новая)\s+(?:персонаж|герой|оружие|карта|режим)\b.{0,35}\b(?:анонсирован|показан|раскрыт)", re.I),
+        re.compile(
+            r"\b(?:нов(?:ый|ые)|новая)\s+(?:персонаж|герой|оружие|карта|режим)\b.{0,35}\b(?:анонсирован|показан|раскрыт)",
+            re.I,
+        ),
     ),
     "UPDATE": (
         re.compile(
@@ -145,7 +148,10 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             r".{0,65}\b(?:leaked|leaks?|leaking)\b",
             re.I,
         ),
-        re.compile(r"\b(?:утечк[аи]|слив)\b.{0,60}\b(?:персонаж|оружие|карта|режим|сезон|файл)", re.I),
+        re.compile(
+            r"\b(?:утечк[аи]|слив)\b.{0,60}\b(?:персонаж|оружие|карта|режим|сезон|файл)",
+            re.I,
+        ),
     ),
     "DATAMINE": (
         re.compile(
@@ -181,7 +187,10 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             re.I,
         ),
         re.compile(r"\b(?:game|client)\s+files\b|\bunused\s+(?:assets?|files?|strings?)\b", re.I),
-        re.compile(r"\b(?:найден[а-я]*|обнаружен[а-я]*)\b.{0,55}\b(?:файл[а-я]*|строк[а-я]*|модел[а-я]*)\b", re.I),
+        re.compile(
+            r"\b(?:найден[а-я]*|обнаружен[а-я]*)\b.{0,55}\b(?:файл[а-я]*|строк[а-я]*|модел[а-я]*)\b",
+            re.I,
+        ),
     ),
     "UPCOMING_CONTENT": (
         re.compile(
@@ -206,7 +215,10 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             r"coming|happening|dropping)\b",
             re.I,
         ),
-        re.compile(r"\b(?:скоро|в следующем обновлении|в новом сезоне)\b.{0,55}\b(?:персонаж|оружие|карта|режим|контент)", re.I),
+        re.compile(
+            r"\b(?:скоро|в следующем обновлении|в новом сезоне)\b.{0,55}\b(?:персонаж|оружие|карта|режим|контент)",
+            re.I,
+        ),
     ),
 }
 
@@ -281,9 +293,7 @@ _OFFICIAL_AUTHOR = re.compile(
     r"\b(official|devs?|developers?|studio|publisher|community manager|verified)\b",
     re.I,
 )
-_HARD_EVIDENCE = frozenset(
-    {"OFFICIAL_NEWS", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"}
-)
+_HARD_EVIDENCE = frozenset({"OFFICIAL_NEWS", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"})
 
 
 class FeedEntryLike(typing.Protocol):
@@ -344,7 +354,9 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     if (
         content_object
         and news_action
-        and re.search(r"\b(?:update|version|build)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b", searchable, re.I)
+        and re.search(
+            r"\b(?:update|version|build)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b", searchable, re.I
+        )
     ):
         category_hits.add("UPDATE")
     if content_object and re.search(
@@ -399,8 +411,7 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
         return _reject("question without concrete news evidence")
 
     speculative = bool(
-        _DISCUSSION_LABEL.search(f"{title} {categories_text}")
-        or _UNVERIFIED_LANGUAGE.search(title)
+        _DISCUSSION_LABEL.search(f"{title} {categories_text}") or _UNVERIFIED_LANGUAGE.search(title)
     )
     # Discussion/speculation labels are deliberately not hard exclusions.
     # They are rejected only when the post itself supplies no factual evidence.

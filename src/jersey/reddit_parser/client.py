@@ -131,6 +131,7 @@ async def fetch_reddit_posts(
             MONTHLY_REQUEST_BUDGET,
             MONTHLY_REQUEST_BUDGET,
         )
+        store.record_fetch_result(success=False, error="Monthly request safety budget exhausted")
         return store.claim_pending()
 
     timeout = aiohttp.ClientTimeout(total=30, connect=7, sock_read=20)
@@ -143,9 +144,11 @@ async def fetch_reddit_posts(
             )
         except RSSFetchError as exc:
             log.warning("Combined Reddit RSS feed temporarily unavailable (%s)", exc)
+            store.record_fetch_result(success=False, error=str(exc))
             return store.claim_pending()
         if response.status == 304:
             log.info("Combined Reddit RSS feed has not changed (HTTP 304)")
+            store.record_fetch_result(success=True)
             return store.claim_pending()
         if response.etag or response.last_modified:
             store.update_http_cache(cache_key, response.etag, response.last_modified)
@@ -153,7 +156,11 @@ async def fetch_reddit_posts(
             entries = await parse_feed_async(response.body, source_url="https://www.reddit.com/")
         except ValueError as exc:
             log.warning("Invalid Redlisten RSS response (%s)", type(exc).__name__)
+            store.record_fetch_result(
+                success=False, error=f"Invalid RSS response: {type(exc).__name__}"
+            )
             return store.claim_pending()
+        store.record_fetch_result(success=True)
 
     entries_by_subreddit: dict[str, list[FeedEntry]] = {
         subreddit: [] for subreddit in feeds_by_subreddit

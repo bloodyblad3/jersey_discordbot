@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 import discord
@@ -9,6 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlmodel import select
 
+from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import ReactionRoleMessage, RedditFeed
 from jersey.utils.embeds import create_embed
@@ -80,6 +84,7 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def list_reddit_feeds(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
         guild = interaction.guild
@@ -112,6 +117,7 @@ class SlashCommandsCog(commands.Cog):
     @app_commands.command(name="remove_reddit", description="Удалить Reddit-ленту с сервера")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def remove_reddit(self, interaction: discord.Interaction, subreddit: str) -> None:
         clean_sub = _clean_subreddit(subreddit)
         await interaction.response.defer(ephemeral=True)
@@ -138,6 +144,7 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def create_reaction_roles(
         self,
         interaction: discord.Interaction,
@@ -190,6 +197,7 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def add_reaction_role(
         self,
         interaction: discord.Interaction,
@@ -211,7 +219,10 @@ class SlashCommandsCog(commands.Cog):
             await interaction.followup.send("❌ Боту нужно право Manage Roles.", ephemeral=True)
             return
         if role.is_default() or role.managed or role >= bot_member.top_role:
-            await interaction.followup.send("❌ Бот не может управлять этой ролью из-за её типа или иерархии.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ Бот не может управлять этой ролью из-за её типа или иерархии.",
+                ephemeral=True,
+            )
             return
 
         async with get_session() as session:
@@ -293,6 +304,7 @@ class SlashCommandsCog(commands.Cog):
     @app_commands.command(name="remove_reaction_role", description="Удалить пару эмодзи→роль")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def remove_reaction_role(
         self, interaction: discord.Interaction, message_id: str, emoji: str
     ) -> None:
@@ -348,6 +360,7 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def create_private_channel(
         self,
         interaction: discord.Interaction,
@@ -402,6 +415,7 @@ class SlashCommandsCog(commands.Cog):
     @app_commands.command(name="give_role", description="Выдать роль участнику вручную")
     @app_commands.guild_only()
     @app_commands.default_permissions(manage_roles=True)
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def give_role(
         self,
         interaction: discord.Interaction,
@@ -421,13 +435,26 @@ class SlashCommandsCog(commands.Cog):
         bot_member = guild.me if guild else None
         actor = interaction.user if isinstance(interaction.user, discord.Member) else None
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            await interaction.response.send_message("❌ Боту нужно право Manage Roles.", ephemeral=True)
+            await interaction.response.send_message(
+                "❌ Боту нужно право Manage Roles.", ephemeral=True
+            )
             return
         if role.is_default() or role.managed or role >= bot_member.top_role:
-            await interaction.response.send_message("❌ Бот не может управлять этой ролью из-за её типа или иерархии.", ephemeral=True)
+            await interaction.response.send_message(
+                "❌ Бот не может управлять этой ролью из-за её типа или иерархии.",
+                ephemeral=True,
+            )
             return
-        if actor is not None and guild is not None and actor.id != guild.owner_id and role >= actor.top_role:
-            await interaction.response.send_message("❌ Вы не можете выдавать роль, которая выше или равна вашей.", ephemeral=True)
+        if (
+            actor is not None
+            and guild is not None
+            and actor.id != guild.owner_id
+            and role >= actor.top_role
+        ):
+            await interaction.response.send_message(
+                "❌ Вы не можете выдавать роль, которая выше или равна вашей.",
+                ephemeral=True,
+            )
             return
         if member.id == (self.bot.user.id if self.bot.user else None):
             await interaction.response.send_message("❌ Нельзя назначить роль самому боту.", ephemeral=True)
@@ -499,15 +526,8 @@ class SlashCommandsCog(commands.Cog):
             await interaction.response.send_message("Отказано.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
-        import asyncio
-        import sqlite3
-        from datetime import UTC, datetime
-
         def read_metrics() -> tuple[int, int, int, int]:
-            path = self.bot.settings.reddit_state_db if hasattr(self.bot, "settings") else None
-            if path is None:
-                from jersey.config import settings
-                path = settings.reddit_state_db
+            path = settings.reddit_state_db
             if not Path(path).exists():
                 return 0, 0, 0, 0
             month = datetime.now(UTC).strftime("%Y-%m")
@@ -526,7 +546,6 @@ class SlashCommandsCog(commands.Cog):
                 log.exception("Could not read Reddit parser state database")
                 return -1, 0, 0, 0
 
-        from jersey.config import settings
         usage, pending, leased, sent = await asyncio.to_thread(read_metrics)
         async with get_session() as session:
             feeds = (await session.exec(select(RedditFeed))).all()
@@ -554,7 +573,9 @@ class SlashCommandsCog(commands.Cog):
     async def reaction_roles(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message("Команда доступна только на сервере.", ephemeral=True)
+            await interaction.response.send_message(
+                "Команда доступна только на сервере.", ephemeral=True
+            )
             return
         await interaction.response.defer(ephemeral=True)
         async with get_session() as session:
@@ -569,11 +590,16 @@ class SlashCommandsCog(commands.Cog):
                 channel = guild.get_channel(record.channel_id)
                 mapping = json.loads(record.emoji_role_map or "{}")
                 lines = [f"{emoji} → <@&{role_id}>" for emoji, role_id in mapping.items()]
+                mapping_text = "\n".join(lines) if lines else "Пары ролей не настроены"
+                if len(mapping_text) > 850:
+                    mapping_text = mapping_text[:847] + "..."
                 embed.add_field(
                     name=f"Сообщение {record.message_id}",
-                    value=f"Канал: {channel.mention if channel else '❌ удалён'}\n"
-                    + ("\n".join(lines) if lines else "Пары ролей не настроены")
-                    + f"\n[Открыть сообщение](https://discord.com/channels/{guild.id}/{record.channel_id}/{record.message_id})",
+                    value=(
+                        f"Канал: {channel.mention if channel else '❌ удалён'}\n"
+                        + mapping_text
+                        + f"\n[Открыть сообщение](https://discord.com/channels/{guild.id}/{record.channel_id}/{record.message_id})"
+                    )[:1024],
                     inline=False,
                 )
             if len(records) > 20:
@@ -593,7 +619,9 @@ class SlashCommandsCog(commands.Cog):
         try:
             numeric_id = int(message_id)
         except ValueError:
-            await interaction.response.send_message("message_id должен быть числом.", ephemeral=True)
+            await interaction.response.send_message(
+                "message_id должен быть числом.", ephemeral=True
+            )
             return
         async with get_session() as session:
             record = (await session.exec(

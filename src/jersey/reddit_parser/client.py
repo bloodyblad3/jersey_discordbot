@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 MONTHLY_REQUEST_BUDGET = 950
 MAX_ENTRIES_PER_FEED = 50
 
+
 def select_new_entries(entries: list[FeedEntry], cursor: str | None) -> list[FeedEntry]:
     """Return every relevant entry newer than the persisted feed boundary.
 

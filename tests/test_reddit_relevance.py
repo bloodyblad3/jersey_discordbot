@@ -167,6 +167,10 @@ def test_rss_category_alone_does_not_make_a_post_relevant() -> None:
     assert not is_relevant(entry("Something changed", categories=("News",)))
 
 
+def test_generic_announcement_without_game_information_is_rejected() -> None:
+    assert not is_relevant(entry("Official announcement: my new coffee machine"))
+
+
 def test_recognised_flair_supports_but_does_not_replace_post_evidence() -> None:
     result = classify_entry(
         entry(

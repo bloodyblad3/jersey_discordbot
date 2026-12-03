@@ -330,6 +330,11 @@ def classify_entry(entry: FeedEntry) -> Relevance:
     news_action = bool(_NEWS_ACTION.search(searchable))
     official_author = bool(_OFFICIAL_AUTHOR.search(author))
 
+    # A generic "announcement" label is not enough on its own: require a game
+    # object such as a character, map, update or release date.
+    if "ANNOUNCEMENT" in category_hits and not content_object:
+        category_hits.discard("ANNOUNCEMENT")
+
     # Versioned updates and specific balance changes are useful evidence even
     # when a poster uses a short or conversational headline.
     if (

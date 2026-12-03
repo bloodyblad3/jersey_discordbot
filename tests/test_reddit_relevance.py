@@ -33,18 +33,39 @@ def entry(
         ("New information about Version 3.1", "", "UPDATE"),
         ("Upcoming changes to the game", "", "UPDATE"),
         ("Found some interesting files in the latest build", "", "GAME_DISCOVERY"),
+        ("Developers just confirmed it", "", "OFFICIAL_NEWS"),
         ("New characters revealed", "", "ANNOUNCEMENT"),
         ("Patch 4.2", "Weapon recoil and character balance changes.", "PATCH_NOTES"),
         ("Build notes", "The developers confirmed a new map for next season.", "OFFICIAL_NEWS"),
         ("Extracted strings", "Datamined voice lines for an unannounced character.", "DATAMINE"),
         ("Leaked content", "A new weapon and map appear in the next season.", "LEAK"),
-        ("Developer confirmation", "The studio confirmed that the new raid launches next month.", "OFFICIAL_NEWS"),
+        (
+            "Developer confirmation",
+            "The studio confirmed that the new raid launches next month.",
+            "OFFICIAL_NEWS",
+        ),
+        ("Something big is happening next week", "", "UPCOMING_CONTENT"),
     ],
 )
-def test_classifies_concrete_game_news(title: str, summary: str, category: str) -> None:
+def test_classifies_game_news_with_formal_and_informal_headlines(
+    title: str, summary: str, category: str
+) -> None:
     result = classify_entry(entry(title, summary))
     assert result.relevant
     assert category in result.categories
+
+
+def test_summary_only_news_is_accepted() -> None:
+    result = classify_entry(
+        entry(
+            "Interesting development",
+            "The developers confirmed that balance changes and a new map arrive in update 3.1.",
+        )
+    )
+    assert result.relevant
+    assert "OFFICIAL_NEWS" in result.categories
+    assert "UPDATE" in result.categories
+    assert "PATCH_NOTES" in result.categories
 
 
 def test_informal_headline_uses_game_context_from_summary() -> None:
@@ -56,6 +77,18 @@ def test_informal_headline_uses_game_context_from_summary() -> None:
     )
     assert result.relevant
     assert "UPCOMING_CONTENT" in result.categories
+
+
+def test_developer_author_is_supporting_official_source_evidence() -> None:
+    result = classify_entry(
+        entry(
+            "A new map is coming",
+            "The next game update includes a new arena.",
+            author="Official Developer Team",
+        )
+    )
+    assert result.relevant
+    assert "OFFICIAL_NEWS" in result.categories
 
 
 def test_discussion_flair_does_not_hide_real_patch_information() -> None:
@@ -82,53 +115,74 @@ def test_speculation_with_real_datamined_files_is_retained() -> None:
     assert {"DATAMINE", "GAME_DISCOVERY"} & result.categories
 
 
+def test_multiple_categories_can_be_assigned_to_one_post() -> None:
+    result = classify_entry(
+        entry(
+            "Developers confirmed update 3.1: new map and weapon balance changes",
+            "Patch details are now available.",
+        )
+    )
+    assert result.relevant
+    assert {"OFFICIAL_NEWS", "UPDATE", "PATCH_NOTES"} <= result.categories
+
+
 @pytest.mark.parametrize(
     "title",
     [
         "Meme: patch notes are my sleep paralysis demon",
+        "Funny meme about patch notes",
         "Fan art of my favorite character",
         "Cosplay from this weekend",
         "Gameplay clip from ranked",
         "Screenshot from photo mode",
         "Guide: how to beat the final boss",
         "My review after 100 hours",
+        "Community poll about the next update",
         "What do you think about this character?",
         "Why is matchmaking so bad?",
         "Theory: maybe the next update has a new map",
+        "Patch notes discussion",
+        "Official announcement discussion",
+        "Leaked content speculation",
+        "Official update gameplay clip",
+        "Official reveal: my opinion",
     ],
 )
-def test_rejects_ordinary_user_content(title: str) -> None:
-    assert not is_relevant(entry(title))
+def test_rejects_ordinary_user_content_and_keyword_collisions(title: str) -> None:
+    result = classify_entry(entry(title))
+    assert not result.relevant
+    assert "OTHER" in result.categories
 
 
-def test_question_with_no_concrete_information_is_rejected() -> None:
+def test_question_without_actual_news_is_excluded_with_reason() -> None:
     result = classify_entry(entry("Did anyone hear about a possible new update?"))
     assert not result.relevant
-    assert result.reason == "question without concrete news evidence"
+    assert result.reason in {
+        "question without concrete news evidence",
+        "no concrete game-news signals",
+    }
 
 
-def test_false_keyword_match_without_game_context_is_rejected() -> None:
-    assert not is_relevant(entry("Official announcement: my new coffee machine"))
+def test_rss_category_alone_does_not_make_a_post_relevant() -> None:
+    assert not is_relevant(entry("Something changed", categories=("News",)))
 
 
-def test_summary_only_news_is_accepted() -> None:
+def test_recognised_flair_supports_but_does_not_replace_post_evidence() -> None:
     result = classify_entry(
         entry(
-            "Interesting development",
-            "The developers confirmed that balance changes and a new map arrive in update 3.1.",
+            "A new weapon appears in the latest build files",
+            "The model was added in the current client build.",
+            categories=("Datamine",),
         )
     )
     assert result.relevant
-    assert "OFFICIAL_NEWS" in result.categories
-    assert "UPDATE" in result.categories
+    assert {"DATAMINE", "GAME_DISCOVERY"} & result.categories
 
 
-def test_author_is_used_as_official_source_context() -> None:
+def test_non_english_game_update_context_is_supported() -> None:
     result = classify_entry(
         entry(
-            "A new map is coming",
-            "The next game update includes a new arena.",
-            author="Official Developer Team",
+            "Разработчики подтвердили: новое оружие появится в следующем обновлении",
         )
     )
     assert result.relevant

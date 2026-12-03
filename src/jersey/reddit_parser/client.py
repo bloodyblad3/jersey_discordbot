@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import re
+from collections import Counter
 from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
@@ -19,19 +20,17 @@ MAX_ENTRIES_PER_FEED = 50
 
 
 def select_new_entries(entries: list[FeedEntry], cursor: str | None) -> list[FeedEntry]:
-    """Return every relevant entry newer than the persisted feed boundary.
+    """Select every relevant entry newer than the persisted feed boundary.
 
-    Redlisten already caps a combined response at 50 entries. Applying a smaller
-    bootstrap cap and then advancing the cursor would permanently skip older
-    relevant posts from the initial response.
+    Redlisten caps the combined response at 50 entries. If the cursor has fallen
+    outside that rolling window, process the whole available window: imposing a
+    smaller bootstrap or batch cap and then advancing the cursor would lose posts.
     """
-    selected: list[FeedEntry] = []
-    for entry in entries:
-        if cursor and entry.id == cursor:
-            break
-        if is_relevant(entry):
-            selected.append(entry)
-    return selected
+    boundary = next(
+        (index for index, entry in enumerate(entries) if cursor and entry.id == cursor),
+        len(entries),
+    )
+    return [entry for entry in entries[:boundary] if is_relevant(entry)]
 
 
 def _feed_key(feed: dict[str, Any]) -> str:
@@ -159,13 +158,20 @@ async def fetch_reddit_posts(
         community_entries = entries_by_subreddit[subreddit]
         classifications = [classify_entry(entry) for entry in community_entries]
         relevant_count = sum(result.relevant for result in classifications)
-        category_counts: dict[str, int] = {}
-        rejected_samples: list[str] = []
-        for entry, result in zip(community_entries, classifications, strict=True):
-            for category in result.categories:
-                category_counts[category] = category_counts.get(category, 0) + 1
-            if not result.relevant and len(rejected_samples) < 5:
-                rejected_samples.append(f"{entry.title[:90]!r}: {result.reason}")
+        category_counts = Counter(
+            category
+            for result in classifications
+            for category in result.categories
+            if category != "OTHER"
+        )
+        rejection_counts = Counter(
+            result.reason for result in classifications if not result.relevant
+        )
+        rejected_samples = [
+            f"{entry.title[:90]!r}: {result.reason}"
+            for entry, result in zip(community_entries, classifications, strict=True)
+            if not result.relevant
+        ][:5]
 
         total_queued = 0
         total_new = 0
@@ -174,16 +180,18 @@ async def fetch_reddit_posts(
             cursor = store.get_cursor(feed_key)
             selected = select_new_entries(community_entries, cursor)
             total_new += len(selected)
+            # Enqueue oldest first so claim_pending preserves chronological delivery.
             for entry in reversed(selected):
                 total_queued += int(store.enqueue(feed_key, _normalise_post(feed, entry)))
 
-            # Advance only after every relevant entry in this response has been
-            # durably enqueued. Irrelevant newer posts are safe to move past.
+            # Move the cursor only after every relevant entry in the returned window
+            # has been durably inserted. If enqueue fails, this line is not reached;
+            # the next poll safely re-processes the same window and SQLite dedupes it.
             if community_entries:
                 if cursor and not any(entry.id == cursor for entry in community_entries):
                     log.warning(
                         "r/%s: cursor %s is outside the latest %d-entry RSS window; "
-                        "processing the available window",
+                        "processing every available entry in this window",
                         feed["subreddit"],
                         cursor,
                         len(community_entries),
@@ -192,14 +200,15 @@ async def fetch_reddit_posts(
 
         log.info(
             "r/%s: RSS entries=%d, classified important=%d, excluded=%d, "
-            "new=%d, queued=%d, categories=%s",
+            "new=%d, queued=%d, categories=%s, rejection_reasons=%s",
             destination_feeds[0]["subreddit"],
             len(community_entries),
             relevant_count,
             len(community_entries) - relevant_count,
             total_new,
             total_queued,
-            category_counts or "{}",
+            dict(category_counts),
+            dict(rejection_counts),
         )
         for sample in rejected_samples:
             log.debug("r/%s: excluded RSS sample %s", destination_feeds[0]["subreddit"], sample)

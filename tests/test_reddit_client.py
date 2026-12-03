@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -59,7 +60,7 @@ def _entry(post_id: str) -> FeedEntry:
         id=post_id,
         title=f"Patch notes {post_id}",
         url=f"https://www.reddit.com/r/Example/comments/{post_id}/title/",
-        summary="Patch information",
+        summary="The weapon balance changes are live.",
         author="author",
         published=None,
         image_url=None,
@@ -94,6 +95,14 @@ def test_cursor_boundary_excludes_cursor_and_older_entries() -> None:
     assert [entry.id for entry in selected] == ["new-post"]
 
 
+def test_missing_cursor_processes_the_entire_current_rss_window() -> None:
+    entries = [_entry(f"post-{index}") for index in range(50, 0, -1)]
+
+    selected = client.select_new_entries(entries, "cursor-no-longer-in-window")
+
+    assert [entry.id for entry in selected] == [f"post-{index}" for index in range(50, 0, -1)]
+
+
 @pytest.mark.asyncio
 async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) -> None:
     second_feed = {**FEED, "subreddit": "Second", "channel_id": 789}
@@ -102,7 +111,7 @@ async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) 
             id="post-example",
             title="Official update Example",
             url="https://www.reddit.com/r/Example/comments/post-example/title/",
-            summary="Patch",
+            summary="The next game update includes a new map.",
             author="author",
             published=None,
             image_url=None,
@@ -112,7 +121,7 @@ async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) 
             id="post-second",
             title="Patch Second",
             url="https://www.reddit.com/r/Second/comments/post-second/title/",
-            summary="Patch",
+            summary="Weapon recoil adjustments in the latest patch.",
             author="author",
             published=None,
             image_url=None,
@@ -151,6 +160,34 @@ async def test_initial_fetch_queues_entire_available_window_and_persists_cursor(
     assert len(posts) == 10
     assert store.get_cursor("123:example") == "post-10"
     assert {post["post_id"] for post in posts} == {f"post-{index}" for index in range(1, 11)}
+
+
+@pytest.mark.asyncio
+async def test_enqueue_failure_does_not_advance_cursor(tmp_path, monkeypatch) -> None:
+    feed = {**FEED, "last_post_id": None}
+    entries = [_entry("post-1"), _entry("post-2")]
+    store = RedditStateStore(tmp_path / "failed-enqueue.sqlite3")
+    enqueue = store.enqueue
+
+    def fail_enqueue(feed_key: str, post: dict[str, Any]) -> bool:
+        if str(post["post_id"]) == "post-1":
+            raise RuntimeError("simulated disk failure")
+        return enqueue(feed_key, post)
+
+    monkeypatch.setattr(store, "enqueue", fail_enqueue)
+    monkeypatch.setattr(
+        client,
+        "fetch_feed",
+        AsyncMock(return_value=HTTPFeedResponse(200, b"<feed/>", None, None)),
+    )
+    monkeypatch.setattr(client, "parse_feed_async", AsyncMock(return_value=entries))
+
+    with pytest.raises(RuntimeError, match="simulated disk failure"):
+        await client.fetch_reddit_posts([feed], "test-key", store)
+
+    assert store.get_cursor("123:example") is None
+    # The partial insert remains durable; a retry safely deduplicates it.
+    assert store.claim_pending()[0]["post_id"] == "post-2"
 
 
 def test_combined_feed_entry_subreddit_is_extracted_from_permalink() -> None:

@@ -6,6 +6,289 @@ from dataclasses import dataclass
 from jersey.parsers.rss import FeedEntry
 
 
+_SIGNAL_CATEGORIES = frozenset(
+    {
+        "OFFICIAL_NEWS",
+        "ANNOUNCEMENT",
+        "UPDATE",
+        "PATCH_NOTES",
+        "LEAK",
+        "DATAMINE",
+        "GAME_DISCOVERY",
+        "UPCOMING_CONTENT",
+    }
+)
+
+# Patterns describe an event plus enough game context to distinguish a news item
+# from a post that merely mentions a word such as "patch", "update" or "leak".
+_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
+    "OFFICIAL_NEWS": (
+        re.compile(
+            r"\b(?:devs?|developers?|the studio|publisher|community managers?)\b"
+            r".{0,70}\b(?:confirm(?:ed|s)?|announc(?:ed|es|e)|reveal(?:ed|s)?|"
+            r"said|stat(?:ed|es)|shar(?:ed|e)|teas(?:ed|es))\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:confirm(?:ed|s)?|announc(?:ed|es|e)|reveal(?:ed|s)?|"
+            r"statement|officially)\b.{0,70}\b"
+            r"(?:developers?|devs?|studio|publisher|community manager)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\bdeveloper(?:s)?\s+(?:update|letter|blog|post|statement|notes)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\bofficial(?:ly)?\s+(?:confirm(?:ed|s)?|announce(?:d|ment)|"
+            r"reveal(?:ed)?|statement)\b.{0,60}\b"
+            r"(?:character|hero|weapon|map|mode|season|event|release date|"
+            r"expansion|update|version)\b",
+            re.I,
+        ),
+        re.compile(r"\bразработчик[и]?\s+подтвердил[аи]?\b|\bстудия\s+объявил[аи]?\b", re.I),
+    ),
+    "ANNOUNCEMENT": (
+        re.compile(
+            r"\b(?:new|next|upcoming)\s+(?:characters?|heroes|agents|operators?|"
+            r"weapons?|maps?|modes?|seasons?|events?|expansions?|items?|"
+            r"mechanics?|features?|skins?)\b.{0,45}\b"
+            r"(?:revealed|announced|unveiled|teased|showcased|confirmed)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:reveal(?:ed|s)?|unveil(?:ed|s)?|announc(?:ed|es|ement)|"
+            r"showcase|first look|teaser|trailer)\b.{0,65}\b"
+            r"(?:characters?|heroes|agents|operators?|weapons?|maps?|modes?|"
+            r"seasons?|events?|expansions?|items?|mechanics?|features?|skins?)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:release|launch)\s+date\b.{0,35}\b"
+            r"(?:announced|confirmed|revealed|set|shared)\b",
+            re.I,
+        ),
+        re.compile(r"\b(?:нов(?:ый|ые)|новая)\s+(?:персонаж|герой|оружие|карта|режим)\b.{0,35}\b(?:анонсирован|показан|раскрыт)", re.I),
+    ),
+    "UPDATE": (
+        re.compile(
+            r"\b(?:next|upcoming|major|latest)\s+(?:game\s+)?"
+            r"(?:update|patch|version|build)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:new|more)\s+(?:information|info|details)\b.{0,50}\b"
+            r"(?:version|update|patch)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:version|update|build)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b"
+            r".{0,45}\b(?:available|released|live|out|coming|details|"
+            r"information|changes)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:upcoming|next)\s+changes?\s+(?:to|for)\s+(?:the\s+)?game\b",
+            re.I,
+        ),
+        re.compile(
+            r"\bhere'?s what we know\b.{0,55}\b(?:next|upcoming)\s+"
+            r"(?:game\s+)?update\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:следующ(?:ее|его)|новое)\s+обновлени[ея]\b|"
+            r"\bобновлени[ея]\s+\d+(?:\.\d+){0,3}\b",
+            re.I,
+        ),
+    ),
+    "PATCH_NOTES": (
+        re.compile(r"\bofficial(?:ly)?\s+(?:game\s+)?patch\s+notes?\b", re.I),
+        re.compile(
+            r"\b(?:patch|release)\s+notes?\b.{0,45}\b"
+            r"(?:live|out|published|released|available|include|list|detail)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:live|out|published|released|available)\b.{0,45}\b"
+            r"(?:patch|release)\s+notes?\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:patch|hotfix)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b.{0,65}\b"
+            r"(?:changes?|fixes?|buffs?|nerfs?|reworks?|adjustments?|"
+            r"balance|weapons?|characters?)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:balance changes?|buffs?|nerfs?|reworks?|recoil adjustments?|"
+            r"tuning changes?|bug fixes?)\b.{0,45}\b"
+            r"(?:weapons?|characters?|heroes|abilities|maps?|gameplay|"
+            r"classes|operators?)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:weapons?|characters?|heroes|abilities|operators?)\b"
+            r".{0,40}\b(?:buffed|nerfed|reworked|adjusted|balanced)\b",
+            re.I,
+        ),
+        re.compile(r"\b(?:патч|баланс)\b.{0,45}\b(?:изменен|усилен|ослаблен|исправлен)", re.I),
+    ),
+    "LEAK": (
+        re.compile(
+            r"\b(?:leaks?|leaked|leaking)\b.{0,65}\b"
+            r"(?:characters?|heroes|agents|operators?|weapons?|maps?|modes?|"
+            r"items?|skins?|seasons?|events?|expansions?|abilities|"
+            r"voice lines|assets|files|roadmap|battle pass)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:characters?|heroes|weapons?|maps?|modes?|items?|skins?|"
+            r"seasons?|events?|expansions?|abilities|voice lines|assets|files)\b"
+            r".{0,65}\b(?:leaked|leaks?|leaking)\b",
+            re.I,
+        ),
+        re.compile(r"\b(?:утечк[аи]|слив)\b.{0,60}\b(?:персонаж|оружие|карта|режим|сезон|файл)", re.I),
+    ),
+    "DATAMINE": (
+        re.compile(
+            r"\b(?:data[- ]?min(?:e|ed|ing)|datamined)\b.{0,65}\b"
+            r"(?:files?|assets?|strings?|voice lines?|models?|textures?|icons?|"
+            r"animations?|characters?|weapons?|maps?|items?|abilities)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:extracted|dumped)\b.{0,50}\b"
+            r"(?:files?|assets?|strings?|voice lines?|models?|textures?|icons?|"
+            r"audio|characters?|weapons?)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:files?|assets?|strings?|voice lines?)\b.{0,50}\b"
+            r"(?:extracted|dumped|datamined)\b",
+            re.I,
+        ),
+        re.compile(r"\bдатамайн[а-я]*\b|\bизвлеченн[а-я]*\s+(?:файлы|строки|модели)\b", re.I),
+    ),
+    "GAME_DISCOVERY": (
+        re.compile(
+            r"\b(?:found|discovered|uncovered|spotted|added)\b.{0,65}\b"
+            r"(?:game\s+)?(?:files?|assets?|strings?|voice lines?|models?|"
+            r"textures?|icons?|animations?|references?)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:in|inside)\s+(?:the\s+)?(?:latest|new|current|test|public)\s+"
+            r"(?:game\s+)?build\b.{0,60}\b"
+            r"(?:files?|assets?|strings?|voice lines?|models?|references?)\b",
+            re.I,
+        ),
+        re.compile(r"\b(?:game|client)\s+files\b|\bunused\s+(?:assets?|files?|strings?)\b", re.I),
+        re.compile(r"\b(?:найден[а-я]*|обнаружен[а-я]*)\b.{0,55}\b(?:файл[а-я]*|строк[а-я]*|модел[а-я]*)\b", re.I),
+    ),
+    "UPCOMING_CONTENT": (
+        re.compile(
+            r"\b(?:upcoming|next|future)\b.{0,65}\b"
+            r"(?:characters?|heroes|agents|operators?|weapons?|items?|maps?|"
+            r"modes?|mechanics?|events?|seasons?|content|features?|skins?|"
+            r"bosses?|raids?|dungeons?|expansions?|updates?)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:next week|coming soon|in the next update|in a future update|"
+            r"next season|next chapter|set to arrive|slated for)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:roadmap|battle pass|season\s+\d+|new\s+"
+            r"(?:character|map|mode|weapon|mechanic|event|season))\b",
+            re.I,
+        ),
+        re.compile(
+            r"\bsomething big\b.{0,55}\b(?:next week|soon|tomorrow|"
+            r"coming|happening|dropping)\b",
+            re.I,
+        ),
+        re.compile(r"\b(?:скоро|в следующем обновлении|в новом сезоне)\b.{0,55}\b(?:персонаж|оружие|карта|режим|контент)", re.I),
+    ),
+}
+
+_GAME_CONTEXT = re.compile(
+    r"\b(game|gaming|gameplay|character|hero|operator|agent|weapon|item|map|mode|"
+    r"mechanic|season|battle pass|dlc|expansion|boss|quest|event|server|patch|"
+    r"update|build|version|devs?|developers?|studio|roster|skin|ability|perk|"
+    r"loadout|ranked|matchmaking|loot|raid|dungeon|files?|assets?|datamine|"
+    r"datamined|version)\b|"
+    r"\b(игр[ауы]|персонаж|геро[йя]|оружие|карта|режим|обновлени[ея]|"
+    r"патч|сезон|разработчик|файл[а-я]*|датамайн[а-я]*)\b",
+    re.I,
+)
+
+_CONTENT_OBJECT = re.compile(
+    r"\b(characters?|heroes|operators?|agents|weapons?|items?|maps?|arenas?|"
+    r"modes?|mechanics?|events?|seasons?|skins?|abilities|perks|bosses?|"
+    r"raids?|dungeons?|expansions?|dlc|battle pass|roadmap|voice lines?|"
+    r"assets?|files?|strings?|models?|textures?|release date|version\s*"
+    r"(?:v|#)?\s*\d+(?:\.\d+){0,3}|(?:game\s+)?(?:update|patch|build))\b|"
+    r"\b(персонаж[а-я]*|геро[йя]|оружи[ея]|карт[ауы]|режим[а-я]*|"
+    r"сезон[а-я]*|файл[а-я]*|обновлени[ея]|патч)\b",
+    re.I,
+)
+
+_NEWS_ACTION = re.compile(
+    r"\b(confirm(?:ed|s)?|announc(?:ed|es|ement)|reveal(?:ed|s)?|unveil(?:ed|s)?|"
+    r"teas(?:ed|es)|showcased?|shared|posted|said|stated|released?|launched?|"
+    r"arriv(?:e|es|ed)|coming|dropping|go(?:es)? live|available|added|"
+    r"introduc(?:ed|es)|includes?|contains?|found|discovered|uncovered|"
+    r"extracted|dumped|datamined|leaked|buffed|nerfed|reworked|adjusted|"
+    r"changed|changes|fix(?:ed|es)?|tuning|published|listed|details?|appears?)\b|"
+    r"\b(подтвердил[аи]?|объявил[аи]?|показал[аи]?|выпустил[аи]?|"
+    r"добавил[аи]?|найден[а-я]*|обнаружен[а-я]*|изменен[а-я]*)\b",
+    re.I,
+)
+
+_NOISE = {
+    "meme": re.compile(r"\b(memes?|shitposts?|jokes?|funny|humou?r|lol)\b", re.I),
+    "fan_art": re.compile(
+        r"\b(fan\s?art|cosplay|drawing|illustration|made\s+this|my\s+art)\b",
+        re.I,
+    ),
+    "gameplay_media": re.compile(
+        r"\b(gameplay\s+clip|highlight|screenshot|photo\s+mode|clip\s+of|"
+        r"raw\s+gameplay|montage)\b",
+        re.I,
+    ),
+    "guide": re.compile(
+        r"\b(guides?|tutorials?|walkthroughs?|tips\s+and\s+tricks|how\s+to\s+play)\b",
+        re.I,
+    ),
+    "personal_opinion": re.compile(
+        r"\b(my\s+(?:review|opinion|thoughts|experience)|reviews?|ratings?|"
+        r"hot\s+take|personal\s+story)\b",
+        re.I,
+    ),
+    "poll": re.compile(r"\b(polls?|surveys?|vote|voting)\b", re.I),
+}
+
+_QUESTION_ONLY = re.compile(
+    r"^\s*(how|what|why|when|where|who|does|do|did|is|are|can|could|"
+    r"should|would|anyone|anybody|что|когда|почему|кто|как)\b.{0,220}\?\s*$",
+    re.I,
+)
+_DISCUSSION_LABEL = re.compile(r"\b(discussion|speculation|theory|rumou?r|thoughts?)\b", re.I)
+_UNVERIFIED_LANGUAGE = re.compile(
+    r"\b(theory|speculation|rumou?r|maybe|might|could|what if|probably)\b",
+    re.I,
+)
+_OFFICIAL_AUTHOR = re.compile(
+    r"\b(official|devs?|developers?|studio|publisher|community manager|verified)\b",
+    re.I,
+)
+_HARD_EVIDENCE = frozenset(
+    {"OFFICIAL_NEWS", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"}
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Relevance:
     categories: frozenset[str]
@@ -14,158 +297,128 @@ class Relevance:
 
     @property
     def relevant(self) -> bool:
-        return bool(self.categories - {"OTHER"}) and self.score >= 3
+        return bool(self.categories & _SIGNAL_CATEGORIES) and self.score >= 3
 
 
-# Patterns intentionally describe concepts and combinations, not mandatory headline labels.
-_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
-    "OFFICIAL_NEWS": (
-        re.compile(r"\b(official(?:ly)?|devs?|developers?|studio|publisher)\b.{0,55}\b(confirm(?:ed|s)?|reveal(?:ed|s)?|announce(?:d|s)?|show(?:ed|s)?|share(?:d|s)?)\b", re.I),
-        re.compile(r"\b(confirm(?:ed|s)?|reveal(?:ed|s)?|announce(?:d|s)?|statement)\b.{0,55}\b(developers?|devs?|studio|publisher)\b", re.I),
-        re.compile(r"\b(developer|dev)\s+(?:update|letter|blog|post|statement)\b", re.I),
-    ),
-    "ANNOUNCEMENT": (
-        re.compile(r"\b(announc(?:e|ed|ement|ing)|reveal(?:ed|s)?|unveil(?:ed|s)?|teaser|trailer|showcase)\b", re.I),
-        re.compile(r"\b(new|next|upcoming)\s+(characters?|heroes|weapons?|maps?|modes?|season|event|expansion|dlc)\b", re.I),
-    ),
-    "UPDATE": (
-        re.compile(r"\b(update|updated|updating|version|build|client|test server|pts|beta)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b", re.I),
-        re.compile(r"\b(major|next|upcoming|latest|new)\s+(game\s+)?(update|patch|version|build)\b", re.I),
-        re.compile(r"\bofficial\s+(?:game\s+)?update\b", re.I),
-        re.compile(r"\b(upcoming|next)\s+changes?\s+(?:to|for)\s+(?:the\s+)?game\b", re.I),
-        re.compile(r"\b(game|gameplay)\s+(?:is\s+)?(changing|updated|getting|will get)\b", re.I),
-    ),
-    "PATCH_NOTES": (
-        re.compile(r"\b(patch(?:\s*(?:v|#)?\d+(?:\.\d+)*)?\s*notes?|patch\s*(?:v|#)?\d+(?:\.\d+)*|patch|hotfix|release\s+notes?|balance\s+(?:changes?|update|pass)|nerf(?:ed|s)?|buff(?:ed|s)?|rework(?:ed|s)?)\b", re.I),
-        re.compile(r"\b(fixes?|adjustments?|tuning)\b.{0,45}\b(weapons?|characters?|heroes|maps?|gameplay|balance)\b", re.I),
-    ),
-    "LEAK": (
-        re.compile(r"\b(leaks?|leaked|leaking|dataminer(?:s)?)\b", re.I),
-        re.compile(r"\b(not\s+supposed\s+to\s+be\s+(?:seen|known)|早期内容|未公开内容)\b", re.I),
-    ),
-    "DATAMINE": (
-        re.compile(r"\b(data[- ]?min(?:e|ed|ing)|datamined|strings?\s+extracted|text\s+strings?\s+found)\b", re.I),
-        re.compile(r"\b(extracted|dumped)\b.{0,45}\b(files?|assets?|strings?|audio|icons?|models?)\b", re.I),
-    ),
-    "GAME_DISCOVERY": (
-        re.compile(r"\b(found|discovered|uncovered|hidden|added)\b.{0,65}\b(game\s+)?(files?|assets?|strings?|voice ?lines?|models?|textures?|icons?|animations?|references?)\b", re.I),
-        re.compile(r"\b(in\s+the\s+(?:latest|new|current)\s+build|game\s+files|client\s+files|unused\s+assets?)\b", re.I),
-    ),
-    "UPCOMING_CONTENT": (
-        re.compile(r"\b(upcoming|next|future|ภายหน้า)\b.{0,65}\b(characters?|heroes|operators?|weapons?|items?|maps?|modes?|mechanics?|events?|seasons?|content|features?|skins?|bosses?)\b", re.I),
-        re.compile(r"\b(next\s+week|coming\s+soon|in\s+the\s+next\s+update|next\s+season)\b", re.I),
-        re.compile(r"\b(roadmap|battle\s+pass|season\s+\d+|new\s+(?:character|map|mode|weapon|mechanic|event))\b", re.I),
-    ),
-}
+def _matched_categories(text: str) -> set[str]:
+    return {
+        category
+        for category, patterns in _PATTERNS.items()
+        if any(pattern.search(text) for pattern in patterns)
+    }
 
-_GAME_CONTEXT = re.compile(
-    r"\b(game|gaming|gameplay|character|hero|operator|weapon|item|map|mode|"
-    r"mechanic|season|battle pass|dlc|expansion|boss|quest|event|server|"
-    r"patch|update|build|version|devs?|developers?|studio|roster|skin|"
-    r"ability|perk|loadout|ranked|matchmaking|loot|raid|dungeon)\b",
-    re.I,
-)
-_NOISE = {
-    "meme": re.compile(r"\b(memes?|shitposts?|jokes?|funny|humou?r|lol)\b", re.I),
-    "fan_art": re.compile(r"\b(fan\s?art|cosplay|drawing|illustration|made\s+this|my\s+art)\b", re.I),
-    "gameplay_media": re.compile(r"\b(gameplay\s+clip|highlight|screenshot|photo\s+mode|clip\s+of)\b", re.I),
-    "guide": re.compile(r"\b(guides?|tutorials?|walkthroughs?|tips\s+and\s+tricks|how\s+to\s+play)\b", re.I),
-    "personal_opinion": re.compile(r"\b(my\s+(?:review|opinion|thoughts|experience)|review|rating|hot\s+take)\b", re.I),
-}
-_QUESTION_ONLY = re.compile(
-    r"^\s*(how|what|why|when|where|who|does|do|did|is|are|can|could|"
-    r"should|would|anyone|anybody)\b.{0,180}\?\s*$",
-    re.I,
-)
-_DISCUSSION_LABEL = re.compile(r"\b(discussion|speculation|theory|rumou?r|thoughts?)\b", re.I)
-_UNVERIFIED_THEORY = re.compile(r"\b(theory|speculation|rumou?r|maybe|might|could)\b", re.I)
+
+def _reject(reason: str) -> Relevance:
+    return Relevance(frozenset({"OTHER"}), 0, reason)
 
 
 def classify_entry(entry: FeedEntry) -> Relevance:
-    """Classify an RSS entry using title, description, author and Reddit flair."""
+    """Classify an RSS entry from its title, summary, author, flair and subreddit context."""
     title = entry.title or ""
     summary = entry.summary or ""
     categories_text = " ".join(entry.categories)
     author = entry.author or ""
-    title_text = title.casefold()
-    body = f"{title}\n{summary}"
-    searchable = f"{body}\n{categories_text}"
-    game_context = bool(_GAME_CONTEXT.search(searchable))
-    category_hits: set[str] = set()
-    evidence: list[str] = []
+    searchable = f"{title}\n{summary}"
+    title_hits = _matched_categories(title)
+    summary_hits = _matched_categories(summary)
+    combined_hits = _matched_categories(searchable.replace("\n", " "))
+    category_hits = title_hits | summary_hits | combined_hits
+    game_context = bool(_GAME_CONTEXT.search(searchable)) or bool(
+        re.search(r"/r/[^/]+/", entry.url, re.I)
+    )
+    content_object = bool(_CONTENT_OBJECT.search(searchable))
+    news_action = bool(_NEWS_ACTION.search(searchable))
+    official_author = bool(_OFFICIAL_AUTHOR.search(author))
 
-    for category, patterns in _PATTERNS.items():
-        for pattern in patterns:
-            if pattern.search(searchable):
-                category_hits.add(category)
-                evidence.append(category.lower())
-                break
+    # Versioned updates and specific balance changes are useful evidence even
+    # when a poster uses a short or conversational headline.
+    if (
+        content_object
+        and news_action
+        and re.search(r"\b(?:update|version|build)\s*(?:v|#)?\s*\d+(?:\.\d+){0,3}\b", searchable, re.I)
+    ):
+        category_hits.add("UPDATE")
+    if content_object and re.search(
+        r"\b(?:balance changes?|buffs?|nerfs?|reworks?|recoil adjustments?|"
+        r"tuning changes?|bug fixes?)\b",
+        searchable,
+        re.I,
+    ):
+        category_hits.add("PATCH_NOTES")
 
-    if game_context and re.search(r"\b(official|developer|dev team|community manager)\b", author, re.I):
+    # RSS categories may be Reddit flairs, subreddit labels or feed metadata.
+    # Treat a known flair as supporting evidence only when the post body also
+    # describes a concrete game change or discovery.
+    if content_object and news_action:
+        flair = categories_text.casefold()
+        if re.search(r"\b(datamine|data mine)\b", flair):
+            category_hits.add("DATAMINE")
+        if re.search(r"\bleak(?:s|ed)?\b", flair):
+            category_hits.add("LEAK")
+        if re.search(r"\b(announcement|official news)\b", flair):
+            category_hits.add("ANNOUNCEMENT")
+        if re.search(r"\b(patch notes|balance changes)\b", flair):
+            category_hits.add("PATCH_NOTES")
+        if re.search(r"\b(game update|updates?)\b", flair):
+            category_hits.add("UPDATE")
+
+    # A known official account plus a factual update is meaningful even when
+    # the headline is conversational (for example, "A new map is coming").
+    if official_author and content_object and news_action:
         category_hits.add("OFFICIAL_NEWS")
-        evidence.append("official/developer author")
 
-    # Context can turn informal headlines into useful signals without accepting
-    # generic "something big" posts that contain no game-specific information.
-    if game_context and re.search(
-        r"\b(something big|big news|more info|new information|here'?s what we know)\b",
+    # A time-bound teaser can be useful even when the author avoids news labels.
+    if re.search(
+        r"\b(something big|big things|big news)\b.{0,55}\b"
+        r"(next week|soon|tomorrow|coming|happening|dropping)\b",
         searchable,
         re.I,
     ):
         category_hits.add("UPCOMING_CONTENT")
-        evidence.append("game-context teaser")
 
-    # Reddit flair is useful evidence, but never the sole reason to reject a post.
-    flair = categories_text.casefold()
-    if re.search(r"\b(datamine|data mine)\b", flair):
-        category_hits.add("DATAMINE")
-    if re.search(r"\bleak\b", flair):
-        category_hits.add("LEAK")
-    if re.search(r"\b(official|announcement|news)\b", flair):
-        category_hits.add("ANNOUNCEMENT")
-    if re.search(r"\b(patch notes|update)\b", flair):
-        category_hits.add("PATCH_NOTES" if "patch" in flair else "UPDATE")
+    noise_reasons = [
+        reason
+        for reason, pattern in _NOISE.items()
+        if pattern.search(title) or pattern.search(summary)
+    ]
+    # A meme label, screenshot or guide title is not overridden by a coincidental
+    # word such as "patch". A factual summary containing the actual change is.
+    if noise_reasons and not summary_hits:
+        return _reject("content type: " + ", ".join(noise_reasons))
 
-    if not game_context:
-        # Explicit leak/datamine/official language still needs a game-content anchor.
-        category_hits = {
-            category
-            for category in category_hits
-            if category in {"OFFICIAL_NEWS", "ANNOUNCEMENT", "LEAK", "DATAMINE"}
-            and re.search(r"\b(game|gameplay|character|weapon|map|update|build|version)\b", searchable, re.I)
-        }
+    if _QUESTION_ONLY.search(title) and not category_hits:
+        return _reject("question without concrete news evidence")
 
-    score = len(category_hits) * 2
-    if game_context:
-        score += 1
-    if summary and any(pattern.search(summary) for patterns in _PATTERNS.values() for pattern in patterns):
-        score += 1
-
-    noise_reasons = [reason for reason, pattern in _NOISE.items() if pattern.search(title_text)]
-    if noise_reasons and not ({"LEAK", "DATAMINE", "GAME_DISCOVERY", "PATCH_NOTES"} & category_hits):
-        return Relevance(frozenset({"OTHER"}), 0, "content type: " + ", ".join(noise_reasons))
-
-    if _QUESTION_ONLY.search(title) and not (
-        {"OFFICIAL_NEWS", "ANNOUNCEMENT", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"} & category_hits
-    ):
-        return Relevance(frozenset(), 0, "question without concrete news evidence")
-
-    # A theory label is not a blanket exclusion. However, a post that only
-    # speculates about upcoming content, with no patch/file/leak/official evidence,
-    # remains ordinary discussion rather than a news item.
-    concrete_evidence = {"OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"}
-    if _UNVERIFIED_THEORY.search(f"{title} {categories_text}") and not (concrete_evidence & category_hits):
-        return Relevance(frozenset(), 0, "unverified theory without concrete evidence")
-
-    # Discussion flair is not a blanket exclusion when the body contains news.
-    if _DISCUSSION_LABEL.search(categories_text) and not category_hits:
-        return Relevance(frozenset(), 0, "discussion flair without news evidence")
+    speculative = bool(
+        _DISCUSSION_LABEL.search(f"{title} {categories_text}")
+        or _UNVERIFIED_LANGUAGE.search(title)
+    )
+    # Discussion/speculation labels are deliberately not hard exclusions.
+    # They are rejected only when the post itself supplies no factual evidence.
+    if speculative and not summary_hits and not (category_hits & _HARD_EVIDENCE):
+        return _reject("speculation/discussion without concrete evidence")
 
     if not category_hits:
-        return Relevance(frozenset(), 0, "no concrete game-news signals")
+        return _reject("no concrete game-news signals")
+
+    score = 2 * len(category_hits)
+    if game_context:
+        score += 1
+    if summary_hits:
+        score += 1
+    if official_author and news_action:
+        score += 1
+
     if score < 3:
-        return Relevance(frozenset(), score, "insufficient game-news context")
-    return Relevance(frozenset(category_hits), score, ", ".join(sorted(set(evidence))) or "contextual game news")
+        return _reject("insufficient game-news context")
+
+    evidence = [f"title:{category}" for category in sorted(title_hits)]
+    evidence.extend(f"summary:{category}" for category in sorted(summary_hits))
+    if official_author and news_action:
+        evidence.append("official author with factual update")
+    if not evidence:
+        evidence = [f"subreddit-context:{category}" for category in sorted(category_hits)]
+    return Relevance(frozenset(category_hits), score, ", ".join(evidence))
 
 
 def is_relevant(entry: FeedEntry) -> bool:

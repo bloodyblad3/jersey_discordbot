@@ -10,6 +10,7 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import close_db, get_session, init_db
 from jersey.models import RedditFeed
+from jersey.utils.embeds import send_embed
 
 log = logging.getLogger(__name__)
 
@@ -109,9 +110,9 @@ class JerseyBot(commands.Bot):
         else:
             message = "Не удалось выполнить команду. Проверьте права бота и настройки сервера."
         if not interaction.response.is_done():
-            await interaction.response.send_message(message, ephemeral=True)
+            await send_embed(interaction, self, message)
         else:
-            await interaction.followup.send(message, ephemeral=True)
+            await send_embed(interaction, self, message)
 
     async def close(self) -> None:
         if self._closed or self._closing:

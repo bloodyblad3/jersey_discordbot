@@ -77,6 +77,7 @@ _QUESTION_ONLY = re.compile(
     re.I,
 )
 _DISCUSSION_LABEL = re.compile(r"\b(discussion|speculation|theory|rumou?r|thoughts?)\b", re.I)
+_UNVERIFIED_THEORY = re.compile(r"\b(theory|speculation|rumou?r|maybe|might|could)\b", re.I)
 
 
 def classify_entry(entry: FeedEntry) -> Relevance:
@@ -148,8 +149,14 @@ def classify_entry(entry: FeedEntry) -> Relevance:
     ):
         return Relevance(frozenset(), 0, "question without concrete news evidence")
 
-    # Discussion/speculation/theory labels are not exclusions: retain them when
-    # the post also contains concrete update, file, patch or announcement evidence.
+    # A theory label is not a blanket exclusion. However, a post that only
+    # speculates about upcoming content, with no patch/file/leak/official evidence,
+    # remains ordinary discussion rather than a news item.
+    concrete_evidence = {"OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"}
+    if _UNVERIFIED_THEORY.search(title) and not (concrete_evidence & category_hits):
+        return Relevance(frozenset(), 0, "unverified theory without concrete evidence")
+
+    # Discussion flair is not a blanket exclusion when the body contains news.
     if _DISCUSSION_LABEL.search(categories_text) and not category_hits:
         return Relevance(frozenset(), 0, "discussion flair without news evidence")
 

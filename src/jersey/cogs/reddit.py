@@ -243,7 +243,7 @@ class RedditCog(commands.Cog):
             raise TypeError(f"Configured Discord channel {channel_id} is not messageable")
 
         guild = self.bot.get_guild(int(post["guild_id"]))
-        embed = create_reddit_embed(post, guild)
+        embed = create_reddit_embed(post, guild, self.bot)
         log.info(
             "Отправка r/%s: %s (канал %s)",
             post.get("subreddit"),

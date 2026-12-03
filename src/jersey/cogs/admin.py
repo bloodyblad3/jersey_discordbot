@@ -34,6 +34,7 @@ class AdminCog(commands.Cog):
             title="📊 Статус Jersey",
             description="Системная информация и статистика бота.",
             guild=interaction.guild,
+            bot=self.bot,
         )
         embed.add_field(name="Задержка (Ping)", value=f"`{latency} ms`", inline=True)
         embed.add_field(name="Серверов", value=f"`{guilds}`", inline=True)
@@ -55,6 +56,7 @@ class AdminCog(commands.Cog):
             "🔴 Завершение работы",
             "Бот выключается. Процесс завершится.",
             interaction.guild,
+            bot=self.bot,
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         log.warning("Shutdown requested by the bot owner")
@@ -71,6 +73,7 @@ class AdminCog(commands.Cog):
             "🔄 Перезапуск",
             "Бот перезапускается после корректного завершения текущего процесса...",
             interaction.guild,
+            bot=self.bot,
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)
         log.warning("Restart requested by the bot owner")

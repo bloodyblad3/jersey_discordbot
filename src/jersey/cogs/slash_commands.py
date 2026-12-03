@@ -18,9 +18,6 @@ from jersey.models import ReactionRoleMessage, RedditFeed
 from jersey.utils.embeds import create_embed
 
 log = logging.getLogger(__name__)
-PHOENIX_LOGO_PATH = Path(__file__).resolve().parents[2] / "imgs" / "phoenix_logo.jpg"
-PHOENIX_LOGO_FILENAME = "phoenix_logo.jpg"
-
 
 def _clean_subreddit(value: str) -> str:
     value = value.strip()
@@ -99,12 +96,8 @@ class SlashCommandsCog(commands.Cog):
         if not feeds:
             await interaction.followup.send("На сервере пока нет активных лент.", ephemeral=True)
             return
-        embed = create_embed(title="📡 Активные Reddit-ленты", guild=guild)
-        embed.set_footer(
-            text="Jersey News System",
-            icon_url=guild.icon.url if guild.icon else None,
-        )
-        for feed in feeds:
+        embed = create_embed(title="📡 Активные Reddit-ленты", guild=guild, bot=self.bot)
+for feed in feeds:
             channel = guild.get_channel(feed.channel_id)
             channel_mention = channel.mention if channel else "❌ Удалён"
             embed.add_field(
@@ -158,21 +151,13 @@ class SlashCommandsCog(commands.Cog):
             return
         guild_id = interaction.guild.id
         await interaction.response.defer(ephemeral=True)
-        embed = create_embed(title=title, description=description, guild=interaction.guild)
-        embed.set_thumbnail(url=f"attachment://{PHOENIX_LOGO_FILENAME}")
-        embed.set_footer(
-            text=footer,
-            icon_url=interaction.guild.icon.url if interaction.guild.icon else None,
+        embed = create_embed(title=title, description=description, guild=interaction.guild, bot=self.bot)
+        if footer.strip():
+            embed.add_field(name="Инструкция", value=footer[:1024], inline=False)
+        message = await channel.send(
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions.none(),
         )
-        logo_file = discord.File(PHOENIX_LOGO_PATH, filename=PHOENIX_LOGO_FILENAME)
-        try:
-            message = await channel.send(
-                embed=embed,
-                file=logo_file,
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-        finally:
-            logo_file.close()
         try:
             async with get_session() as session:
                 session.add(
@@ -298,6 +283,7 @@ class SlashCommandsCog(commands.Cog):
             title="Привязанные роли",
             description="\n".join(lines) or "Пусто",
             guild=interaction.guild,
+            bot=self.bot,
         )
         await interaction.followup.send(embed=embed, ephemeral=True)
 
@@ -494,6 +480,7 @@ class SlashCommandsCog(commands.Cog):
             title="Jersey — команды владельца",
             description="Личная панель управления ботом. Все ответы приватные.",
             guild=interaction.guild,
+            bot=self.bot,
         )
         embed.add_field(
             name="Состояние",
@@ -579,6 +566,7 @@ class SlashCommandsCog(commands.Cog):
             title="📡 Reddit RSS — состояние",
             description="Метрики читаются из локальной SQLite; дополнительный запрос к Redlisten не выполняется.",
             guild=interaction.guild,
+            bot=self.bot,
         )
         embed.add_field(name="Ленты", value=f"`{len(feeds)}`", inline=True)
         embed.add_field(
@@ -625,7 +613,7 @@ class SlashCommandsCog(commands.Cog):
                     select(ReactionRoleMessage).where(ReactionRoleMessage.guild_id == guild.id)
                 )
             ).all()
-        embed = create_embed(title="🎭 Reaction Roles", guild=guild)
+        embed = create_embed(title="🎭 Reaction Roles", guild=guild, bot=self.bot)
         if not records:
             embed.description = "Настроенных сообщений пока нет."
         else:
@@ -646,7 +634,10 @@ class SlashCommandsCog(commands.Cog):
                     inline=False,
                 )
             if len(records) > 20:
-                embed.set_footer(text=f"Показаны первые 20 из {len(records)} сообщений")
+                embed.description = (
+                    (embed.description + "\n\n" if embed.description else "")
+                    + f"Показаны первые 20 из {len(records)} сообщений."
+                )
         await interaction.followup.send(embed=embed, ephemeral=True)
 
     @app_commands.command(

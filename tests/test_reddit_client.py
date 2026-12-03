@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock
+
+import pytest
+
+from jersey.parsers.rss import FeedEntry, HTTPFeedResponse, RSSFetchError
+from jersey.reddit_parser import client
+from jersey.reddit_parser.state import RedditStateStore
+
+FEED = {
+    "guild_id": 123,
+    "subreddit": "Example",
+    "channel_id": 456,
+    "last_post_id": "known-post",
+}
+
+
+@pytest.mark.asyncio
+async def test_reddit_unavailable_is_a_non_fatal_empty_cycle(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        client,
+        "fetch_feed",
+        AsyncMock(side_effect=RSSFetchError("temporary outage")),
+    )
+    posts = await client.fetch_reddit_posts(
+        [FEED],
+        "fake-test-key",
+        RedditStateStore(tmp_path / "state.sqlite3"),
+    )
+    assert posts == []
+
+
+@pytest.mark.asyncio
+async def test_not_modified_feed_returns_no_new_posts(tmp_path, monkeypatch) -> None:
+    fetch_mock = AsyncMock(return_value=HTTPFeedResponse(304, b"", '"etag"', None))
+    monkeypatch.setattr(client, "fetch_feed", fetch_mock)
+    posts = await client.fetch_reddit_posts(
+        [FEED],
+        "fake-test-key",
+        RedditStateStore(tmp_path / "state.sqlite3"),
+    )
+    assert posts == []
+    fetch_mock.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_empty_feed_list_does_not_require_reddit_credentials(tmp_path) -> None:
+    posts = await client.fetch_reddit_posts(
+        [],
+        "",
+        RedditStateStore(tmp_path / "state.sqlite3"),
+    )
+    assert posts == []
+
+
+def _entry(post_id: str) -> FeedEntry:
+    return FeedEntry(
+        id=post_id,
+        title=f"Patch notes {post_id}",
+        url=f"https://www.reddit.com/r/Example/comments/{post_id}/title/",
+        summary="Patch information",
+        author="author",
+        published=None,
+        image_url=None,
+        categories=(),
+    )
+
+
+def test_existing_cursor_does_not_drop_bursts_larger_than_ten_posts() -> None:
+    entries = [_entry(f"post-{index}") for index in range(15, 0, -1)]
+    entries.append(_entry("known-post"))
+
+    selected = client.select_new_entries(entries, "known-post")
+
+    assert len(selected) == 15
+    assert selected[0].id == "post-15"
+    assert selected[-1].id == "post-1"
+
+
+def test_first_run_keeps_three_post_bootstrap_limit() -> None:
+    entries = [_entry(f"post-{index}") for index in range(10, 0, -1)]
+
+    selected = client.select_new_entries(entries, None)
+
+    assert [entry.id for entry in selected] == ["post-10", "post-9", "post-8"]
+
+
+def test_cursor_boundary_excludes_cursor_and_older_entries() -> None:
+    entries = [_entry("new-post"), _entry("known-post"), _entry("older-post")]
+
+    selected = client.select_new_entries(entries, "known-post")
+
+    assert [entry.id for entry in selected] == ["new-post"]
+
+
+@pytest.mark.asyncio
+async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) -> None:
+    second_feed = {**FEED, "subreddit": "Second", "channel_id": 789}
+    entries = [
+        FeedEntry(
+            id="post-example",
+            title="Official update Example",
+            url="https://www.reddit.com/r/Example/comments/post-example/title/",
+            summary="Patch",
+            author="author",
+            published=None,
+            image_url=None,
+            categories=(),
+        ),
+        FeedEntry(
+            id="post-second",
+            title="Patch Second",
+            url="https://www.reddit.com/r/Second/comments/post-second/title/",
+            summary="Patch",
+            author="author",
+            published=None,
+            image_url=None,
+            categories=(),
+        ),
+    ]
+    fetch_mock = AsyncMock(return_value=HTTPFeedResponse(200, b"<feed/>", '"combined-etag"', None))
+    parse_mock = AsyncMock(return_value=entries)
+    monkeypatch.setattr(client, "fetch_feed", fetch_mock)
+    monkeypatch.setattr(client, "parse_feed_async", parse_mock)
+    posts = await client.fetch_reddit_posts(
+        [FEED, second_feed], "test-key", RedditStateStore(tmp_path / "state.sqlite3")
+    )
+    fetch_mock.assert_awaited_once()
+    assert fetch_mock.await_args is not None
+    requested_url = fetch_mock.await_args.args[1]
+    assert "api.redlisten.com/r/Example+Second/new.rss" in requested_url
+    assert "key=test-key" in requested_url
+    assert {post["subreddit"] for post in posts} == {"Example", "Second"}
+    assert len(posts) == 2
+
+
+def test_combined_feed_entry_subreddit_is_extracted_from_permalink() -> None:
+    assert client._entry_subreddit(_entry("post-1")) == "example"

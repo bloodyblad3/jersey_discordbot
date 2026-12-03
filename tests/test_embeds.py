@@ -1,0 +1,101 @@
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+
+from jersey.utils.embeds import (
+    JERSEY_RED,
+    NEWS_FOOTER,
+    SYSTEMS_FOOTER,
+    create_embed,
+    create_reddit_embed,
+    send_embed,
+)
+
+
+def _fake_bot() -> Any:
+    return SimpleNamespace(
+        user=SimpleNamespace(display_avatar=SimpleNamespace(url="https://cdn.example.com/bot.png"))
+    )
+
+
+def test_default_embed_uses_systems_branding_and_live_bot_avatar() -> None:
+    embed = create_embed("Title", "Description", bot=_fake_bot())
+    assert embed.title == "Title"
+    assert embed.description == "Description"
+    assert embed.color is not None
+    assert embed.color.value == JERSEY_RED
+    assert embed.footer.text == SYSTEMS_FOOTER
+    assert embed.thumbnail.url == "https://cdn.example.com/bot.png"
+
+
+def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
+    embed = create_reddit_embed(
+        {
+            "title": "Patch notes",
+            "summary": "A short summary",
+            "url": "https://reddit.com/r/example/1",
+            "author": "poster",
+            "image_url": "https://example.com/image.png",
+            "subreddit": "example",
+            "post_id": "post-1",
+        },
+        None,
+        _fake_bot(),
+    )
+    assert embed.title == "Patch notes"
+    assert embed.url == "https://reddit.com/r/example/1"
+    assert embed.author.name == "u/poster"
+    assert embed.image.url == "https://example.com/image.png"
+    assert embed.footer.text == f"{NEWS_FOOTER} • r/example • post-1"
+    assert embed.thumbnail.url == "https://cdn.example.com/bot.png"
+
+
+def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
+    embed = create_reddit_embed(
+        {
+            "title": "Patch notes",
+            "summary": "x" * 500,
+            "url": "https://reddit.com/r/example/1",
+            "author": "poster",
+        },
+        None,
+    )
+    assert embed.description is not None
+    assert embed.description == ("x" * 397) + "..."
+    assert len(embed.description) == 400
+    assert embed.footer.text == NEWS_FOOTER
+
+
+@pytest.mark.asyncio
+async def test_send_embed_uses_initial_ephemeral_response() -> None:
+    response = SimpleNamespace(is_done=lambda: False, send_message=AsyncMock())
+    interaction: Any = SimpleNamespace(
+        response=response, followup=SimpleNamespace(send=AsyncMock()), guild=None
+    )
+
+    await send_embed(interaction, _fake_bot(), "Готово")
+
+    response.send_message.assert_awaited_once()
+    kwargs = response.send_message.await_args.kwargs
+    assert kwargs["ephemeral"] is True
+    assert kwargs["embed"].footer.text == SYSTEMS_FOOTER
+
+
+@pytest.mark.asyncio
+async def test_send_embed_uses_followup_after_defer() -> None:
+    followup = SimpleNamespace(send=AsyncMock())
+    interaction: Any = SimpleNamespace(
+        response=SimpleNamespace(is_done=lambda: True, send_message=AsyncMock()),
+        followup=followup,
+        guild=None,
+    )
+
+    await send_embed(interaction, _fake_bot(), "Ошибка", title="Не удалось")
+
+    interaction.response.send_message.assert_not_awaited()
+    followup.send.assert_awaited_once()
+    kwargs = followup.send.await_args.kwargs
+    assert kwargs["ephemeral"] is True
+    assert kwargs["embed"].title == "Не удалось"

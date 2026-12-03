@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install project and development dependencies
+        run: uv sync --locked --all-groups
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Static type analysis
+        run: uv run basedpyright
+
+      - name: Tests and coverage
+        run: uv run pytest --cov=jersey --cov-report=term-missing
+
+      - name: Dependency vulnerability audit
+        run: uv run pip-audit
+
+      - name: Bandit security scan
+        run: uv run bandit -r src/jersey -q

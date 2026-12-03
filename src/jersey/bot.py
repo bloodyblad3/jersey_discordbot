@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import logging
+
+import discord
+from discord.ext import commands
+from sqlmodel import select
+
+from jersey.config import settings
+from jersey.database import close_db, get_session, init_db
+from jersey.models import RedditFeed
+from jersey.utils.embeds import send_embed
+
+log = logging.getLogger(__name__)
+
+EXTENSIONS = (
+    "jersey.cogs.reddit",
+    "jersey.cogs.reaction_roles",
+    "jersey.cogs.slash_commands",
+    "jersey.cogs.admin",
+)
+
+
+class JerseyBot(commands.Bot):
+    """Discord adapter responsible for startup, extensions and application commands."""
+
+    def __init__(self) -> None:
+        intents = discord.Intents.none()
+        intents.guilds = True
+        intents.guild_reactions = True
+        super().__init__(
+            command_prefix=commands.when_mentioned,
+            intents=intents,
+            allowed_mentions=discord.AllowedMentions.none(),
+            help_command=None,
+        )
+        self.restart_requested = False
+        self._closing = False
+        self._closed = False
+        self.tree.on_error = self.on_app_command_error
+
+    async def setup_hook(self) -> None:
+        log.info("[04] Инициализация базы данных")
+        await init_db()
+        log.info("[05] База данных готова")
+        log.info("[06] Загрузка Reddit-лент из конфигурации")
+        await self._seed_configured_feeds()
+        log.info("[07] Загрузка расширений и команд")
+        for extension in EXTENSIONS:
+            await self.load_extension(extension)
+            log.info("Загружено расширение: %s", extension)
+
+        log.info("[08] Синхронизация slash-команд с Discord")
+        if settings.discord_guild_id:
+            guild = discord.Object(id=settings.discord_guild_id)
+            self.tree.copy_global_to(guild=guild)
+            synced = await self.tree.sync(guild=guild)
+            log.info("Синхронизировано %d команд для сервера %s", len(synced), guild.id)
+        else:
+            synced = await self.tree.sync()
+            log.info("Синхронизировано %d глобальных команд", len(synced))
+        log.info("[09] Инициализация завершена; ожидание подключения к Discord")
+
+    async def _seed_configured_feeds(self) -> None:
+        if not settings.discord_guild_id:
+            log.info("DISCORD_GUILD_ID не задан; Reddit-ленты берутся из базы данных")
+            return
+        async with get_session() as session:
+            added = 0
+            for configured in settings.feeds:
+                existing = (
+                    await session.exec(
+                        select(RedditFeed).where(
+                            RedditFeed.guild_id == settings.discord_guild_id,
+                            RedditFeed.subreddit == configured.subreddit,
+                        )
+                    )
+                ).first()
+                if existing is None:
+                    session.add(
+                        RedditFeed(
+                            guild_id=settings.discord_guild_id,
+                            subreddit=configured.subreddit,
+                            channel_id=configured.channel_id,
+                        )
+                    )
+                    added += 1
+            await session.commit()
+            log.info("Конфигурация Reddit: добавлено %d новых лент", added)
+
+    async def on_app_command_error(
+        self,
+        interaction: discord.Interaction,
+        error: discord.app_commands.AppCommandError,
+    ) -> None:
+        original = getattr(error, "original", error)
+        log.error(
+            "Application command %s failed",
+            interaction.command.qualified_name if interaction.command else "<unknown>",
+            exc_info=(type(original), original, original.__traceback__),
+        )
+        if isinstance(error, discord.app_commands.MissingPermissions):
+            message = "❌ У вас недостаточно прав для этой команды."
+        elif isinstance(error, discord.app_commands.BotMissingPermissions):
+            message = "❌ Боту не хватает прав для выполнения этой команды."
+        else:
+            message = "Не удалось выполнить команду. Проверьте права бота и настройки сервера."
+        if not interaction.response.is_done():
+            await send_embed(
+                interaction,
+                self,
+                message,
+            )
+        else:
+            await send_embed(
+                interaction,
+                self,
+                message,
+            )
+
+    async def close(self) -> None:
+        if self._closed or self._closing:
+            return
+        self._closing = True
+        log.info("[90] Остановка фоновых задач и расширений")
+        try:
+            for extension in reversed(EXTENSIONS):
+                if extension in self.extensions:
+                    await self.unload_extension(extension)
+                    log.info("Остановлено расширение: %s", extension)
+            log.info("[91] Закрытие Discord-клиента")
+            await super().close()
+        finally:
+            log.info("[92] Закрытие пула подключений к базе данных")
+            try:
+                await close_db()
+            finally:
+                self._closed = True
+                self._closing = False
+                log.info("[93] Завершение работы приложения")

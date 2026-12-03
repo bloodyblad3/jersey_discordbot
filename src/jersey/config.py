@@ -1,42 +1,52 @@
+from __future__ import annotations
+
 import json
 from pathlib import Path
+from typing import Any
 
-from pydantic import Field
+from pydantic import BaseModel, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-class FeedConfig(BaseSettings):
+class FeedConfig(BaseModel):
+    """A Reddit feed seeded into the database on first start."""
+
     subreddit: str
     channel_id: int
-    allowed_flairs: list[str] = Field(default_factory=list)
 
 
 class Settings(BaseSettings):
+    """Runtime configuration loaded from environment variables and .env."""
+
     model_config = SettingsConfigDict(
-        env_file=_ENV_PATH,
+        env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
-    discord_token: str
+    discord_token: str = ""
     discord_guild_id: int | None = None
-
-    fetchlayer_token: str = ""
-
+    redlisten_key: str = ""
     database_url: str = "sqlite+aiosqlite:///./jersey.db"
+    reddit_state_db: Path = Path("data/reddit_state.sqlite3")
     sentry_dsn: str | None = None
-
+    log_level: str = "INFO"
+    reddit_poll_interval_minutes: int = Field(default=48, ge=1, le=1440)
+    reddit_parser_timeout_seconds: int = Field(default=120, ge=5, le=600)
     reddit_feeds_json: str = "[]"
 
     @property
     def feeds(self) -> list[FeedConfig]:
+        """Parse feed definitions while preserving useful validation errors."""
         try:
-            data = json.loads(self.reddit_feeds_json)
-            return [FeedConfig(**item) for item in data]
-        except (json.JSONDecodeError, TypeError) as e:
-            raise ValueError(f"Некорректный REDDIT_FEEDS_JSON: {e}") from e
+            raw: Any = json.loads(self.reddit_feeds_json)
+            if not isinstance(raw, list):
+                raise ValueError("REDDIT_FEEDS_JSON must contain a JSON array")
+            return [FeedConfig.model_validate(item) for item in raw]
+        except (json.JSONDecodeError, ValidationError, TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid REDDIT_FEEDS_JSON: {exc}") from exc
 
 
 settings = Settings()

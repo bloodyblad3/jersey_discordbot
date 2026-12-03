@@ -1,12 +1,16 @@
-import json
+from __future__ import annotations
 
-import nextcord
-from loguru import logger
-from nextcord.ext import commands
+import json
+import logging
+
+import discord
+from discord.ext import commands
 from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import ReactionRoleMessage
+
+log = logging.getLogger(__name__)
 
 
 class ReactionRolesCog(commands.Cog):
@@ -14,50 +18,70 @@ class ReactionRolesCog(commands.Cog):
         self.bot = bot
 
     @commands.Cog.listener()
-    async def on_raw_reaction_add(self, payload: nextcord.RawReactionActionEvent) -> None:
+    async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
         if payload.member and payload.member.bot:
             return
         await self._handle_reaction(payload, add=True)
 
     @commands.Cog.listener()
-    async def on_raw_reaction_remove(self, payload: nextcord.RawReactionActionEvent) -> None:
+    async def on_raw_reaction_remove(self, payload: discord.RawReactionActionEvent) -> None:
         await self._handle_reaction(payload, add=False)
 
-    async def _handle_reaction(self, payload: nextcord.RawReactionActionEvent, add: bool) -> None:
+    async def _handle_reaction(self, payload: discord.RawReactionActionEvent, *, add: bool) -> None:
+        if payload.guild_id is None:
+            return
         async with get_session() as session:
-            rr_msg = (await session.exec(
-                select(ReactionRoleMessage).where(
-                    ReactionRoleMessage.message_id == payload.message_id
+            message_config = (
+                await session.exec(
+                    select(ReactionRoleMessage).where(
+                        ReactionRoleMessage.message_id == payload.message_id
+                    )
                 )
-            )).first()
-            if not rr_msg:
-                return
+            ).first()
+        if message_config is None:
+            return
 
-            emoji_role_map: dict[str, int] = json.loads(rr_msg.emoji_role_map)
-            emoji_key = str(payload.emoji)
-            role_id = emoji_role_map.get(emoji_key)
-            if not role_id:
-                return
+        try:
+            emoji_role_map: dict[str, int] = json.loads(message_config.emoji_role_map)
+        except (TypeError, json.JSONDecodeError):
+            log.exception("Invalid reaction-role mapping for message %s", payload.message_id)
+            return
+        role_id = emoji_role_map.get(str(payload.emoji))
+        if role_id is None:
+            return
 
-            guild = self.bot.get_guild(payload.guild_id)
-            if not guild:
-                return
-            role = guild.get_role(role_id)
-            if not role:
-                return
+        guild = self.bot.get_guild(payload.guild_id)
+        if guild is None:
+            return
+        role = guild.get_role(role_id)
+        if role is None:
+            log.warning("Reaction role %s no longer exists in guild %s", role_id, guild.id)
+            return
 
-            member = payload.member or guild.get_member(payload.user_id)
-            if not member:
-                return
-
+        member = payload.member or guild.get_member(payload.user_id)
+        if member is None:
             try:
-                if add:
-                    await member.add_roles(role, reason="Reaction role")
-                else:
-                    await member.remove_roles(role, reason="Reaction role removed")
-            except nextcord.HTTPException:
-                pass
+                member = await guild.fetch_member(payload.user_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                log.warning(
+                    "Could not resolve reaction user %s in guild %s",
+                    payload.user_id,
+                    guild.id,
+                )
+                return
+        if member.bot:
+            return
+
+        try:
+            if add:
+                await member.add_roles(role, reason="Reaction role")
+            else:
+                await member.remove_roles(role, reason="Reaction role removed")
+        except discord.Forbidden:
+            log.warning("Missing permission to update role %s in guild %s", role.id, guild.id)
+        except discord.HTTPException:
+            log.exception("Discord rejected reaction-role update for member %s", member.id)
 
 
-def setup(bot: commands.Bot) -> None:
-    bot.add_cog(ReactionRolesCog(bot))
+async def setup(bot: commands.Bot) -> None:
+    await bot.add_cog(ReactionRolesCog(bot))

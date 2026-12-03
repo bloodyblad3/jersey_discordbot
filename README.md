@@ -8,7 +8,7 @@ Jersey публикует отфильтрованные новости из в�
 ## Возможности
 
 - Получение новых публикаций из настроенных subreddit’ов через существующий
-  Fetchlayer RSS endpoint.
+  Redlisten RSS/Atom bridge.
 - Фильтрация по исходному набору ключевых слов в заголовке (`patch`, `update`,
   `hotfix`, `version`, `announcement`, `notes`, `balance`, `nerf`,
   `buff`, `dlc` и др.).

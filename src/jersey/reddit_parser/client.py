@@ -17,7 +17,9 @@ MONTHLY_REQUEST_BUDGET = 950
 MAX_ENTRIES_PER_FEED = 50
 
 NEWS_TITLE_PATTERNS = (
-    re.compile(r"\b(news|announcement|announced|announcing|official|reveal(?:ed)?|teaser|trailer)\b"),
+    re.compile(
+        r"\b(news|announcement|announced|announcing|official|reveal(?:ed)?|teaser|trailer)\b"
+    ),
     re.compile(r"\b(datamin(?:e|ed|ing)|data[- ]mine(?:d|s|ing)?)\b"),
     re.compile(r"\b(leak(?:s|ed|ing)?|leaked content)\b"),
     re.compile(

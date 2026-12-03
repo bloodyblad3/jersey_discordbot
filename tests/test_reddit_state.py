@@ -55,8 +55,6 @@ def test_cursor_and_http_validators_are_persistent(tmp_path) -> None:
 
 
 def test_fetch_health_keeps_last_success_after_a_failed_attempt(tmp_path) -> None:
-    from datetime import UTC, datetime
-
     store = RedditStateStore(tmp_path / "reddit.sqlite3")
     store.record_fetch_result(success=True)
     first_success = store.get_fetch_status()["last_success_at"]

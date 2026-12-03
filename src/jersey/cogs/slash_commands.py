@@ -528,7 +528,7 @@ class SlashCommandsCog(commands.Cog):
             return
         await interaction.response.defer(ephemeral=True)
 
-        def read_metrics() -> tuple[int, int, int, int]:
+        def read_metrics() -> tuple[int, int, int, int, str | None, str | None, str | None]:
             path = settings.reddit_state_db
             if not Path(path).exists():
                 return 0, 0, 0, 0, None, None, None
@@ -563,7 +563,9 @@ class SlashCommandsCog(commands.Cog):
                 log.exception("Could not read Reddit parser state database")
                 return -1, 0, 0, 0, None, None, "Не удалось прочитать SQLite"
 
-        usage, pending, leased, sent, last_attempt, last_success, last_error = await asyncio.to_thread(read_metrics)
+        usage, pending, leased, sent, last_attempt, last_success, last_error = await asyncio.to_thread(
+            read_metrics
+        )
         async with get_session() as session:
             feeds = (await session.exec(select(RedditFeed))).all()
         remaining = max(0, 950 - usage) if usage >= 0 else 0

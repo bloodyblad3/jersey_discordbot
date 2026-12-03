@@ -56,12 +56,6 @@ class RedditStateStore:
                     month TEXT PRIMARY KEY,
                     request_count INTEGER NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS reddit_fetch_status (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    last_attempt_at TEXT,
-                    last_success_at TEXT,
-                    last_error TEXT
-                );
                 CREATE TABLE IF NOT EXISTS reddit_post_queue (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     feed_key TEXT NOT NULL,
@@ -157,41 +151,6 @@ class RedditStateStore:
                 "SELECT request_count FROM reddit_monthly_usage WHERE month = ?", (month,)
             ).fetchone()
         return int(row["request_count"]) if row else 0
-
-
-    def record_fetch_result(self, *, success: bool, error: str | None = None) -> None:
-        """Persist the latest RSS attempt, retaining the timestamp of the last success."""
-        timestamp = datetime.now(UTC).isoformat()
-        last_error = None if success else (error or "Unknown RSS fetch error")[:500]
-        with self._connect() as connection:
-            connection.execute(
-                """
-                INSERT INTO reddit_fetch_status(id, last_attempt_at, last_success_at, last_error)
-                VALUES (1, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    last_attempt_at = excluded.last_attempt_at,
-                    last_success_at = CASE
-                        WHEN excluded.last_error IS NULL THEN excluded.last_success_at
-                        ELSE reddit_fetch_status.last_success_at
-                    END,
-                    last_error = excluded.last_error
-                """,
-                (timestamp, timestamp if success else None, last_error),
-            )
-
-    def get_fetch_status(self) -> dict[str, str | None]:
-        with self._connect() as connection:
-            row = connection.execute(
-                "SELECT last_attempt_at, last_success_at, last_error "
-                "FROM reddit_fetch_status WHERE id = 1"
-            ).fetchone()
-        if row is None:
-            return {"last_attempt_at": None, "last_success_at": None, "last_error": None}
-        return {
-            "last_attempt_at": row["last_attempt_at"],
-            "last_success_at": row["last_success_at"],
-            "last_error": row["last_error"],
-        }
 
     def enqueue(self, feed_key: str, post: dict[str, Any]) -> bool:
         post_id = str(post["post_id"])

@@ -154,7 +154,7 @@ def classify_entry(entry: FeedEntry) -> Relevance:
     # speculates about upcoming content, with no patch/file/leak/official evidence,
     # remains ordinary discussion rather than a news item.
     concrete_evidence = {"OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"}
-    if _UNVERIFIED_THEORY.search(title) and not (concrete_evidence & category_hits):
+    if _UNVERIFIED_THEORY.search(f"{title} {categories_text}") and not (concrete_evidence & category_hits):
         return Relevance(frozenset(), 0, "unverified theory without concrete evidence")
 
     # Discussion flair is not a blanket exclusion when the body contains news.

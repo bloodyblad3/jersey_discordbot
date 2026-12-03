@@ -158,7 +158,6 @@ class RedditStateStore:
             ).fetchone()
         return int(row["request_count"]) if row else 0
 
-
     def record_fetch_result(self, *, success: bool, error: str | None = None) -> None:
         """Persist the latest RSS attempt, retaining the timestamp of the last success."""
         timestamp = datetime.now(UTC).isoformat()

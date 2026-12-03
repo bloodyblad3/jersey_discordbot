@@ -370,7 +370,9 @@ class SlashCommandsCog(commands.Cog):
     ) -> None:
         guild = interaction.guild
         if guild is None or role.guild.id != guild.id:
-            await interaction.response.send_message("Выберите роль этого сервера.", ephemeral=True)
+            await interaction.response.send_message(
+                "Выберите роль этого сервера.", ephemeral=True
+            )
             return
         await interaction.response.defer(ephemeral=True)
         bot_member = guild.me
@@ -592,12 +594,8 @@ class SlashCommandsCog(commands.Cog):
             value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`",
             inline=True,
         )
-        embed.add_field(
-            name="Последняя попытка", value=last_attempt or "ещё не было", inline=False
-        )
-        embed.add_field(
-            name="Последний успех", value=last_success or "ещё не было", inline=False
-        )
+        embed.add_field(name="Последняя попытка", value=last_attempt or "ещё не было", inline=False)
+        embed.add_field(name="Последний успех", value=last_success or "ещё не было", inline=False)
         if last_error:
             embed.add_field(name="Последняя ошибка", value=last_error[:1024], inline=False)
         await interaction.followup.send(embed=embed, ephemeral=True)

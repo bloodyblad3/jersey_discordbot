@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
 import re
-from dataclasses import dataclass
 
 from jersey.parsers.rss import FeedEntry
 
@@ -289,7 +289,7 @@ _HARD_EVIDENCE = frozenset(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class Relevance:
     categories: frozenset[str]
     score: int

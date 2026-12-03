@@ -97,7 +97,7 @@ class SlashCommandsCog(commands.Cog):
             await interaction.followup.send("На сервере пока нет активных лент.", ephemeral=True)
             return
         embed = create_embed(title="📡 Активные Reddit-ленты", guild=guild, bot=self.bot)
-for feed in feeds:
+        for feed in feeds:
             channel = guild.get_channel(feed.channel_id)
             channel_mention = channel.mention if channel else "❌ Удалён"
             embed.add_field(

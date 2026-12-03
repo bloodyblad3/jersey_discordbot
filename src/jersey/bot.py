@@ -102,7 +102,12 @@ class JerseyBot(commands.Bot):
             interaction.command.qualified_name if interaction.command else "<unknown>",
             exc_info=(type(original), original, original.__traceback__),
         )
-        message = "Не удалось выполнить команду. Проверьте права бота и настройки сервера."
+        if isinstance(error, discord.app_commands.MissingPermissions):
+            message = "❌ У вас недостаточно прав для этой команды."
+        elif isinstance(error, discord.app_commands.BotMissingPermissions):
+            message = "❌ Боту не хватает прав для выполнения этой команды."
+        else:
+            message = "Не удалось выполнить команду. Проверьте права бота и настройки сервера."
         if not interaction.response.is_done():
             await interaction.response.send_message(message, ephemeral=True)
         else:

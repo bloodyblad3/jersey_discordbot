@@ -36,6 +36,7 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def setup_reddit(
         self, interaction: discord.Interaction, subreddit: str, channel: discord.TextChannel
     ) -> None:
@@ -205,6 +206,13 @@ class SlashCommandsCog(commands.Cog):
         if interaction.guild is None or role.guild.id != interaction.guild.id:
             await interaction.followup.send("Выберите роль этого сервера.", ephemeral=True)
             return
+        bot_member = interaction.guild.me
+        if bot_member is None or not bot_member.guild_permissions.manage_roles:
+            await interaction.followup.send("❌ Боту нужно право Manage Roles.", ephemeral=True)
+            return
+        if role.is_default() or role.managed or role >= bot_member.top_role:
+            await interaction.followup.send("❌ Бот не может управлять этой ролью из-за её типа или иерархии.", ephemeral=True)
+            return
 
         async with get_session() as session:
             role_message = (
@@ -253,6 +261,7 @@ class SlashCommandsCog(commands.Cog):
     @app_commands.command(name="list_reaction_roles", description="Показать роли сообщения")
     @app_commands.guild_only()
     @app_commands.default_permissions(manage_roles=True)
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def list_reaction_roles(self, interaction: discord.Interaction, message_id: str) -> None:
         await interaction.response.defer(ephemeral=True)
         try:
@@ -355,6 +364,9 @@ class SlashCommandsCog(commands.Cog):
         if bot_member is None:
             await interaction.followup.send("Не удалось определить участника-бота.", ephemeral=True)
             return
+        if not bot_member.guild_permissions.manage_channels:
+            await interaction.followup.send("❌ Боту нужно право Manage Channels.", ephemeral=True)
+            return
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(view_channel=False),
             role: discord.PermissionOverwrite(
@@ -405,6 +417,21 @@ class SlashCommandsCog(commands.Cog):
                 "Укажите участника и роль этого сервера.", ephemeral=True
             )
             return
+        guild = interaction.guild
+        bot_member = guild.me if guild else None
+        actor = interaction.user if isinstance(interaction.user, discord.Member) else None
+        if bot_member is None or not bot_member.guild_permissions.manage_roles:
+            await interaction.response.send_message("❌ Боту нужно право Manage Roles.", ephemeral=True)
+            return
+        if role.is_default() or role.managed or role >= bot_member.top_role:
+            await interaction.response.send_message("❌ Бот не может управлять этой ролью из-за её типа или иерархии.", ephemeral=True)
+            return
+        if actor is not None and guild is not None and actor.id != guild.owner_id and role >= actor.top_role:
+            await interaction.response.send_message("❌ Вы не можете выдавать роль, которая выше или равна вашей.", ephemeral=True)
+            return
+        if member.id == (self.bot.user.id if self.bot.user else None):
+            await interaction.response.send_message("❌ Нельзя назначить роль самому боту.", ephemeral=True)
+            return
         try:
             await member.add_roles(role, reason=f"Выдано {interaction.user}")
         except discord.Forbidden:
@@ -418,6 +445,170 @@ class SlashCommandsCog(commands.Cog):
             return
         await interaction.response.send_message(
             f"✅ Роль {role.mention} выдана {member.mention}.",
+            ephemeral=True,
+        )
+
+
+    @app_commands.command(name="ping", description="Проверить задержку Discord")
+    async def ping(self, interaction: discord.Interaction) -> None:
+        if not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message("Отказано.", ephemeral=True)
+            return
+        latency = round(self.bot.latency * 1000, 1)
+        await interaction.response.send_message(f"🏓 Pong: **{latency} ms**", ephemeral=True)
+
+    @app_commands.command(name="help", description="Показать личную памятку по командам Jersey")
+    async def help(self, interaction: discord.Interaction) -> None:
+        if not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message("Отказано.", ephemeral=True)
+            return
+        embed = create_embed(
+            title="Jersey — команды владельца",
+            description="Личная панель управления ботом. Все ответы приватные.",
+            guild=interaction.guild,
+        )
+        embed.add_field(
+            name="Состояние",
+            value="`/status` — состояние процесса\n`/ping` — задержка Discord\n`/reddit_status` — состояние RSS-парсера",
+            inline=False,
+        )
+        embed.add_field(
+            name="Reddit",
+            value="`/setup_reddit`, `/list_reddit_feeds`, `/remove_reddit`",
+            inline=False,
+        )
+        embed.add_field(
+            name="Reaction Roles",
+            value="`/reaction_roles` — все сообщения\n`/create_reaction_roles` — создать\n`/add_reaction_role`, `/remove_reaction_role` — изменить пары\n`/remove_reaction_role_message` — удалить конфигурацию",
+            inline=False,
+        )
+        embed.add_field(
+            name="Сервер",
+            value="`/create_private_channel` — приватный канал\n`/give_role` — выдать роль",
+            inline=False,
+        )
+        embed.add_field(name="Процесс", value="`/restart` и `/shutdown`", inline=False)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @app_commands.command(
+        name="reddit_status",
+        description="Показать состояние Reddit RSS, очереди и месячного лимита",
+    )
+    async def reddit_status(self, interaction: discord.Interaction) -> None:
+        if not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message("Отказано.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        import asyncio
+        import sqlite3
+        from datetime import UTC, datetime
+
+        def read_metrics() -> tuple[int, int, int, int]:
+            path = self.bot.settings.reddit_state_db if hasattr(self.bot, "settings") else None
+            if path is None:
+                from jersey.config import settings
+                path = settings.reddit_state_db
+            if not Path(path).exists():
+                return 0, 0, 0, 0
+            month = datetime.now(UTC).strftime("%Y-%m")
+            try:
+                with sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True) as connection:
+                    usage = connection.execute(
+                        "SELECT request_count FROM reddit_monthly_usage WHERE month = ?",
+                        (month,),
+                    ).fetchone()
+                    rows = connection.execute(
+                        "SELECT status, COUNT(*) FROM reddit_post_queue GROUP BY status"
+                    ).fetchall()
+                counts = {str(status): int(count) for status, count in rows}
+                return int(usage[0]) if usage else 0, counts.get("pending", 0), counts.get("leased", 0), counts.get("sent", 0)
+            except sqlite3.Error:
+                log.exception("Could not read Reddit parser state database")
+                return -1, 0, 0, 0
+
+        from jersey.config import settings
+        usage, pending, leased, sent = await asyncio.to_thread(read_metrics)
+        async with get_session() as session:
+            feeds = (await session.exec(select(RedditFeed))).all()
+        remaining = max(0, 950 - usage) if usage >= 0 else 0
+        embed = create_embed(
+            title="📡 Reddit RSS — состояние",
+            description="Метрики читаются из локальной SQLite; дополнительный запрос к Redlisten не выполняется.",
+            guild=interaction.guild,
+        )
+        embed.add_field(name="Ленты", value=f"`{len(feeds)}`", inline=True)
+        embed.add_field(name="Опрос", value=f"`{settings.reddit_poll_interval_minutes} мин.`", inline=True)
+        embed.add_field(name="Ключ", value="настроен" if settings.redlisten_key else "не задан", inline=True)
+        embed.add_field(name="Запросы UTC месяц", value=f"`{usage}/950`" if usage >= 0 else "ошибка чтения", inline=True)
+        embed.add_field(name="Осталось до лимита", value=f"`{remaining}`", inline=True)
+        embed.add_field(name="Очередь", value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`", inline=True)
+        await interaction.followup.send(embed=embed, ephemeral=True)
+
+    @app_commands.command(
+        name="reaction_roles",
+        description="Показать все сообщения Reaction Roles на сервере",
+    )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
+    async def reaction_roles(self, interaction: discord.Interaction) -> None:
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message("Команда доступна только на сервере.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        async with get_session() as session:
+            records = (await session.exec(
+                select(ReactionRoleMessage).where(ReactionRoleMessage.guild_id == guild.id)
+            )).all()
+        embed = create_embed(title="🎭 Reaction Roles", guild=guild)
+        if not records:
+            embed.description = "Настроенных сообщений пока нет."
+        else:
+            for record in records[:20]:
+                channel = guild.get_channel(record.channel_id)
+                mapping = json.loads(record.emoji_role_map or "{}")
+                lines = [f"{emoji} → <@&{role_id}>" for emoji, role_id in mapping.items()]
+                embed.add_field(
+                    name=f"Сообщение {record.message_id}",
+                    value=f"Канал: {channel.mention if channel else '❌ удалён'}\n"
+                    + ("\n".join(lines) if lines else "Пары ролей не настроены")
+                    + f"\n[Открыть сообщение](https://discord.com/channels/{guild.id}/{record.channel_id}/{record.message_id})",
+                    inline=False,
+                )
+            if len(records) > 20:
+                embed.set_footer(text=f"Показаны первые 20 из {len(records)} сообщений")
+        await interaction.followup.send(embed=embed, ephemeral=True)
+
+    @app_commands.command(
+        name="remove_reaction_role_message",
+        description="Удалить конфигурацию Reaction Roles для сообщения",
+    )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
+    async def remove_reaction_role_message(
+        self, interaction: discord.Interaction, message_id: str
+    ) -> None:
+        try:
+            numeric_id = int(message_id)
+        except ValueError:
+            await interaction.response.send_message("message_id должен быть числом.", ephemeral=True)
+            return
+        async with get_session() as session:
+            record = (await session.exec(
+                select(ReactionRoleMessage).where(
+                    ReactionRoleMessage.guild_id == interaction.guild_id,
+                    ReactionRoleMessage.message_id == numeric_id,
+                )
+            )).first()
+            if record is None:
+                await interaction.response.send_message("Конфигурация не найдена.", ephemeral=True)
+                return
+            await session.delete(record)
+            await session.commit()
+        await interaction.response.send_message(
+            "✅ Конфигурация удалена. Само сообщение в Discord не удалялось.",
             ephemeral=True,
         )
 

@@ -133,6 +133,11 @@ The existing commands are available as slash commands:
 | `/status` | Owner-only bot and host status |
 | `/shutdown` | Owner-only graceful shutdown |
 | `/restart` | Owner-only process restart |
+| `/ping` | Owner-only Discord latency check |
+| `/help` | Owner-only command reference |
+| `/reddit_status` | Local RSS usage and queue dashboard; makes no provider request |
+| `/reaction_roles` | Overview of configured reaction-role messages |
+| `/remove_reaction_role_message` | Remove a message configuration without deleting the Discord message |
 
 ## Reddit RSS parser and monthly quota
 
@@ -192,7 +197,14 @@ docker compose logs -f bot
 ```
 
 The compose file persists the application database and parser state directory
-on the host.
+on the host. Keep both mounts (`./jersey.db` and `./data`) when deploying or
+recreating the container; losing either database can discard feed/role settings
+or parser cursors, delivery history and monthly request accounting. Keep `.env`
+outside version control. The bot is intended for a single owner; owner-only
+operational commands validate the configured Discord application owner at runtime.
+Administrative server commands also perform runtime permission checks because
+Discord command visibility settings can be overridden by server administrators.
+Role assignment additionally checks the bot and invoking member role hierarchy.
 
 ## Tests and developer workflow
 

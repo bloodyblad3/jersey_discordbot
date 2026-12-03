@@ -40,6 +40,11 @@ def test_existing_slash_command_names_are_preserved() -> None:
         "remove_reaction_role",
         "create_private_channel",
         "give_role",
+        "ping",
+        "help",
+        "reddit_status",
+        "reaction_roles",
+        "remove_reaction_role_message",
     }
 
 

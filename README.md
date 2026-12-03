@@ -1,215 +1,297 @@
-# Jersey Discord Bot
+# Jersey — Discord-бот для новостей
 
-Jersey публикует отфильтрованные новости из выбранных subreddit’ов, оформляет
-сообщения в фирменном стиле и помогает управлять ролями и каналами Discord.
-В проекте сохранены исходные возможности: Reddit-ленты, красные embed-карточки,
-роли за реакции, приватные каналы и мини-админ-команды.
+Jersey собирает публикации из выбранных сообществ Reddit и отправляет в Discord
+только материалы, относящиеся к новостям, официальным анонсам, обновлениям,
+датамайнам и утечкам. Бот также управляет ролями за реакции, приватными
+каналами и собственными командами обслуживания.
+
+Все ответы команд оформляются фирменными embed-сообщениями Jersey. Для Reddit
+используется подпись **Jersey • News**, для остальных функций — **Jersey • Systems**.
+Цвет оформления — красный акцент на чёрно-белой основе Discord.
 
 ## Возможности
 
-- Получение новых публикаций из настроенных subreddit’ов через существующий
-  Redlisten RSS/Atom bridge.
-- Фильтрация по исходному набору ключевых слов в заголовке (`patch`, `update`,
-  `hotfix`, `version`, `announcement`, `notes`, `balance`, `nerf`,
-  `buff`, `dlc` и др.).
-- Публикация в назначенный канал сервера с красной embed-палитрой Jersey.
-- Настраиваемые embed-сообщения, роли за реакции и ручная выдача ролей.
-- Создание приватных текстовых каналов для выбранной роли.
-- Команды владельца `/status`, `/shutdown` и `/restart`.
-- Независимый RSS/Atom parser, очередь Reddit-публикаций и постоянное состояние.
+- Получение публикаций из нескольких subreddit одним объединённым RSS-запросом
+  через Redlisten.
+- Фильтрация по заголовкам и тегам публикаций: новости, анонсы, патчи,
+  официальные обновления, датамайны и утечки.
+- Исключение мемов, юмора, обсуждений, вопросов, фан-арта, игровых клипов,
+  руководств и другого развлекательного или пользовательского контента.
+- Публикация в заданный канал Discord в виде embed с аватаром бота и иконкой сервера.
+- Настройка Reddit-лент отдельно для каждого сервера.
+- Создание сообщений Reaction Roles, привязка эмодзи к ролям и управление ими.
+- Создание приватных текстовых каналов и ручная выдача ролей.
+- Команды владельца для проверки состояния, перезапуска и остановки бота.
+- Отдельный процесс Reddit-парсера, постоянная SQLite-очередь и защита от повторной отправки.
 
-## Архитектура
+## Структура проекта
 
-```text
+\`\`\`text
 src/jersey/
-├── bot.py                 # Discord client, setup_hook, extensions, app commands
-├── main.py                # application entry point
-├── config.py              # environment settings and validation
-├── database.py            # async SQLModel session lifecycle
-├── models.py              # feed, reaction-role and delivery records
-├── cogs/                  # admin, reaction roles, slash commands, Reddit scheduler
-├── parsers/rss.py         # transport-independent RSS/Atom normalization + async HTTP
-├── reddit_parser/         # standalone CLI; no Discord imports
-│   ├── client.py          # Redlisten combined RSS request and keyword filtering
-│   ├── state.py           # SQLite queue, cursor, HTTP cache and leases
-│   └── cli.py             # JSON stdin/stdout contract
-├── services/process.py    # safe async child-process adapter
-├── logging_config.py      # centralized logging and optional Sentry
-└── utils/embeds.py        # Jersey Embed presentation
-```
+├── bot.py                 # Discord-клиент, запуск расширений и slash-команды
+├── main.py                # точка входа приложения
+├── config.py              # настройки окружения и проверка конфигурации
+├── database.py            # асинхронные подключения SQLModel
+├── models.py              # модели Reddit-лент, ролей и отправленных публикаций
+├── cogs/                  # команды, роли за реакции и планировщик Reddit
+├── parsers/rss.py         # разбор RSS/Atom без зависимости от Discord
+├── reddit_parser/         # отдельный процесс получения и фильтрации Reddit
+│   ├── client.py          # объединённый RSS-запрос и фильтры новостей
+│   ├── state.py           # очередь SQLite, курсоры, кеш HTTP и аренда записей
+│   └── cli.py             # обмен JSON через stdin/stdout
+├── services/process.py    # безопасный запуск дочернего процесса
+├── logging_config.py      # настройка журналирования и необязательный Sentry
+└── utils/embeds.py        # единое оформление embed-сообщений Jersey
+\`\`\`
 
-Discord code is isolated from the parser. The bot launches
-`python -m jersey.reddit_parser` with `asyncio.create_subprocess_exec`,
-validates the exit code and JSON response, and handles stdout/stderr separately.
-The parser does not import `discord.py`, create embeds or send messages.
+Discord-бот не разбирает RSS самостоятельно. Он запускает отдельный процесс
+командой \`python -m jersey.reddit_parser\`, передаёт ему JSON и получает
+структурированные публикации. Парсер не импортирует Discord и не отправляет
+сообщения: доставкой и оформлением занимается бот.
 
-See [docs/architecture.md](docs/architecture.md) for the process protocol,
-queue states, persistence and failure recovery.
+Подробности обмена данными и восстановления очереди описаны в
+[документе об архитектуре](docs/architecture.md).
 
-## Requirements
+## Требования
 
-- Python 3.12 or newer.
-- [uv](https://docs.astral.sh/uv/) for the virtual environment and dependencies.
-- A Discord application and bot token.
-- A free Redlisten key for the Reddit RSS bridge.
+- Python 3.12 или новее.
+- [uv](https://docs.astral.sh/uv/) для установки зависимостей и запуска проекта.
+- Приложение и бот в Discord Developer Portal.
+- Ключ Redlisten для получения RSS-лент Reddit.
 
-## Installation
+## Установка
 
-```bash
+\`\`\`bash
 git clone https://github.com/bloodyblad3/jersey_discordbot.git
 cd jersey_discordbot
 git switch dev
 
-# Install uv using the official instructions for your platform:
+# Установите uv по официальной инструкции для вашей системы:
 # https://docs.astral.sh/uv/getting-started/installation/
 
 uv sync --locked --all-groups
 cp .env.example .env
-```
+\`\`\`
 
-Edit `.env` and set at least `DISCORD_TOKEN` and `REDLISTEN_KEY`.
-The committed `uv.lock` pins the full dependency graph. `uv sync --locked`
-installs that exact resolution and fails rather than silently changing it.
-When dependencies change, run `uv lock`, review the resulting diff, and commit
-both `pyproject.toml` and `uv.lock` together.
+Откройте \`.env\` и задайте как минимум \`DISCORD_TOKEN\` и \`REDLISTEN_KEY\`.
+Файл \`uv.lock\` фиксирует версии зависимостей. Команда
+\`uv sync --locked\` устанавливает зафиксированный набор и не меняет lock-файл
+автоматически. При изменении зависимостей выполните \`uv lock\` и сохраните
+изменения в \`pyproject.toml\` и \`uv.lock\` вместе.
 
-## Configuration
+## Настройка
 
-| Variable | Required | Description |
+| Переменная | Обязательна | Назначение |
 | --- | --- | --- |
-| `DISCORD_TOKEN` | Yes | Bot token from Discord Developer Portal |
-| `DISCORD_GUILD_ID` | No | Guild for fast guild-scoped slash-command sync and initial feed seeding |
-| `REDLISTEN_KEY` | Yes for Reddit | Key for the Redlisten RSS/Atom bridge |
-| `REDDIT_FEEDS_JSON` | No | Initial feed definitions inserted if they do not exist in the database |
-| `DATABASE_URL` | No | SQLModel database URL; defaults to local SQLite |
-| `REDDIT_STATE_DB` | No | Standalone parser's persistent SQLite state file |
-| `SENTRY_DSN` | No | Enables Sentry telemetry when configured |
-| `LOG_LEVEL` | No | Standard Python log level; defaults to `INFO` |
+| \`DISCORD_TOKEN\` | Да | Токен бота из Discord Developer Portal |
+| \`DISCORD_GUILD_ID\` | Нет | ID сервера для быстрой синхронизации команд и первоначального добавления лент |
+| \`REDLISTEN_KEY\` | Для Reddit | Ключ доступа к RSS/Atom-мосту Redlisten |
+| \`REDDIT_FEEDS_JSON\` | Нет | Начальные определения Reddit-лент, добавляемые в базу, если их там ещё нет |
+| \`DATABASE_URL\` | Нет | URL базы SQLModel; по умолчанию локальная SQLite \`jersey.db\` |
+| \`REDDIT_STATE_DB\` | Нет | Путь к отдельной SQLite-базе состояния парсера |
+| \`REDDIT_POLL_INTERVAL_MINUTES\` | Нет | Интервал опроса Reddit в минутах; по умолчанию 48 |
+| \`REDDIT_PARSER_TIMEOUT_SECONDS\` | Нет | Максимальное время ожидания процесса парсера; по умолчанию 120 секунд |
+| \`SENTRY_DSN\` | Нет | Включает отправку телеметрии в Sentry, если задан |
+| \`LOG_LEVEL\` | Нет | Уровень журналирования; по умолчанию \`INFO\` |
 
-Example initial feeds:
+Пример начальной конфигурации:
 
-```dotenv
+\`\`\`dotenv
 REDDIT_FEEDS_JSON='[
-  {"subreddit":"DotA2","channel_id":111111111111111111}
+  {"subreddit":"DotA2","channel_id":111111111111111111},
+  {"subreddit":"Dota2Leaks","channel_id":222222222222222222,"allowed_flairs":["Leaks","Datamining","News"]}
 ]'
-```
+\`\`\`
 
-The bot retains feeds already stored in `jersey.db`. The JSON setting is used
-to seed missing feed records and does not overwrite existing destinations.
-Do not commit `.env` or paste credentials into issue reports.
+Каждый элемент должен содержать название subreddit и ID канала. Необязательное
+поле \`allowed_flairs\` задаёт список разрешённых тегов для этой ленты.
+Если список задан, публикация пройдёт фильтр только при совпадении одного из
+тегов RSS с разрешённым тегом. Явно развлекательные теги (например, Meme,
+Humor или Discussion) блокируются в любом случае.
 
-### Discord setup and permissions
+Если \`allowed_flairs\` не задан или пуст, применяется встроенная фильтрация
+по тегам и заголовкам. Бот принимает материалы с признаками новостей,
+официальных анонсов, патчей и обновлений, датамайнов и утечек. Одного слова
+\`update\`, \`buff\`, \`nerf\`, \`event\` или \`new hero\` недостаточно: такие слова
+слишком часто встречаются в обсуждениях и предположениях.
 
-1. Create an application and bot in the Discord Developer Portal.
-2. Invite it with the `bot` and `applications.commands` OAuth scopes.
-3. Grant the permissions required by configured features: View Channels,
-   Send Messages, Embed Links, Read Message History, Add Reactions, Manage
-   Roles and Manage Channels. Keep the bot's highest role above roles it assigns.
-4. Set `DISCORD_TOKEN` in `.env`. Configure the Reddit channel using
-   `/setup_reddit` or `REDDIT_FEEDS_JSON`.
+\`REDDIT_FEEDS_JSON\` используется для первоначального заполнения базы и
+добавляет только отсутствующие записи. Уже сохранённые ленты и назначенные
+каналы не перезаписываются при каждом запуске. Новые ленты также можно
+добавлять командой \`/setup_reddit\`.
 
-Only the non-privileged Guilds and Guild Reactions Gateway intents are enabled.
-Message Content and the privileged Members intent are not requested.
+Не публикуйте \`.env\`, токен Discord или ключ Redlisten в репозитории и
+сообщениях об ошибках.
 
-## Running the bot
+### Настройка Discord
 
-```bash
-uv run python -m jersey
-```
+1. Создайте приложение и бота в Discord Developer Portal.
+2. Пригласите бота с OAuth-областями \`bot\` и \`applications.commands\`.
+3. Выдайте разрешения, необходимые включённым функциям: View Channels,
+   Send Messages, Embed Links, Read Message History, Add Reactions,
+   Manage Roles и Manage Channels.
+4. Поднимите высшую роль бота выше ролей, которыми он должен управлять.
+5. Укажите \`DISCORD_TOKEN\` и \`REDLISTEN_KEY\` в \`.env\`.
+6. Настройте ленты через \`/setup_reddit\` или через \`REDDIT_FEEDS_JSON\`.
 
-The existing commands are available as slash commands:
+Бот использует только Gateway Intents для серверов и реакций на сообщения.
+Привилегированные intents Message Content и Members не запрашиваются.
 
-| Command | Purpose |
-| --- | --- |
-| `/setup_reddit` | Add or change a subreddit destination |
-| `/list_reddit_feeds` | Show configured feeds |
-| `/remove_reddit` | Remove a feed |
-| `/create_reaction_roles` | Create a role-reaction message |
-| `/add_reaction_role` | Map an emoji to a role |
-| `/list_reaction_roles` | Show mappings for a message |
-| `/remove_reaction_role` | Remove an emoji-role mapping |
-| `/create_private_channel` | Create a role-restricted text channel |
-| `/give_role` | Assign a role manually |
-| `/status` | Owner-only bot and host status |
-| `/shutdown` | Owner-only graceful shutdown |
-| `/restart` | Owner-only process restart |
-| `/ping` | Owner-only Discord latency check |
-| `/help` | Owner-only command reference |
-| `/reddit_status` | Local RSS usage and queue dashboard; makes no provider request |
-| `/reaction_roles` | Overview of configured reaction-role messages |
-| `/remove_reaction_role_message` | Remove a message configuration without deleting the Discord message |
-| `/edit_reaction_role` | Change the role mapped to an existing emoji |
+## Команды Discord
 
-## Reddit RSS parser and monthly quota
+Ответы slash-команд отправляются приватно (ephemeral) в фирменном embed.
+Исключение — само публичное сообщение Reaction Roles, которое создаётся в
+указанном канале. Команды управления сервером проверяют права пользователя
+и необходимые разрешения бота во время выполнения.
 
-The Reddit Cog starts its task after Discord is ready and polls every **48
-minutes**. All configured communities are combined into one RSS request per
-cycle. The free Redlisten tier currently allows 1,000 requests per calendar
-month; the parser enforces a hard cap of 950 requests per UTC month, preserving
-a 50-request reserve. The counter is persisted in the parser SQLite database
-and resets automatically by UTC calendar month. On each cycle:
+### Reddit
 
-1. The bot serializes configured feed IDs and channels as JSON.
-2. A separate Python process fetches one combined Redlisten RSS endpoint for all configured subreddits.
-3. The parser normalizes records, applies the original title keyword filter and
-   stores new posts in its SQLite queue.
-4. The parser returns only leased, structured post records over stdout.
-5. The bot builds Jersey embeds and sends them to configured channels.
-6. Successful and already-recorded deliveries are acknowledged; temporary
-   Discord failures are released for retry.
+| Команда | Назначение | Доступ |
+| --- | --- | --- |
+| \`/setup_reddit\` | Добавить subreddit или изменить канал существующей ленты | Администратор |
+| \`/list_reddit_feeds\` | Показать настроенные ленты и каналы | Администратор |
+| \`/remove_reddit\` | Удалить ленту | Администратор |
+| \`/reddit_status\` | Показать локальное состояние парсера, очереди и лимита запросов | Владелец бота |
 
-The parser has its own CLI and can be invoked manually with JSON on stdin:
+### Роли за реакции
 
-```bash
+| Команда | Назначение | Доступ |
+| --- | --- | --- |
+| \`/create_reaction_roles\` | Создать embed-сообщение для выдачи ролей | Администратор |
+| \`/add_reaction_role\` | Привязать эмодзи к роли | Администратор |
+| \`/list_reaction_roles\` | Показать привязки для указанного сообщения | Manage Roles |
+| \`/remove_reaction_role\` | Удалить привязку эмодзи к роли | Администратор |
+| \`/edit_reaction_role\` | Изменить роль, привязанную к эмодзи | Администратор |
+| \`/reaction_roles\` | Показать настроенные сообщения Reaction Roles | Администратор |
+| \`/remove_reaction_role_message\` | Удалить конфигурацию сообщения из базы, не удаляя само сообщение | Администратор |
+
+### Каналы и роли
+
+| Команда | Назначение | Доступ |
+| --- | --- | --- |
+| \`/create_private_channel\` | Создать текстовый канал, доступный выбранной роли | Администратор |
+| \`/give_role\` | Выдать роль участнику вручную | Manage Roles |
+
+При назначении ролей проверяется иерархия ролей пользователя и бота.
+Бот не может выдавать управляемые роли, роль @everyone или роли, стоящие
+выше либо на одном уровне с его высшей ролью.
+
+### Обслуживание бота
+
+| Команда | Назначение | Доступ |
+| --- | --- | --- |
+| \`/status\` | Показать задержку, количество серверов и сведения о процессе | Владелец бота |
+| \`/ping\` | Показать задержку Discord Gateway | Владелец бота |
+| \`/help\` | Показать личную памятку по командам | Владелец бота |
+| \`/restart\` | Корректно остановить текущий процесс и перезапустить его | Владелец бота |
+| \`/shutdown\` | Корректно завершить работу бота | Владелец бота |
+
+## Фильтрация Reddit
+
+Фильтр ориентирован на информационные публикации. Он использует два источника
+признаков:
+
+- **Теги RSS:** News, Announcement, Official, Patch Notes, Update Notes,
+  Release Notes, Hotfix, Datamine, Leaks, Roadmap, Reveal и близкие варианты.
+- **Заголовок:** официальные новости и анонсы, раскрытие информации,
+  датамайнинг, утечки, заметки к патчам, хотфиксы, обновления разработчиков,
+  версии/сборки с номером и официальные дорожные карты.
+
+Отсекаются теги и явные обозначения Meme, Memes, Shitpost, Humor, Funny,
+Joke, Fan Art, Cosplay, Screenshot, Gameplay, Clip, Discussion, Question,
+Help, Theory, Speculation, Poll, Tier List, Guide, Tutorial и Showcase.
+
+Если у публикации есть явно развлекательный или дискуссионный тег, он имеет
+приоритет над совпадением по заголовку. Если тегов нет, применяется фильтр
+заголовка. Это эвристический фильтр: он снижает шум, но не может гарантировать
+идеальную классификацию каждой публикации.
+
+## Работа Reddit-парсера и лимит запросов
+
+Планировщик Reddit запускается после подключения бота и проверяет ленты
+каждые **48 минут**. Все настроенные subreddit объединяются в один RSS-запрос
+за цикл. Максимальное число записей, запрашиваемых у моста за цикл, — 50.
+
+Парсер ведёт собственный счётчик запросов по UTC-календарным месяцам и
+останавливает запросы после **950 обращений** за месяц. Это внутренний
+защитный предел, а не обещание условий тарифа провайдера. Он оставляет запас
+от возможного месячного лимита Redlisten; актуальные условия сервиса следует
+проверять отдельно.
+
+Один цикл работает так:
+
+1. Бот передаёт парсеру список subreddit, каналов, разрешённых тегов и курсоров.
+2. Отдельный процесс получает общий RSS/Atom-ответ Redlisten.
+3. Парсер распределяет записи по subreddit и применяет фильтры новостей.
+4. Новые публикации сохраняются в SQLite-очереди.
+5. Бот получает арендованные записи и отправляет их в Discord как Jersey embeds.
+6. Успешная доставка подтверждается; временная ошибка возвращает запись в очередь.
+
+У парсера есть самостоятельный интерфейс командной строки. Пример запуска
+пустого запроса:
+
+\`\`\`bash
 echo '{"feeds":[]}' | uv run python -m jersey.reddit_parser fetch
-```
+\`\`\`
 
-Operations are `fetch`, `ack` and `release`. The protocol is documented in
-[docs/architecture.md](docs/architecture.md). Parser diagnostics go to stderr;
-stdout is reserved for machine-readable JSON.
+Поддерживаются операции \`fetch\`, \`ack\` и \`release\`. Данные протокола и
+состояния очереди описаны в [документе об архитектуре](docs/architecture.md).
+Диагностические сообщения идут в stderr, stdout зарезервирован под JSON.
 
-## RSS/Atom parser
+## RSS/Atom
 
-`jersey.parsers.rss` accepts RSS and Atom, normalizes missing fields and image
-metadata, and is independent of Discord. Its async HTTP helper supports request
-timeouts, bounded response sizes and concurrency, exponential retry, ETag and
-Last-Modified conditional requests. The current application consumes a combined Redlisten RSS/Atom endpoint. The
-provider key is never written to logs. No Reddit Developer API app or Reddit
-OAuth credentials are required.
+Модуль \`jersey.parsers.rss\` разбирает RSS и Atom независимо от Discord.
+Он нормализует заголовки, ссылки, описания, автора, дату, изображения и теги.
+HTTP-клиент ограничивает размер ответа 5 МиБ, использует тайм-ауты, ограничение
+параллелизма, условные запросы ETag и Last-Modified и повторные попытки для
+временных ошибок. Для основного Reddit-источника используется объединённый
+RSS/Atom-адрес Redlisten.
 
-## Storage and upgrades
+Для работы не требуется приложение Reddit Developer API и OAuth-токен Reddit.
+Ключ Redlisten не записывается в журналы.
 
-The existing `jersey.db` database and its `reddit_feeds` and
-`reaction_role_messages` tables remain in use. The refactor creates an
-additional `reddit_deliveries` table without rewriting existing rows. Parser
-cursors, HTTP validators and its pending/sent queue are stored separately in
-`data/reddit_state.sqlite3`.
+## Хранение данных и обновление
 
-Back up `jersey.db` and `data/` before upgrading. Do not delete either file
-to reset the bot unless you intentionally want to discard delivery history.
+Используются две независимые базы:
 
-## Docker
+- \`jersey.db\` — настройки Reddit-лент, сообщения Reaction Roles и журнал
+  успешно отправленных публикаций.
+- \`data/reddit_state.sqlite3\` — курсоры Reddit, HTTP-кеш, очередь публикаций,
+  месячный счётчик запросов и состояние последнего получения данных.
 
-```bash
-cp .env.example .env
-# Edit .env first
+Перед обновлением сделайте резервную копию \`jersey.db\` и каталога \`data/\`.
+Не удаляйте эти файлы при обычном обновлении: в них находятся настройки,
+история доставки и учёт запросов.
+
+## Запуск без Docker
+
+\`\`\`bash
+uv run python -m jersey
+\`\`\`
+
+## Запуск через Docker Compose
+
+Сначала заполните \`.env\`, затем выполните:
+
+\`\`\`bash
 docker compose up --build -d
 docker compose logs -f bot
-```
+\`\`\`
 
-The compose file persists the application database and parser state directory
-on the host. Keep both mounts (`./jersey.db` and `./data`) when deploying or
-recreating the container; losing either database can discard feed/role settings
-or parser cursors, delivery history and monthly request accounting. Keep `.env`
-outside version control. The bot is intended for a single owner; owner-only
-operational commands validate the configured Discord application owner at runtime.
-Administrative server commands also perform runtime permission checks because
-Discord command visibility settings can be overridden by server administrators.
-Role assignment additionally checks the bot and invoking member role hierarchy.
+Compose сохраняет базу приложения и состояние парсера в каталогах хоста.
+Не удаляйте и не отключайте тома \`./jersey.db\` и \`./data\`. Контейнер
+использует политику перезапуска \`unless-stopped\` и корректное завершение
+процесса. Файл \`.env\` должен оставаться вне системы контроля версий.
 
-## Tests and developer workflow
+Бот рассчитан на одного владельца. Команды обслуживания проверяют владельца
+приложения во время выполнения. Серверные команды дополнительно проверяют
+права пользователя, разрешения бота и иерархию ролей.
 
-```bash
+## Проверки и разработка
+
+Установка зависимостей и запуск проверок:
+
+\`\`\`bash
 uv sync --locked --all-groups
 uv run pytest --cov=jersey --cov-report=term-missing
 uv run ruff check .
@@ -219,22 +301,22 @@ uv run pip-audit
 uv run bandit -r src/jersey
 uv run pre-commit install
 uv run pre-commit run --all-files
-```
+\`\`\`
 
-Tests use local fixtures and stub child processes. They do not require Discord
-tokens, Reddit credentials or real Discord message sends.
+Тесты используют локальные данные и подменённые дочерние процессы. Для них
+не нужны токены Discord, ключ Redlisten или реальные отправки сообщений.
 
-Changes are developed on `dev`. GitHub Actions runs lint, formatting, static
-typing, tests, dependency auditing and Bandit on pushes and pull requests to
-that branch. Dependabot checks uv and GitHub Actions dependencies weekly.
+Работа над проектом ведётся в ветке \`dev\`. GitHub Actions запускает
+линтер, проверку форматирования, статический анализ типов, тесты, аудит
+зависимостей и Bandit при отправке изменений в эту ветку и при создании
+pull request. Dependabot еженедельно проверяет зависимости uv и GitHub Actions.
 
-## Extending the project
+## Развитие проекта
 
-- Add Discord-facing features as a Cog under `src/jersey/cogs/`.
-- Put application orchestration and integrations in `services/`.
-- Add transport-independent feed normalization to `parsers/`.
-- Keep Reddit acquisition and filtering in `reddit_parser/`; do not import
-  Discord modules there.
-- Put durable schema changes in `models.py` and include migration/backward
-  compatibility coverage when changing existing tables.
-- Add fixture-based tests under `tests/` for every new independent component.
+- Новые команды Discord добавляйте в соответствующий Cog в \`src/jersey/cogs/\`.
+- Интеграции и координацию приложения размещайте в \`services/\`.
+- Общую обработку RSS/Atom добавляйте в \`parsers/\`.
+- Получение Reddit-публикаций и фильтрацию оставляйте в \`reddit_parser/\`;
+  этот пакет не должен импортировать Discord.
+- Изменения схемы базы сопровождайте проверками совместимости со старыми данными.
+- Для новых независимых компонентов добавляйте тесты с локальными фикстурами.

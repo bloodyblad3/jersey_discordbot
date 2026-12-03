@@ -58,7 +58,7 @@ async def test_empty_feed_list_does_not_require_reddit_credentials(tmp_path) -> 
 def _entry(post_id: str) -> FeedEntry:
     return FeedEntry(
         id=post_id,
-        title=f"Update {post_id}",
+        title=f"Patch notes {post_id}",
         url=f"https://www.reddit.com/r/Example/comments/{post_id}/title/",
         summary="Patch information",
         author="author",
@@ -101,7 +101,7 @@ async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) 
     entries = [
         FeedEntry(
             id="post-example",
-            title="Update Example",
+            title="Official update Example",
             url="https://www.reddit.com/r/Example/comments/post-example/title/",
             summary="Patch",
             author="author",

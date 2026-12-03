@@ -1,118 +1,117 @@
-# Jersey architecture
+# Архитектура Jersey
 
-## Runtime boundaries
+## Границы компонентов
 
-The Discord application is an adapter and orchestrator. It owns Discord gateway
-events, slash commands, embed presentation, permissions and message delivery.
-It does not parse RSS documents or make Reddit HTTP requests.
+Discord-приложение отвечает за Gateway-события, slash-команды, embed-оформление,
+проверку прав и доставку сообщений. Оно не загружает и не разбирает RSS напрямую.
 
-The standalone Reddit component is launched as a child process:
+Reddit-парсер запускается как отдельный дочерний процесс:
 
-```text
-Discord bot (discord.py Cog)
+\`\`\`text
+Discord-бот (discord.py Cog)
     | JSON stdin
     v
 python -m jersey.reddit_parser fetch
     | aiohttp + feedparser
     v
-one combined Redlisten RSS endpoint
+один объединённый RSS-адрес Redlisten
     |
     v
-SQLite parser queue (pending -> leased -> sent)
+SQLite-очередь парсера (pending -> leased -> sent)
     | JSON stdout
     v
-Discord bot -> Jersey Embed -> configured channel
+Discord-бот -> Jersey Embed -> настроенный канал
     |
-    +-- ack: successful or already-recorded delivery
-    +-- release: temporary Discord delivery failure
-```
+    +-- ack: успешная доставка или уже зарегистрированный пост
+    +-- release: временная ошибка доставки в Discord
+\`\`\`
 
-The parser package imports neither `discord` nor `nextcord`. It can be run
-independently of the gateway process. Its state database is separate from the
-SQLModel application database and is persisted at `REDDIT_STATE_DB`.
+Пакет парсера не импортирует \`discord.py\` и может работать независимо от
+Gateway-процесса. Его база состояния задаётся через \`REDDIT_STATE_DB\` и
+отделена от основной базы приложения.
 
-The bot passes an explicit environment allow-list to the child process:
-Python runtime/path and certificate settings, `REDLISTEN_KEY`,
-`REDDIT_STATE_DB` and `LOG_LEVEL`. It does not pass `DISCORD_TOKEN`,
-`DATABASE_URL` or `SENTRY_DSN`. When the CLI is run directly, it reads only
-those three parser-specific values from `.env`; unrelated secrets are not
-loaded into the parser process.
+Бот передаёт дочернему процессу только необходимые переменные окружения:
+настройки Python и сертификатов, \`REDLISTEN_KEY\`, \`REDDIT_STATE_DB\` и
+\`LOG_LEVEL\`. Он не передаёт \`DISCORD_TOKEN\`, \`DATABASE_URL\` или
+\`SENTRY_DSN\`.
 
-## JSON process contract
+## Протокол JSON
 
-The child process accepts one JSON object on stdin and emits exactly one JSON
-object on stdout. Diagnostic logs are written to stderr.
+Дочерний процесс принимает один JSON-объект через stdin и возвращает один
+JSON-объект через stdout. Диагностические журналы записываются в stderr.
 
-- `fetch`: input `{"feeds":[...]}`; output
-  `{"schema_version":1,"posts":[...]}`.
-- `ack`: input `{"items":[{"feed_key":"...","post_id":"...","claim_token":"..."}]}`;
-  marks successfully delivered items as sent.
-- `release`: same input shape; returns failed deliveries to the pending queue.
+- \`fetch\`: вход \`{"feeds":[...]}\`, выход
+  \`{"schema_version":1,"posts":[...]}\`.
+- \`ack\`: вход \`{"items":[{"feed_key":"...","post_id":"...","claim_token":"..."}]}\`;
+  помечает доставленные записи как отправленные.
+- \`release\`: та же структура входных данных; возвращает неотправленные записи
+  в очередь ожидания.
 
-A fetch stores newly discovered records before returning them. Queue rows are
-unique by feed key and Reddit post ID. On a feed's first run, the parser retains
-the original three-post bootstrap behavior. After a cursor exists, it collects
-all relevant posts newer than that cursor instead of imposing a ten-post cap;
-this avoids silently skipping a burst of posts during the 15-minute polling
-interval. Results are returned oldest-first.
+Новые записи сначала сохраняются в SQLite. Уникальность очереди определяется
+парой «ключ ленты + ID публикации Reddit». При первом запуске ленты парсер
+обрабатывает не более трёх подходящих публикаций. После появления курсора
+обрабатываются все подходящие записи новее него; результаты возвращаются
+в хронологическом порядке.
 
-Claims use a short SQLite transaction and a 12-minute lease, preventing another
-bot instance from concurrently claiming the same records. An unacknowledged
-lease becomes eligible again after expiry.
+Записи выдаются с арендой на 12 минут, чтобы несколько экземпляров не
+обрабатывали одну публикацию одновременно. Если подтверждение не поступило,
+после окончания аренды запись снова становится доступной.
 
-The Discord application also writes a delivery ledger to the main database.
-This protects the normal retry case where Discord accepted a message but the
-parser acknowledgement failed. As with any external message API plus local
-database, a process crash in the very small interval between Discord accepting
-a message and the delivery ledger commit cannot be made mathematically
-exactly-once without an idempotency primitive from Discord. The persistent
-queue, lease and delivery ledger minimize that window and prevent repeats
-during ordinary parser or bot restarts.
+Discord-бот также ведёт журнал доставок в основной базе. Он защищает от
+повторной публикации при обычном сбое подтверждения парсера. Полностью
+гарантировать exactly-once между внешним API Discord и локальной базой
+невозможно: остаётся очень короткий промежуток между принятием сообщения
+Discord и фиксацией записи в БД. Очередь, аренда и журнал доставок сокращают
+это окно и защищают от повторов при штатных перезапусках.
 
-## RSS/Atom layer
+## RSS/Atom и фильтрация
 
-`jersey.parsers.rss` is transport- and Discord-independent. It normalizes RSS
-and Atom records into `FeedEntry` values. The async HTTP helper reuses the
-caller-owned `aiohttp.ClientSession`, applies a request timeout, limits
-response size and concurrency, retries transient failures with exponential
-backoff and supports ETag / Last-Modified conditional requests. HTTP validators
-are stored in the parser state database. Feedparser parsing is moved to a
-worker thread.
+Модуль \`jersey.parsers.rss\` не зависит от Discord и преобразует RSS/Atom
+в единые записи \`FeedEntry\`. HTTP-клиент ограничивает размер ответа,
+использует тайм-ауты, ETag и Last-Modified, а разбор XML выполняет в рабочем
+потоке.
 
-The production source is the Redlisten RSS/Atom bridge. Configured subreddit
-names are combined into one endpoint (/r/a+b+c/new.rss), and each returned entry
-is routed to its destination using the subreddit in its Reddit permalink. The
-parser reserves a request in a persistent UTC-month counter before making the
-HTTP call. Its hard limit is 950 requests per month, preserving 50 requests
-from the provider's 1,000-request free quota. HTTP retries are disabled so a
-transient failure cannot silently multiply the metered request count. The
-counter automatically uses a new key for each UTC calendar month. There were no separate general-purpose RSS subscriptions
-in the original application schema; the normalized RSS parser is ready to be
-reused by a future feed source without adding Discord dependencies.
+Рабочий источник — RSS/Atom-мост Redlisten. Названия настроенных subreddit
+объединяются в один адрес вида \`/r/a+b+c/new.rss\`. Каждая запись направляется
+в нужную ленту по subreddit из permalink Reddit.
 
-## Discord application
+Фильтр пропускает новости, официальные анонсы, обновления и заметки к патчам,
+датамайны и утечки. Он анализирует заголовок и теги RSS. Теги развлекательного
+и дискуссионного характера (например, Meme, Humor, Discussion, Fan Art,
+Gameplay и Guide) блокируют запись даже при совпадении ключевого слова.
+При заданном \`allowed_flairs\` для конкретной ленты требуется совпадение
+с одним из явно разрешённых тегов. Пустой список включает общий фильтр.
 
-- `JerseyBot.setup_hook` initializes storage, seeds configured feeds, loads
-  extensions and synchronizes application commands.
-- Cogs are isolated by responsibility: admin, reaction roles, slash commands,
-  and Reddit delivery orchestration.
-- `discord.py` application commands preserve the existing command names.
-- The application-command tree routes uncaught slash-command errors to the
-  central handler, which logs the original exception and returns an ephemeral
-  user-facing message.
-- Reaction-role setup attaches the repository's Phoenix image as a Discord
-  message attachment, avoiding an expiring external asset URL.
-- Gateway intents are limited to guilds and guild reactions. Message content
-  and the privileged members intent are not requested.
-- Application and parser logs use the standard `logging` package. Secrets are
-  not included in parser request logs or forwarded to the child process.
+Планировщик опрашивает Reddit каждые 48 минут по умолчанию. Перед внешним
+запросом парсер резервирует единицу в постоянном UTC-месячном счётчике.
+Внутренний жёсткий предел — 950 запросов за календарный месяц. Условия
+бесплатного тарифа провайдера могут меняться; локальный предел не является
+гарантией доступности тарифа.
 
-## Persistence and compatibility
+## Discord-приложение
 
-The existing `reddit_feeds` and `reaction_role_messages` tables are retained.
-The application creates one additional `reddit_deliveries` table; existing
-rows are not rewritten. The independent parser creates its own SQLite tables
-for feed cursors, HTTP validators and the delivery queue.
+- \`JerseyBot.setup_hook\` инициализирует базы, добавляет начальные ленты,
+  загружает расширения и синхронизирует команды.
+- Cog-компоненты разделены по задачам: Reddit, роли за реакции, slash-команды
+  и административное управление.
+- Централизованный обработчик ошибок записывает исходную ошибку в журнал и
+  отвечает приватным Jersey embed.
+- Все текстовые ответы slash-команд оформляются через общий конструктор
+  embed-сообщений. Для Reddit используется подпись \`Jersey • News\`, для
+  остальных функций — \`Jersey • Systems\`.
+- Иконка сервера и аватар бота загружаются напрямую из Discord CDN через
+  объект сервера и \`bot.user.display_avatar\`; локальные копии не хранятся.
+- Используются только Gateway Intents для серверов и реакций. Message Content
+  и привилегированный Members intent не запрашиваются.
+- Секреты не записываются в журналы и не передаются парсеру без необходимости.
 
-Do not delete `jersey.db` or the `data/` directory during an upgrade. Back up
-both before deploying the refactor.
+## Хранение и совместимость
+
+Основная база сохраняет таблицы \`reddit_feeds\` и
+\`reaction_role_messages\`, а также журнал \`reddit_deliveries\`. Существующие
+записи лент и Reaction Roles не переписываются. Парсер создаёт отдельные
+таблицы курсоров, HTTP-кеша, очереди публикаций, месячного учёта запросов
+и состояния последнего получения данных.
+
+Перед обновлением создавайте резервные копии \`jersey.db\` и каталога \`data/\`.
+Не удаляйте их при обычном обновлении.

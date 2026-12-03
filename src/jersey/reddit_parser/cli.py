@@ -27,9 +27,7 @@ def _read_input() -> dict[str, Any]:
 
 def _write_output(value: dict[str, Any]) -> None:
     """Write the JSON protocol as UTF-8 bytes, independent of Windows code pages."""
-    payload = (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode(
-        "utf-8"
-    )
+    payload = (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     stdout_buffer = getattr(sys.stdout, "buffer", None)
     if stdout_buffer is not None:
         stdout_buffer.write(payload)

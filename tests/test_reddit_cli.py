@@ -53,4 +53,3 @@ def test_json_output_uses_utf8_even_with_legacy_stdout_encoding(monkeypatch) -> 
     payload = buffer.getvalue()
     assert json.loads(payload.decode("utf-8")) == {"title": "Patch notes\u200bupdate"}
     assert b"\xe2\x80\x8b" in payload
-

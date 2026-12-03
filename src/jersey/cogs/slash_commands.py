@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-import sqlite3
-from datetime import UTC, datetime
 from pathlib import Path
 
 import discord
@@ -12,7 +9,6 @@ from discord import app_commands
 from discord.ext import commands
 from sqlmodel import select
 
-from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import ReactionRoleMessage, RedditFeed
 from jersey.utils.embeds import create_embed
@@ -84,7 +80,6 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     async def list_reddit_feeds(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
         guild = interaction.guild
@@ -117,7 +112,6 @@ class SlashCommandsCog(commands.Cog):
     @app_commands.command(name="remove_reddit", description="Удалить Reddit-ленту с сервера")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     async def remove_reddit(self, interaction: discord.Interaction, subreddit: str) -> None:
         clean_sub = _clean_subreddit(subreddit)
         await interaction.response.defer(ephemeral=True)
@@ -144,7 +138,6 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     async def create_reaction_roles(
         self,
         interaction: discord.Interaction,
@@ -197,7 +190,6 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     async def add_reaction_role(
         self,
         interaction: discord.Interaction,
@@ -219,10 +211,7 @@ class SlashCommandsCog(commands.Cog):
             await interaction.followup.send("❌ Боту нужно право Manage Roles.", ephemeral=True)
             return
         if role.is_default() or role.managed or role >= bot_member.top_role:
-            await interaction.followup.send(
-                "❌ Бот не может управлять этой ролью из-за её типа или иерархии.",
-                ephemeral=True,
-            )
+            await interaction.followup.send("❌ Бот не может управлять этой ролью из-за её типа или иерархии.", ephemeral=True)
             return
 
         async with get_session() as session:
@@ -304,7 +293,6 @@ class SlashCommandsCog(commands.Cog):
     @app_commands.command(name="remove_reaction_role", description="Удалить пару эмодзи→роль")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     async def remove_reaction_role(
         self, interaction: discord.Interaction, message_id: str, emoji: str
     ) -> None:
@@ -360,7 +348,6 @@ class SlashCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
     async def create_private_channel(
         self,
         interaction: discord.Interaction,
@@ -415,7 +402,6 @@ class SlashCommandsCog(commands.Cog):
     @app_commands.command(name="give_role", description="Выдать роль участнику вручную")
     @app_commands.guild_only()
     @app_commands.default_permissions(manage_roles=True)
-    @app_commands.checks.has_permissions(manage_roles=True)
     async def give_role(
         self,
         interaction: discord.Interaction,
@@ -435,31 +421,16 @@ class SlashCommandsCog(commands.Cog):
         bot_member = guild.me if guild else None
         actor = interaction.user if isinstance(interaction.user, discord.Member) else None
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            await interaction.response.send_message(
-                "❌ Боту нужно право Manage Roles.", ephemeral=True
-            )
+            await interaction.response.send_message("❌ Боту нужно право Manage Roles.", ephemeral=True)
             return
         if role.is_default() or role.managed or role >= bot_member.top_role:
-            await interaction.response.send_message(
-                "❌ Бот не может управлять этой ролью из-за её типа или иерархии.",
-                ephemeral=True,
-            )
+            await interaction.response.send_message("❌ Бот не может управлять этой ролью из-за её типа или иерархии.", ephemeral=True)
             return
-        if (
-            actor is not None
-            and guild is not None
-            and actor.id != guild.owner_id
-            and role >= actor.top_role
-        ):
-            await interaction.response.send_message(
-                "❌ Вы не можете выдавать роль, которая выше или равна вашей.",
-                ephemeral=True,
-            )
+        if actor is not None and guild is not None and actor.id != guild.owner_id and role >= actor.top_role:
+            await interaction.response.send_message("❌ Вы не можете выдавать роль, которая выше или равна вашей.", ephemeral=True)
             return
         if member.id == (self.bot.user.id if self.bot.user else None):
-            await interaction.response.send_message(
-                "❌ Нельзя назначить роль самому боту.", ephemeral=True
-            )
+            await interaction.response.send_message("❌ Нельзя назначить роль самому боту.", ephemeral=True)
             return
         try:
             await member.add_roles(role, reason=f"Выдано {interaction.user}")
@@ -476,6 +447,7 @@ class SlashCommandsCog(commands.Cog):
             f"✅ Роль {role.mention} выдана {member.mention}.",
             ephemeral=True,
         )
+
 
     @app_commands.command(name="ping", description="Проверить задержку Discord")
     async def ping(self, interaction: discord.Interaction) -> None:
@@ -527,16 +499,20 @@ class SlashCommandsCog(commands.Cog):
             await interaction.response.send_message("Отказано.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
+        import asyncio
+        import sqlite3
+        from datetime import UTC, datetime
 
-        def read_metrics() -> tuple[int, int, int, int, str | None, str | None, str | None]:
-            path = settings.reddit_state_db
+        def read_metrics() -> tuple[int, int, int, int]:
+            path = self.bot.settings.reddit_state_db if hasattr(self.bot, "settings") else None
+            if path is None:
+                from jersey.config import settings
+                path = settings.reddit_state_db
             if not Path(path).exists():
-                return 0, 0, 0, 0, None, None, None
+                return 0, 0, 0, 0
             month = datetime.now(UTC).strftime("%Y-%m")
             try:
-                with sqlite3.connect(
-                    f"file:{Path(path).resolve()}?mode=ro", uri=True
-                ) as connection:
+                with sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True) as connection:
                     usage = connection.execute(
                         "SELECT request_count FROM reddit_monthly_usage WHERE month = ?",
                         (month,),
@@ -544,28 +520,14 @@ class SlashCommandsCog(commands.Cog):
                     rows = connection.execute(
                         "SELECT status, COUNT(*) FROM reddit_post_queue GROUP BY status"
                     ).fetchall()
-                    health = connection.execute(
-                        "SELECT last_attempt_at, last_success_at, last_error "
-                        "FROM reddit_fetch_status WHERE id = 1"
-                    ).fetchone()
                 counts = {str(status): int(count) for status, count in rows}
-                health_values = tuple(health) if health else (None, None, None)
-                return (
-                    int(usage[0]) if usage else 0,
-                    counts.get("pending", 0),
-                    counts.get("leased", 0),
-                    counts.get("sent", 0),
-                    health_values[0],
-                    health_values[1],
-                    health_values[2],
-                )
+                return int(usage[0]) if usage else 0, counts.get("pending", 0), counts.get("leased", 0), counts.get("sent", 0)
             except sqlite3.Error:
                 log.exception("Could not read Reddit parser state database")
-                return -1, 0, 0, 0, None, None, "Не удалось прочитать SQLite"
+                return -1, 0, 0, 0
 
-        usage, pending, leased, sent, last_attempt, last_success, last_error = await asyncio.to_thread(
-            read_metrics
-        )
+        from jersey.config import settings
+        usage, pending, leased, sent = await asyncio.to_thread(read_metrics)
         async with get_session() as session:
             feeds = (await session.exec(select(RedditFeed))).all()
         remaining = max(0, 950 - usage) if usage >= 0 else 0
@@ -575,31 +537,11 @@ class SlashCommandsCog(commands.Cog):
             guild=interaction.guild,
         )
         embed.add_field(name="Ленты", value=f"`{len(feeds)}`", inline=True)
-        embed.add_field(
-            name="Опрос", value=f"`{settings.reddit_poll_interval_minutes} мин.`", inline=True
-        )
-        embed.add_field(
-            name="Ключ", value="настроен" if settings.redlisten_key else "не задан", inline=True
-        )
-        embed.add_field(
-            name="Запросы UTC месяц",
-            value=f"`{usage}/950`" if usage >= 0 else "ошибка чтения",
-            inline=True,
-        )
+        embed.add_field(name="Опрос", value=f"`{settings.reddit_poll_interval_minutes} мин.`", inline=True)
+        embed.add_field(name="Ключ", value="настроен" if settings.redlisten_key else "не задан", inline=True)
+        embed.add_field(name="Запросы UTC месяц", value=f"`{usage}/950`" if usage >= 0 else "ошибка чтения", inline=True)
         embed.add_field(name="Осталось до лимита", value=f"`{remaining}`", inline=True)
-        embed.add_field(
-            name="Очередь",
-            value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`",
-            inline=True,
-        )
-        embed.add_field(
-            name="Последняя попытка", value=last_attempt or "ещё не было", inline=False
-        )
-        embed.add_field(
-            name="Последний успех", value=last_success or "ещё не было", inline=False
-        )
-        if last_error:
-            embed.add_field(name="Последняя ошибка", value=last_error[:1024], inline=False)
+        embed.add_field(name="Очередь", value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`", inline=True)
         await interaction.followup.send(embed=embed, ephemeral=True)
 
     @app_commands.command(
@@ -612,17 +554,13 @@ class SlashCommandsCog(commands.Cog):
     async def reaction_roles(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message(
-                "Команда доступна только на сервере.", ephemeral=True
-            )
+            await interaction.response.send_message("Команда доступна только на сервере.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         async with get_session() as session:
-            records = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(ReactionRoleMessage.guild_id == guild.id)
-                )
-            ).all()
+            records = (await session.exec(
+                select(ReactionRoleMessage).where(ReactionRoleMessage.guild_id == guild.id)
+            )).all()
         embed = create_embed(title="🎭 Reaction Roles", guild=guild)
         if not records:
             embed.description = "Настроенных сообщений пока нет."
@@ -631,16 +569,11 @@ class SlashCommandsCog(commands.Cog):
                 channel = guild.get_channel(record.channel_id)
                 mapping = json.loads(record.emoji_role_map or "{}")
                 lines = [f"{emoji} → <@&{role_id}>" for emoji, role_id in mapping.items()]
-                mapping_text = "\n".join(lines) if lines else "Пары ролей не настроены"
-                if len(mapping_text) > 850:
-                    mapping_text = mapping_text[:847] + "..."
                 embed.add_field(
                     name=f"Сообщение {record.message_id}",
-                    value=(
-                        f"Канал: {channel.mention if channel else '❌ удалён'}\n"
-                        + mapping_text
-                        + f"\n[Открыть сообщение](https://discord.com/channels/{guild.id}/{record.channel_id}/{record.message_id})"
-                    )[:1024],
+                    value=f"Канал: {channel.mention if channel else '❌ удалён'}\n"
+                    + ("\n".join(lines) if lines else "Пары ролей не настроены")
+                    + f"\n[Открыть сообщение](https://discord.com/channels/{guild.id}/{record.channel_id}/{record.message_id})",
                     inline=False,
                 )
             if len(records) > 20:
@@ -660,19 +593,15 @@ class SlashCommandsCog(commands.Cog):
         try:
             numeric_id = int(message_id)
         except ValueError:
-            await interaction.response.send_message(
-                "message_id должен быть числом.", ephemeral=True
-            )
+            await interaction.response.send_message("message_id должен быть числом.", ephemeral=True)
             return
         async with get_session() as session:
-            record = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(
-                        ReactionRoleMessage.guild_id == interaction.guild_id,
-                        ReactionRoleMessage.message_id == numeric_id,
-                    )
+            record = (await session.exec(
+                select(ReactionRoleMessage).where(
+                    ReactionRoleMessage.guild_id == interaction.guild_id,
+                    ReactionRoleMessage.message_id == numeric_id,
                 )
-            ).first()
+            )).first()
             if record is None:
                 await interaction.response.send_message("Конфигурация не найдена.", ephemeral=True)
                 return

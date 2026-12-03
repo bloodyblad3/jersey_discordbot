@@ -67,8 +67,6 @@ def test_fetch_health_keeps_last_success_after_a_failed_attempt(tmp_path) -> Non
 
 
 def test_monthly_request_budget_keeps_reserved_requests(tmp_path) -> None:
-    from datetime import UTC, datetime
-
     store = RedditStateStore(tmp_path / "reddit.sqlite3")
     now = datetime(2026, 12, 3, tzinfo=UTC)
     for _ in range(950):

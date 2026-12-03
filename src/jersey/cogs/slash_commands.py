@@ -457,7 +457,9 @@ class SlashCommandsCog(commands.Cog):
             )
             return
         if member.id == (self.bot.user.id if self.bot.user else None):
-            await interaction.response.send_message("❌ Нельзя назначить роль самому боту.", ephemeral=True)
+            await interaction.response.send_message(
+                "❌ Нельзя назначить роль самому боту.", ephemeral=True
+            )
             return
         try:
             await member.add_roles(role, reason=f"Выдано {interaction.user}")
@@ -474,7 +476,6 @@ class SlashCommandsCog(commands.Cog):
             f"✅ Роль {role.mention} выдана {member.mention}.",
             ephemeral=True,
         )
-
 
     @app_commands.command(name="ping", description="Проверить задержку Discord")
     async def ping(self, interaction: discord.Interaction) -> None:
@@ -526,13 +527,16 @@ class SlashCommandsCog(commands.Cog):
             await interaction.response.send_message("Отказано.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
+
         def read_metrics() -> tuple[int, int, int, int]:
             path = settings.reddit_state_db
             if not Path(path).exists():
                 return 0, 0, 0, 0
             month = datetime.now(UTC).strftime("%Y-%m")
             try:
-                with sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True) as connection:
+                with sqlite3.connect(
+                    f"file:{Path(path).resolve()}?mode=ro", uri=True
+                ) as connection:
                     usage = connection.execute(
                         "SELECT request_count FROM reddit_monthly_usage WHERE month = ?",
                         (month,),
@@ -541,7 +545,12 @@ class SlashCommandsCog(commands.Cog):
                         "SELECT status, COUNT(*) FROM reddit_post_queue GROUP BY status"
                     ).fetchall()
                 counts = {str(status): int(count) for status, count in rows}
-                return int(usage[0]) if usage else 0, counts.get("pending", 0), counts.get("leased", 0), counts.get("sent", 0)
+                return (
+                    int(usage[0]) if usage else 0,
+                    counts.get("pending", 0),
+                    counts.get("leased", 0),
+                    counts.get("sent", 0),
+                )
             except sqlite3.Error:
                 log.exception("Could not read Reddit parser state database")
                 return -1, 0, 0, 0
@@ -556,11 +565,23 @@ class SlashCommandsCog(commands.Cog):
             guild=interaction.guild,
         )
         embed.add_field(name="Ленты", value=f"`{len(feeds)}`", inline=True)
-        embed.add_field(name="Опрос", value=f"`{settings.reddit_poll_interval_minutes} мин.`", inline=True)
-        embed.add_field(name="Ключ", value="настроен" if settings.redlisten_key else "не задан", inline=True)
-        embed.add_field(name="Запросы UTC месяц", value=f"`{usage}/950`" if usage >= 0 else "ошибка чтения", inline=True)
+        embed.add_field(
+            name="Опрос", value=f"`{settings.reddit_poll_interval_minutes} мин.`", inline=True
+        )
+        embed.add_field(
+            name="Ключ", value="настроен" if settings.redlisten_key else "не задан", inline=True
+        )
+        embed.add_field(
+            name="Запросы UTC месяц",
+            value=f"`{usage}/950`" if usage >= 0 else "ошибка чтения",
+            inline=True,
+        )
         embed.add_field(name="Осталось до лимита", value=f"`{remaining}`", inline=True)
-        embed.add_field(name="Очередь", value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`", inline=True)
+        embed.add_field(
+            name="Очередь",
+            value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`",
+            inline=True,
+        )
         await interaction.followup.send(embed=embed, ephemeral=True)
 
     @app_commands.command(
@@ -579,9 +600,11 @@ class SlashCommandsCog(commands.Cog):
             return
         await interaction.response.defer(ephemeral=True)
         async with get_session() as session:
-            records = (await session.exec(
-                select(ReactionRoleMessage).where(ReactionRoleMessage.guild_id == guild.id)
-            )).all()
+            records = (
+                await session.exec(
+                    select(ReactionRoleMessage).where(ReactionRoleMessage.guild_id == guild.id)
+                )
+            ).all()
         embed = create_embed(title="🎭 Reaction Roles", guild=guild)
         if not records:
             embed.description = "Настроенных сообщений пока нет."
@@ -624,14 +647,18 @@ class SlashCommandsCog(commands.Cog):
             )
             return
         async with get_session() as session:
-            record = (await session.exec(
-                select(ReactionRoleMessage).where(
-                    ReactionRoleMessage.guild_id == interaction.guild_id,
-                    ReactionRoleMessage.message_id == numeric_id,
+            record = (
+                await session.exec(
+                    select(ReactionRoleMessage).where(
+                        ReactionRoleMessage.guild_id == interaction.guild_id,
+                        ReactionRoleMessage.message_id == numeric_id,
+                    )
                 )
-            )).first()
+            ).first()
             if record is None:
-                await interaction.response.send_message("Конфигурация не найдена.", ephemeral=True)
+                await interaction.response.send_message(
+                    "Конфигурация не найдена.", ephemeral=True
+                )
                 return
             await session.delete(record)
             await session.commit()

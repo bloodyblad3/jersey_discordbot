@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from jersey.utils.embeds import create_embed
+from jersey.utils.embeds import create_embed, send_embed
 
 if TYPE_CHECKING:
     from jersey.bot import JerseyBot
@@ -25,7 +25,7 @@ class AdminCog(commands.Cog):
     )
     async def status(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
-            await interaction.response.send_message("Отказано.", ephemeral=True)
+            await send_embed(interaction, self.bot, "Отказано.")
             return
         latency = round(self.bot.latency * 1000, 2)
         guilds = len(self.bot.guilds)
@@ -50,7 +50,7 @@ class AdminCog(commands.Cog):
     @app_commands.command(name="shutdown", description="Выключить бота (только владелец)")
     async def shutdown(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
-            await interaction.response.send_message("Отказано.", ephemeral=True)
+            await send_embed(interaction, self.bot, "Отказано.")
             return
         embed = create_embed(
             "🔴 Завершение работы",
@@ -67,7 +67,7 @@ class AdminCog(commands.Cog):
     )
     async def restart(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
-            await interaction.response.send_message("Отказано.", ephemeral=True)
+            await send_embed(interaction, self.bot, "Отказано.")
             return
         embed = create_embed(
             "🔄 Перезапуск",

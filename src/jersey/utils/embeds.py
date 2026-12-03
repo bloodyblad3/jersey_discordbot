@@ -34,6 +34,39 @@ def create_embed(
     return embed
 
 
+async def send_embed(
+    interaction: discord.Interaction,
+    bot: Bot,
+    description: str,
+    *,
+    title: str | None = None,
+    ephemeral: bool = True,
+) -> None:
+    """Send textual slash-command output as a branded Jersey embed."""
+    clean_description = description[:4096]
+    if title is None:
+        if clean_description.startswith("❌"):
+            title = "Операция не выполнена"
+        elif clean_description.startswith("⚠️"):
+            title = "Требуется внимание"
+        elif clean_description.startswith(("✅", "🔄", "🗑️", "🏓")):
+            title = "Операция выполнена"
+        elif "Отказано" in clean_description or "недостаточно прав" in clean_description.casefold():
+            title = "Доступ запрещён"
+        else:
+            title = "Jersey"
+    embed = create_embed(
+        title=title,
+        description=clean_description,
+        guild=interaction.guild,
+        bot=bot,
+    )
+    if interaction.response.is_done():
+        await interaction.followup.send(embed=embed, ephemeral=ephemeral)
+    else:
+        await interaction.response.send_message(embed=embed, ephemeral=ephemeral)
+
+
 def create_reddit_embed(
     post: dict[str, object],
     guild: discord.Guild | None,

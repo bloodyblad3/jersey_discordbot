@@ -15,7 +15,6 @@ class FeedConfig(BaseModel):
 
     subreddit: str
     channel_id: int
-    allowed_flairs: list[str] = Field(default_factory=list)
 
 
 class Settings(BaseSettings):

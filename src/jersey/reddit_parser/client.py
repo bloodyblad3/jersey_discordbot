@@ -17,125 +17,41 @@ MONTHLY_REQUEST_BUDGET = 950
 MAX_ENTRIES_PER_FEED = 50
 
 NEWS_TITLE_PATTERNS = (
-    re.compile(r"\b(news|announcement|announced|official|reveal(?:ed)?|teaser|trailer)\b"),
+    re.compile(r"\b(news|announcement|announced|announcing|official|reveal(?:ed)?|teaser|trailer)\b"),
     re.compile(r"\b(datamin(?:e|ed|ing)|data[- ]mine(?:d|s|ing)?)\b"),
-    re.compile(r"\b(leak(?:s|ed)?|leaked content)\b"),
+    re.compile(r"\b(leak(?:s|ed|ing)?|leaked content)\b"),
     re.compile(
-        r"\b(patch(?: notes)?|hotfix|release notes|update notes|"
+        r"\b(patch(?: notes)?|hotfix|release notes|release date|launch date|update notes|"
         r"developer update|dev update|balance changes)\b"
     ),
     re.compile(r"\b(version|build)\s*(?:v|#)?\d+(?:\.\d+)*\b"),
     re.compile(r"\b(roadmap|battle pass|dlc announcement|expansion announcement)\b"),
 )
-NEWS_FLAIRS = (
-    "news",
-    "announcement",
-    "announcements",
-    "official",
-    "patch",
-    "patch notes",
-    "update",
-    "update notes",
-    "release notes",
-    "hotfix",
-    "datamine",
-    "datamined",
-    "datamining",
-    "data mining",
-    "leak",
-    "leaks",
-    "leaked",
-    "roadmap",
-    "reveal",
-    "dlc",
-    "developer update",
-    "dev update",
-)
-EXCLUDED_FLAIRS = (
-    "meme",
-    "memes",
-    "shitpost",
-    "shit post",
-    "humor",
-    "funny",
-    "joke",
-    "fan art",
-    "fanart",
-    "cosplay",
-    "screenshot",
-    "gameplay",
-    "clip",
-    "clips",
-    "discussion",
-    "question",
-    "help",
-    "support",
-    "theory",
-    "speculation",
-    "poll",
-    "tier list",
-    "guide",
-    "tutorial",
-    "showcase",
-    "off topic",
-    "off-topic",
-)
 EXCLUDED_TITLE_PATTERNS = (
     re.compile(
-        r"\b(meme|memes|shitpost|shit post|funny|joke|cosplay|fan ?art|"
+        r"\b(meme|memes|shitpost|shit post|funny|joke|humor|cosplay|fan ?art|"
         r"discussion|speculation|theory|question|poll|guide|tutorial|"
-        r"gameplay|screenshot|clip|tier list|showcase)\b"
+        r"gameplay|screenshot|clip|tier list|showcase|review|reaction|"
+        r"opinion|thoughts|wishlist|fan ?made|concept art)\b"
     ),
 )
 
 
-def _normalise_flair(value: str) -> str:
-    return " ".join(value.casefold().replace("_", " ").replace("-", " ").split())
-
-
-def _contains_flair(value: str, flair: str) -> bool:
-    return re.search(rf"(?<!\w){re.escape(flair)}(?!\w)", value) is not None
-
-
-def is_relevant(entry: FeedEntry, allowed_flairs: list[str] | tuple[str, ...] = ()) -> bool:
-    """Accept only news, announcements, datamines and leaks; reject entertainment flairs."""
+def is_relevant(entry: FeedEntry) -> bool:
+    """Accept only news, announcements, datamines and leaks based on the post title."""
     title = entry.title.casefold()
-    categories = tuple(_normalise_flair(item) for item in entry.categories if item.strip())
-    if any(
-        _contains_flair(category, excluded)
-        for category in categories
-        for excluded in EXCLUDED_FLAIRS
-    ):
-        return False
     if any(pattern.search(title) for pattern in EXCLUDED_TITLE_PATTERNS):
         return False
-
-    configured_flairs = tuple(_normalise_flair(item) for item in allowed_flairs if item.strip())
-    if configured_flairs:
-        return any(
-            category == allowed or _contains_flair(category, allowed)
-            for category in categories
-            for allowed in configured_flairs
-        )
-
-    if any(
-        _contains_flair(category, allowed) for category in categories for allowed in NEWS_FLAIRS
-    ):
-        return True
     return any(pattern.search(title) for pattern in NEWS_TITLE_PATTERNS)
 
 
-def select_new_entries(
-    entries: list[FeedEntry],
-    cursor: str | None,
-    allowed_flairs: list[str] | tuple[str, ...] = (),
-) -> list[FeedEntry]:
+def select_new_entries(entries: list[FeedEntry], cursor: str | None) -> list[FeedEntry]:
     selected: list[FeedEntry] = []
     initial_limit = 3 if cursor is None else None
     for entry in entries:
         if cursor and entry.id == cursor:
             break
-        if is_relevant(entry, allowed_flairs):
+        if is_relevant(entry):
             selected.append(entry)
         if initial_limit is not None and len(selected) >= initial_limit:
             break
@@ -265,20 +181,13 @@ async def fetch_reddit_posts(
 
     for subreddit, destination_feeds in feeds_by_subreddit.items():
         community_entries = entries_by_subreddit[subreddit]
-        relevant_count = 0
+        relevant_count = sum(1 for entry in community_entries if is_relevant(entry))
         total_queued = 0
         total_selected = 0
         for feed in destination_feeds:
             feed_key = _feed_key(feed)
             cursor = store.get_cursor(feed_key)
-            allowed_flairs = feed.get("allowed_flairs", [])
-            if not isinstance(allowed_flairs, list):
-                allowed_flairs = []
-            relevant_count = max(
-                relevant_count,
-                sum(1 for entry in community_entries if is_relevant(entry, allowed_flairs)),
-            )
-            selected = select_new_entries(community_entries, cursor, allowed_flairs)
+            selected = select_new_entries(community_entries, cursor)
             total_selected = max(total_selected, len(selected))
             if selected:
                 for entry in reversed(selected):

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 from typing import Any, TypeGuard
@@ -120,7 +119,6 @@ class RedditCog(commands.Cog):
                         "guild_id": row.guild_id,
                         "subreddit": row.subreddit,
                         "channel_id": row.channel_id,
-                        "allowed_flairs": self._decode_flairs(row.allowed_flairs_json),
                         "last_post_id": row.last_post_id,
                     }
                     for row in feed_rows
@@ -203,15 +201,6 @@ class RedditCog(commands.Cog):
             await self._finish_claims("ack", acknowledged)
             await self._finish_claims("release", released)
             log.info("[R14] Цикл Reddit завершён")
-
-    @staticmethod
-    def _decode_flairs(value: str) -> list[str]:
-        try:
-            result = json.loads(value or "[]")
-            return [str(item) for item in result] if isinstance(result, list) else []
-        except json.JSONDecodeError:
-            log.warning("Invalid allowed_flairs_json; falling back to keyword filtering")
-            return []
 
     @staticmethod
     def _claim_reference(post: JSONDict) -> JSONDict | None:

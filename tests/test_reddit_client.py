@@ -12,7 +12,6 @@ FEED = {
     "guild_id": 123,
     "subreddit": "Example",
     "channel_id": 456,
-    "allowed_flairs": [],
     "last_post_id": "known-post",
 }
 

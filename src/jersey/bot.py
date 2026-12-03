@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 
 import discord
@@ -83,9 +82,6 @@ class JerseyBot(commands.Bot):
                             guild_id=settings.discord_guild_id,
                             subreddit=configured.subreddit,
                             channel_id=configured.channel_id,
-                            allowed_flairs_json=json.dumps(
-                                configured.allowed_flairs, ensure_ascii=False
-                            ),
                         )
                     )
                     added += 1

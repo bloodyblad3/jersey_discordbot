@@ -78,12 +78,12 @@ def test_existing_cursor_does_not_drop_bursts_larger_than_ten_posts() -> None:
     assert selected[-1].id == "post-1"
 
 
-def test_first_run_keeps_three_post_bootstrap_limit() -> None:
+def test_first_run_collects_all_relevant_entries_in_rss_window() -> None:
     entries = [_entry(f"post-{index}") for index in range(10, 0, -1)]
 
     selected = client.select_new_entries(entries, None)
 
-    assert [entry.id for entry in selected] == ["post-10", "post-9", "post-8"]
+    assert [entry.id for entry in selected] == [f"post-{index}" for index in range(10, 0, -1)]
 
 
 def test_cursor_boundary_excludes_cursor_and_older_entries() -> None:

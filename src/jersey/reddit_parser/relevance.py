@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 import typing
 
-
 _SIGNAL_CATEGORIES = frozenset(
     {
         "OFFICIAL_NEWS",

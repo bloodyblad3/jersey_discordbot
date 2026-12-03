@@ -71,7 +71,9 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
 @pytest.mark.asyncio
 async def test_send_embed_uses_initial_ephemeral_response() -> None:
     response = SimpleNamespace(is_done=lambda: False, send_message=AsyncMock())
-    interaction: Any = SimpleNamespace(response=response, followup=SimpleNamespace(send=AsyncMock()), guild=None)
+    interaction: Any = SimpleNamespace(
+        response=response, followup=SimpleNamespace(send=AsyncMock()), guild=None
+    )
 
     await send_embed(interaction, _fake_bot(), "Готово")
 

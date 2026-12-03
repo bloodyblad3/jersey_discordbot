@@ -51,7 +51,7 @@ async def _dispatch(operation: str, payload: dict[str, Any], database_path: str)
 def _load_parser_environment() -> None:
     """Load only parser settings from .env, never unrelated bot credentials."""
     dotenv_settings = dotenv_values()
-    for key in ("FETCHLAYER_TOKEN", "REDDIT_STATE_DB", "LOG_LEVEL"):
+    for key in ("REDLISTEN_KEY", "REDDIT_STATE_DB", "LOG_LEVEL"):
         if not os.environ.get(key) and dotenv_settings.get(key):
             os.environ[key] = str(dotenv_settings[key])
 

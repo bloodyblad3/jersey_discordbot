@@ -29,12 +29,12 @@ class Settings(BaseSettings):
 
     discord_token: str = ""
     discord_guild_id: int | None = None
-    fetchlayer_token: str = ""
+    redlisten_key: str = ""
     database_url: str = "sqlite+aiosqlite:///./jersey.db"
     reddit_state_db: Path = Path("data/reddit_state.sqlite3")
     sentry_dsn: str | None = None
     log_level: str = "INFO"
-    reddit_poll_interval_minutes: int = Field(default=15, ge=1, le=1440)
+    reddit_poll_interval_minutes: int = Field(default=47, ge=1, le=1440)
     reddit_parser_timeout_seconds: int = Field(default=120, ge=5, le=600)
     reddit_feeds_json: str = "[]"
 

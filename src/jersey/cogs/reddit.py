@@ -51,7 +51,7 @@ class RedditCog(commands.Cog):
             except asyncio.CancelledError:
                 log.info("[R91] Цикл Reddit корректно остановлен")
 
-    @tasks.loop(minutes=15)
+    @tasks.loop(minutes=47)
     async def check_feeds(self) -> None:
         try:
             await self.poll_once()
@@ -90,7 +90,7 @@ class RedditCog(commands.Cog):
         )
         env = {key: os.environ[key] for key in inherited_keys if key in os.environ}
         env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)
-        env["FETCHLAYER_TOKEN"] = settings.fetchlayer_token
+        env["REDLISTEN_KEY"] = settings.redlisten_key
         env["LOG_LEVEL"] = settings.log_level
         return env
 
@@ -129,8 +129,8 @@ class RedditCog(commands.Cog):
             if not feeds:
                 log.warning("Reddit: нет настроенных лент. Используйте /setup_reddit.")
                 return
-            if not settings.fetchlayer_token:
-                log.error("Reddit отключён: FETCHLAYER_TOKEN не настроен")
+            if not settings.redlisten_key:
+                log.error("Reddit отключён: REDLISTEN_KEY не настроен")
                 return
 
             try:

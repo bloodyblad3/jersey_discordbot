@@ -52,3 +52,17 @@ def test_cursor_and_http_validators_are_persistent(tmp_path) -> None:
         '"etag-value"',
         "Wed, 01 Jan 2025 00:00:00 GMT",
     )
+
+
+def test_monthly_request_budget_keeps_reserved_requests(tmp_path) -> None:
+    from datetime import UTC, datetime
+
+    store = RedditStateStore(tmp_path / "reddit.sqlite3")
+    now = datetime(2026, 12, 3, tzinfo=UTC)
+    for _ in range(950):
+        assert store.reserve_monthly_request(950, now)
+    assert store.get_monthly_request_count(now) == 950
+    assert not store.reserve_monthly_request(950, now)
+    next_month = datetime(2027, 1, 1, tzinfo=UTC)
+    assert store.get_monthly_request_count(next_month) == 0
+    assert store.reserve_monthly_request(950, next_month)

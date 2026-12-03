@@ -44,7 +44,7 @@ def test_existing_slash_command_names_are_preserved() -> None:
 
 
 def test_reddit_poll_interval_uses_configured_default() -> None:
-    assert RedditCog.check_feeds.minutes == 15
+    assert RedditCog.check_feeds.minutes == 47
 
 
 def test_reaction_role_logo_asset_is_present() -> None:

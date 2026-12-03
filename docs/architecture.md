@@ -15,7 +15,7 @@ Discord bot (discord.py Cog)
 python -m jersey.reddit_parser fetch
     | aiohttp + feedparser
     v
-Fetchlayer subreddit RSS endpoints
+one combined Redlisten RSS endpoint
     |
     v
 SQLite parser queue (pending -> leased -> sent)
@@ -32,7 +32,7 @@ independently of the gateway process. Its state database is separate from the
 SQLModel application database and is persisted at `REDDIT_STATE_DB`.
 
 The bot passes an explicit environment allow-list to the child process:
-Python runtime/path and certificate settings, `FETCHLAYER_TOKEN`,
+Python runtime/path and certificate settings, `REDLISTEN_KEY`,
 `REDDIT_STATE_DB` and `LOG_LEVEL`. It does not pass `DISCORD_TOKEN`,
 `DATABASE_URL` or `SENTRY_DSN`. When the CLI is run directly, it reads only
 those three parser-specific values from `.env`; unrelated secrets are not
@@ -79,8 +79,14 @@ backoff and supports ETag / Last-Modified conditional requests. HTTP validators
 are stored in the parser state database. Feedparser parsing is moved to a
 worker thread.
 
-The existing production source is the Fetchlayer RSS endpoint for each
-configured subreddit. There were no separate general-purpose RSS subscriptions
+The production source is the Redlisten RSS/Atom bridge. Configured subreddit
+names are combined into one endpoint (/r/a+b+c/new.rss), and each returned entry
+is routed to its destination using the subreddit in its Reddit permalink. The
+parser reserves a request in a persistent UTC-month counter before making the
+HTTP call. Its hard limit is 950 requests per month, preserving 50 requests
+from the provider's 1,000-request free quota. HTTP retries are disabled so a
+transient failure cannot silently multiply the metered request count. The
+counter automatically uses a new key for each UTC calendar month. There were no separate general-purpose RSS subscriptions
 in the original application schema; the normalized RSS parser is ready to be
 reused by a future feed source without adding Discord dependencies.
 

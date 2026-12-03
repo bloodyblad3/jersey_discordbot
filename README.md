@@ -30,7 +30,7 @@ src/jersey/
 ├── cogs/                  # admin, reaction roles, slash commands, Reddit scheduler
 ├── parsers/rss.py         # transport-independent RSS/Atom normalization + async HTTP
 ├── reddit_parser/         # standalone CLI; no Discord imports
-│   ├── client.py          # Fetchlayer requests and keyword filtering
+│   ├── client.py          # Redlisten combined RSS request and keyword filtering
 │   ├── state.py           # SQLite queue, cursor, HTTP cache and leases
 │   └── cli.py             # JSON stdin/stdout contract
 ├── services/process.py    # safe async child-process adapter
@@ -51,7 +51,7 @@ queue states, persistence and failure recovery.
 - Python 3.12 or newer.
 - [uv](https://docs.astral.sh/uv/) for the virtual environment and dependencies.
 - A Discord application and bot token.
-- A Fetchlayer token for the current Reddit feed provider.
+- A free Redlisten key for the Reddit RSS bridge.
 
 ## Installation
 
@@ -67,7 +67,7 @@ uv sync --locked --all-groups
 cp .env.example .env
 ```
 
-Edit `.env` and set at least `DISCORD_TOKEN` and `FETCHLAYER_TOKEN`.
+Edit `.env` and set at least `DISCORD_TOKEN` and `REDLISTEN_KEY`.
 The committed `uv.lock` pins the full dependency graph. `uv sync --locked`
 installs that exact resolution and fails rather than silently changing it.
 When dependencies change, run `uv lock`, review the resulting diff, and commit
@@ -79,7 +79,7 @@ both `pyproject.toml` and `uv.lock` together.
 | --- | --- | --- |
 | `DISCORD_TOKEN` | Yes | Bot token from Discord Developer Portal |
 | `DISCORD_GUILD_ID` | No | Guild for fast guild-scoped slash-command sync and initial feed seeding |
-| `FETCHLAYER_TOKEN` | Yes for Reddit | Token for the existing Fetchlayer Reddit RSS endpoint |
+| `REDLISTEN_KEY` | Yes for Reddit | Key for the Redlisten RSS/Atom bridge |
 | `REDDIT_FEEDS_JSON` | No | Initial feed definitions inserted if they do not exist in the database |
 | `DATABASE_URL` | No | SQLModel database URL; defaults to local SQLite |
 | `REDDIT_STATE_DB` | No | Standalone parser's persistent SQLite state file |
@@ -134,13 +134,17 @@ The existing commands are available as slash commands:
 | `/shutdown` | Owner-only graceful shutdown |
 | `/restart` | Owner-only process restart |
 
-## Reddit parser and 15-minute schedule
+## Reddit RSS parser and monthly quota
 
-The Reddit Cog starts its task after Discord is ready and polls every **15
-minutes**. On each cycle:
+The Reddit Cog starts its task after Discord is ready and polls every **47
+minutes**. All configured communities are combined into one RSS request per
+cycle. The free Redlisten tier currently allows 1,000 requests per calendar
+month; the parser enforces a hard cap of 950 requests per UTC month, preserving
+a 50-request reserve. The counter is persisted in the parser SQLite database
+and resets automatically by UTC calendar month. On each cycle:
 
 1. The bot serializes configured feed IDs and channels as JSON.
-2. A separate Python process fetches the configured subreddit RSS endpoints.
+2. A separate Python process fetches one combined Redlisten RSS endpoint for all configured subreddits.
 3. The parser normalizes records, applies the original title keyword filter and
    stores new posts in its SQLite queue.
 4. The parser returns only leased, structured post records over stdout.
@@ -163,9 +167,9 @@ stdout is reserved for machine-readable JSON.
 `jersey.parsers.rss` accepts RSS and Atom, normalizes missing fields and image
 metadata, and is independent of Discord. Its async HTTP helper supports request
 timeouts, bounded response sizes and concurrency, exponential retry, ETag and
-Last-Modified conditional requests. The current application consumes Reddit's
-RSS endpoint through this layer; no unrelated RSS sources are added
-automatically.
+Last-Modified conditional requests. The current application consumes a combined Redlisten RSS/Atom endpoint. The
+provider key is never written to logs. No Reddit Developer API app or Reddit
+OAuth credentials are required.
 
 ## Storage and upgrades
 

@@ -52,6 +52,10 @@ class RedditStateStore:
                     etag TEXT,
                     last_modified TEXT
                 );
+                CREATE TABLE IF NOT EXISTS reddit_monthly_usage (
+                    month TEXT PRIMARY KEY,
+                    request_count INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS reddit_post_queue (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     feed_key TEXT NOT NULL,
@@ -117,6 +121,36 @@ class RedditStateStore:
                 """,
                 (url, etag, last_modified),
             )
+
+    def reserve_monthly_request(self, limit: int, now: datetime | None = None) -> bool:
+        """Atomically reserve one request in the current UTC calendar month."""
+        current = (now or datetime.now(UTC)).astimezone(UTC)
+        month = current.strftime("%Y-%m")
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT request_count FROM reddit_monthly_usage WHERE month = ?", (month,)
+            ).fetchone()
+            count = int(row["request_count"]) if row else 0
+            if count >= limit:
+                return False
+            connection.execute(
+                """
+                INSERT INTO reddit_monthly_usage(month, request_count) VALUES (?, 1)
+                ON CONFLICT(month) DO UPDATE SET request_count = request_count + 1
+                """,
+                (month,),
+            )
+            return True
+
+    def get_monthly_request_count(self, now: datetime | None = None) -> int:
+        current = (now or datetime.now(UTC)).astimezone(UTC)
+        month = current.strftime("%Y-%m")
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT request_count FROM reddit_monthly_usage WHERE month = ?", (month,)
+            ).fetchone()
+        return int(row["request_count"]) if row else 0
 
     def enqueue(self, feed_key: str, post: dict[str, Any]) -> bool:
         post_id = str(post["post_id"])

@@ -33,6 +33,7 @@ def entry(
         ("New information about Version 3.1", "", "UPDATE"),
         ("Upcoming changes to the game", "", "UPDATE"),
         ("Found some interesting files in the latest build", "", "GAME_DISCOVERY"),
+        ("New files found in the latest datamine", "", "DATAMINE"),
         ("Developers just confirmed it", "", "OFFICIAL_NEWS"),
         ("New characters revealed", "", "ANNOUNCEMENT"),
         ("Patch 4.2", "Weapon recoil and character balance changes.", "PATCH_NOTES"),

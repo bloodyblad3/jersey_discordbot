@@ -47,7 +47,7 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     ),
     "ANNOUNCEMENT": (
         re.compile(
-            r"\b(?:new|next|upcoming)\s+(?:characters?|heroes|agents|operators?|"
+            r"\b(?:new|next|upcoming)\s+(?:characters?|hero(?:es)?|agents|operators?|"
             r"weapons?|maps?|modes?|seasons?|events?|expansions?|items?|"
             r"mechanics?|features?|skins?)\b.{0,45}\b"
             r"(?:revealed|announced|unveiled|teased|showcased|confirmed)\b",
@@ -56,7 +56,7 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(
             r"\b(?:reveal(?:ed|s)?|unveil(?:ed|s)?|announc(?:ed|es|ement)|"
             r"showcase|first look|teaser|trailer)\b.{0,65}\b"
-            r"(?:characters?|heroes|agents|operators?|weapons?|maps?|modes?|"
+            r"(?:characters?|hero(?:es)?|agents|operators?|weapons?|maps?|modes?|"
             r"seasons?|events?|expansions?|items?|mechanics?|features?|skins?)\b",
             re.I,
         ),
@@ -123,12 +123,12 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(
             r"\b(?:balance changes?|buffs?|nerfs?|reworks?|recoil adjustments?|"
             r"tuning changes?|bug fixes?)\b.{0,45}\b"
-            r"(?:weapons?|characters?|heroes|abilities|maps?|gameplay|"
+            r"(?:weapons?|characters?|hero(?:es)?|abilities|maps?|gameplay|"
             r"classes|operators?)\b",
             re.I,
         ),
         re.compile(
-            r"\b(?:weapons?|characters?|heroes|abilities|operators?)\b"
+            r"\b(?:weapons?|characters?|hero(?:es)?|abilities|operators?)\b"
             r".{0,40}\b(?:buffed|nerfed|reworked|adjusted|balanced)\b",
             re.I,
         ),
@@ -137,13 +137,13 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "LEAK": (
         re.compile(
             r"\b(?:leaks?|leaked|leaking)\b.{0,65}\b"
-            r"(?:characters?|heroes|agents|operators?|weapons?|maps?|modes?|"
+            r"(?:characters?|hero(?:es)?|agents|operators?|weapons?|maps?|modes?|"
             r"items?|skins?|seasons?|events?|expansions?|abilities|"
             r"voice lines|assets|files|roadmap|battle pass)\b",
             re.I,
         ),
         re.compile(
-            r"\b(?:characters?|heroes|weapons?|maps?|modes?|items?|skins?|"
+            r"\b(?:characters?|hero(?:es)?|weapons?|maps?|modes?|items?|skins?|"
             r"seasons?|events?|expansions?|abilities|voice lines|assets|files)\b"
             r".{0,65}\b(?:leaked|leaks?|leaking)\b",
             re.I,
@@ -168,7 +168,7 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         ),
         re.compile(
             r"\b(?:files?|assets?|strings?|voice lines?)\b.{0,50}\b"
-            r"(?:extracted|dumped|datamined)\b",
+            r"(?:extracted|dumped|datamined|datamines?)\b",
             re.I,
         ),
         re.compile(r"\bдатамайн[а-я]*\b|\bизвлеченн[а-я]*\s+(?:файлы|строки|модели)\b", re.I),
@@ -195,7 +195,7 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "UPCOMING_CONTENT": (
         re.compile(
             r"\b(?:upcoming|next|future)\b.{0,65}\b"
-            r"(?:characters?|heroes|agents|operators?|weapons?|items?|maps?|"
+            r"(?:characters?|hero(?:es)?|agents|operators?|weapons?|items?|maps?|"
             r"modes?|mechanics?|events?|seasons?|content|features?|skins?|"
             r"bosses?|raids?|dungeons?|expansions?|updates?)\b",
             re.I,
@@ -234,7 +234,7 @@ _GAME_CONTEXT = re.compile(
 )
 
 _CONTENT_OBJECT = re.compile(
-    r"\b(characters?|heroes|operators?|agents|weapons?|items?|maps?|arenas?|"
+    r"\b(characters?|hero(?:es)?|operators?|agents|weapons?|items?|maps?|arenas?|"
     r"modes?|mechanics?|events?|seasons?|skins?|abilities|perks|bosses?|"
     r"raids?|dungeons?|expansions?|dlc|battle pass|roadmap|voice lines?|"
     r"assets?|files?|strings?|models?|textures?|release date|version\s*"

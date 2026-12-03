@@ -91,9 +91,7 @@ class RedditCog(commands.Cog):
         env = {key: os.environ[key] for key in inherited_keys if key in os.environ}
         src_path = str(Path(__file__).resolve().parents[2])
         existing_pythonpath = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = os.pathsep.join(
-            filter(None, [src_path, existing_pythonpath])
-        )
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [src_path, existing_pythonpath]))
         env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)
         env["PYTHONIOENCODING"] = "utf-8"
         env["REDLISTEN_KEY"] = settings.redlisten_key

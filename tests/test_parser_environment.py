@@ -20,9 +20,7 @@ def test_reddit_child_environment_excludes_discord_secrets(monkeypatch) -> None:
 
     assert env["PATH"] == "/usr/bin"
     expected_src_path = str(Path(__file__).resolve().parents[1] / "src")
-    assert env["PYTHONPATH"] == os.pathsep.join(
-        [expected_src_path, "existing-pythonpath"]
-    )
+    assert env["PYTHONPATH"] == os.pathsep.join([expected_src_path, "existing-pythonpath"])
     assert env["PYTHONIOENCODING"] == "utf-8"
     assert env["REDLISTEN_KEY"] == "redlisten-test-key"
     assert env["REDDIT_STATE_DB"] == "data/parser.sqlite3"

@@ -137,7 +137,7 @@ The existing commands are available as slash commands:
 | `/help` | Owner-only command reference |
 | `/reddit_status` | Local RSS usage and queue dashboard; makes no provider request |
 | `/reaction_roles` | Overview of configured reaction-role messages |
-| `/remove_reaction_role_message` | Remove a message configuration without deleting the Discord message |\n| `/edit_reaction_role` | Change the role mapped to an existing emoji |
+| `/remove_reaction_role_message` | Remove a message configuration without deleting the Discord message |
 
 ## Reddit RSS parser and monthly quota
 

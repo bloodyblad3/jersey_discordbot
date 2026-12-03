@@ -531,7 +531,7 @@ class SlashCommandsCog(commands.Cog):
         def read_metrics() -> tuple[int, int, int, int]:
             path = settings.reddit_state_db
             if not Path(path).exists():
-                return 0, 0, 0, 0
+                return 0, 0, 0, 0, None, None, None
             month = datetime.now(UTC).strftime("%Y-%m")
             try:
                 with sqlite3.connect(
@@ -544,18 +544,26 @@ class SlashCommandsCog(commands.Cog):
                     rows = connection.execute(
                         "SELECT status, COUNT(*) FROM reddit_post_queue GROUP BY status"
                     ).fetchall()
+                    health = connection.execute(
+                        "SELECT last_attempt_at, last_success_at, last_error "
+                        "FROM reddit_fetch_status WHERE id = 1"
+                    ).fetchone()
                 counts = {str(status): int(count) for status, count in rows}
+                health_values = tuple(health) if health else (None, None, None)
                 return (
                     int(usage[0]) if usage else 0,
                     counts.get("pending", 0),
                     counts.get("leased", 0),
                     counts.get("sent", 0),
+                    health_values[0],
+                    health_values[1],
+                    health_values[2],
                 )
             except sqlite3.Error:
                 log.exception("Could not read Reddit parser state database")
-                return -1, 0, 0, 0
+                return -1, 0, 0, 0, None, None, "Не удалось прочитать SQLite"
 
-        usage, pending, leased, sent = await asyncio.to_thread(read_metrics)
+        usage, pending, leased, sent, last_attempt, last_success, last_error = await asyncio.to_thread(read_metrics)
         async with get_session() as session:
             feeds = (await session.exec(select(RedditFeed))).all()
         remaining = max(0, 950 - usage) if usage >= 0 else 0
@@ -582,6 +590,14 @@ class SlashCommandsCog(commands.Cog):
             value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`",
             inline=True,
         )
+        embed.add_field(
+            name="Последняя попытка", value=last_attempt or "ещё не было", inline=False
+        )
+        embed.add_field(
+            name="Последний успех", value=last_success or "ещё не было", inline=False
+        )
+        if last_error:
+            embed.add_field(name="Последняя ошибка", value=last_error[:1024], inline=False)
         await interaction.followup.send(embed=embed, ephemeral=True)
 
     @app_commands.command(

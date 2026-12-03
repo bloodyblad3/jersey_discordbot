@@ -44,7 +44,7 @@ def test_existing_slash_command_names_are_preserved() -> None:
         "help",
         "reddit_status",
         "reaction_roles",
-        "remove_reaction_role_message",\n        "edit_reaction_role",
+        "remove_reaction_role_message",
     }
 
 

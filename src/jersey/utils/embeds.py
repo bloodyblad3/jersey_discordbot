@@ -61,7 +61,7 @@ def create_reddit_embed(
     image_url = post.get("image_url")
     if isinstance(image_url, str) and image_url.startswith(("https://", "http://")):
         embed.set_image(url=image_url)
-    subreddit = str(post.get("subreddit") or "reddit")
+    subreddit = str(post.get("subreddit") or "")
     post_id = str(post.get("post_id") or "")
     footer = NEWS_FOOTER
     if subreddit:

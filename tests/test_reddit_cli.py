@@ -38,6 +38,7 @@ def test_process_environment_overrides_dotenv_value(tmp_path, monkeypatch) -> No
 
     assert os.environ["REDLISTEN_KEY"] == "explicit-process-key"
 
+
 def test_json_output_uses_utf8_even_with_legacy_stdout_encoding(monkeypatch) -> None:
     import io
     import json

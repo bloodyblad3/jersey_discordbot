@@ -370,9 +370,7 @@ class SlashCommandsCog(commands.Cog):
     ) -> None:
         guild = interaction.guild
         if guild is None or role.guild.id != guild.id:
-            await interaction.response.send_message(
-                "Выберите роль этого сервера.", ephemeral=True
-            )
+            await interaction.response.send_message("Выберите роль этого сервера.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         bot_member = guild.me
@@ -565,9 +563,15 @@ class SlashCommandsCog(commands.Cog):
                 log.exception("Could not read Reddit parser state database")
                 return -1, 0, 0, 0, None, None, "Не удалось прочитать SQLite"
 
-        usage, pending, leased, sent, last_attempt, last_success, last_error = await asyncio.to_thread(
-            read_metrics
-        )
+        (
+            usage,
+            pending,
+            leased,
+            sent,
+            last_attempt,
+            last_success,
+            last_error,
+        ) = await asyncio.to_thread(read_metrics)
         async with get_session() as session:
             feeds = (await session.exec(select(RedditFeed))).all()
         remaining = max(0, 950 - usage) if usage >= 0 else 0
@@ -644,7 +648,6 @@ class SlashCommandsCog(commands.Cog):
             if len(records) > 20:
                 embed.set_footer(text=f"Показаны первые 20 из {len(records)} сообщений")
         await interaction.followup.send(embed=embed, ephemeral=True)
-
 
     @app_commands.command(
         name="edit_reaction_role",

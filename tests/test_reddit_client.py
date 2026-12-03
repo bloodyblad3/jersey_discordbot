@@ -135,5 +135,23 @@ async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) 
     assert len(posts) == 2
 
 
+@pytest.mark.asyncio
+async def test_initial_fetch_queues_entire_available_window_and_persists_cursor(
+    tmp_path, monkeypatch
+) -> None:
+    feed = {**FEED, "last_post_id": None}
+    entries = [_entry(f"post-{index}") for index in range(10, 0, -1)]
+    fetch_mock = AsyncMock(return_value=HTTPFeedResponse(200, b"<feed/>", None, None))
+    monkeypatch.setattr(client, "fetch_feed", fetch_mock)
+    monkeypatch.setattr(client, "parse_feed_async", AsyncMock(return_value=entries))
+    store = RedditStateStore(tmp_path / "initial.sqlite3")
+
+    posts = await client.fetch_reddit_posts([feed], "test-key", store)
+
+    assert len(posts) == 10
+    assert store.get_cursor("123:example") == "post-10"
+    assert {post["post_id"] for post in posts} == {f"post-{index}" for index in range(1, 11)}
+
+
 def test_combined_feed_entry_subreddit_is_extracted_from_permalink() -> None:
     assert client._entry_subreddit(_entry("post-1")) == "example"

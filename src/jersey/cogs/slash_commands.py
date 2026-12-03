@@ -673,9 +673,7 @@ class SlashCommandsCog(commands.Cog):
         guild = interaction.guild
         bot_member = guild.me if guild else None
         if guild is None or role.guild.id != guild.id:
-            await interaction.response.send_message(
-                "Выберите роль этого сервера.", ephemeral=True
-            )
+            await interaction.response.send_message("Выберите роль этого сервера.", ephemeral=True)
             return
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
             await interaction.response.send_message(

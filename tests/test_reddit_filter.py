@@ -48,3 +48,9 @@ def test_custom_allowed_flairs_are_an_explicit_per_feed_allowlist() -> None:
 
 def test_non_news_flair_overrides_relevant_title() -> None:
     assert not is_relevant(make_entry("Official announcement", ("Humor",)))
+
+
+def test_rejects_discussion_and_speculation_markers_in_titles() -> None:
+    assert not is_relevant(make_entry("Official announcement discussion"))
+    assert not is_relevant(make_entry("Leaked content speculation"))
+    assert not is_relevant(make_entry("Official update gameplay clip"))

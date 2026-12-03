@@ -1,5 +1,8 @@
+from unittest.mock import AsyncMock
 from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from jersey.utils.embeds import (
     JERSEY_RED,
@@ -7,6 +10,7 @@ from jersey.utils.embeds import (
     SYSTEMS_FOOTER,
     create_embed,
     create_reddit_embed,
+    send_embed,
 )
 
 
@@ -62,3 +66,34 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert embed.description == ("x" * 397) + "..."
     assert len(embed.description) == 400
     assert embed.footer.text == NEWS_FOOTER
+
+
+@pytest.mark.asyncio
+async def test_send_embed_uses_initial_ephemeral_response() -> None:
+    response = SimpleNamespace(is_done=lambda: False, send_message=AsyncMock())
+    interaction: Any = SimpleNamespace(response=response, followup=SimpleNamespace(send=AsyncMock()), guild=None)
+
+    await send_embed(interaction, _fake_bot(), "Готово")
+
+    response.send_message.assert_awaited_once()
+    kwargs = response.send_message.await_args.kwargs
+    assert kwargs["ephemeral"] is True
+    assert kwargs["embed"].footer.text == SYSTEMS_FOOTER
+
+
+@pytest.mark.asyncio
+async def test_send_embed_uses_followup_after_defer() -> None:
+    followup = SimpleNamespace(send=AsyncMock())
+    interaction: Any = SimpleNamespace(
+        response=SimpleNamespace(is_done=lambda: True, send_message=AsyncMock()),
+        followup=followup,
+        guild=None,
+    )
+
+    await send_embed(interaction, _fake_bot(), "Ошибка", title="Не удалось")
+
+    interaction.response.send_message.assert_not_awaited()
+    followup.send.assert_awaited_once()
+    kwargs = followup.send.await_args.kwargs
+    assert kwargs["ephemeral"] is True
+    assert kwargs["embed"].title == "Не удалось"

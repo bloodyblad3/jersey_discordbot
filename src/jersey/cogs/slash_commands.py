@@ -656,9 +656,7 @@ class SlashCommandsCog(commands.Cog):
                 )
             ).first()
             if record is None:
-                await interaction.response.send_message(
-                    "Конфигурация не найдена.", ephemeral=True
-                )
+                await interaction.response.send_message("Конфигурация не найдена.", ephemeral=True)
                 return
             await session.delete(record)
             await session.commit()

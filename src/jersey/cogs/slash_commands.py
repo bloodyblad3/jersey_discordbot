@@ -19,6 +19,7 @@ from jersey.utils.embeds import create_embed
 
 log = logging.getLogger(__name__)
 
+
 def _clean_subreddit(value: str) -> str:
     value = value.strip()
     for prefix in ("https://www.reddit.com/r/", "https://reddit.com/r/", "r/"):

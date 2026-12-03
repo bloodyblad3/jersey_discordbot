@@ -14,7 +14,7 @@ class Relevance:
 
     @property
     def relevant(self) -> bool:
-        return bool(self.categories) and self.score >= 3
+        return bool(self.categories - {"OTHER"}) and self.score >= 3
 
 
 # Patterns intentionally describe concepts and combinations, not mandatory headline labels.
@@ -143,7 +143,7 @@ def classify_entry(entry: FeedEntry) -> Relevance:
 
     noise_reasons = [reason for reason, pattern in _NOISE.items() if pattern.search(title_text)]
     if noise_reasons and not ({"LEAK", "DATAMINE", "GAME_DISCOVERY", "PATCH_NOTES"} & category_hits):
-        return Relevance(frozenset(), 0, "content type: " + ", ".join(noise_reasons))
+        return Relevance(frozenset({"OTHER"}), 0, "content type: " + ", ".join(noise_reasons))
 
     if _QUESTION_ONLY.search(title) and not (
         {"OFFICIAL_NEWS", "ANNOUNCEMENT", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"} & category_hits

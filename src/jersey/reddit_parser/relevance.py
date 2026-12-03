@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import dataclasses
 import re
-
-from jersey.parsers.rss import FeedEntry
+import typing
 
 
 _SIGNAL_CATEGORIES = frozenset(
@@ -289,8 +287,15 @@ _HARD_EVIDENCE = frozenset(
 )
 
 
-@dataclasses.dataclass(frozen=True, slots=True)
-class Relevance:
+class FeedEntryLike(typing.Protocol):
+    title: str
+    summary: str
+    url: str
+    author: str
+    categories: tuple[str, ...]
+
+
+class Relevance(typing.NamedTuple):
     categories: frozenset[str]
     score: int
     reason: str
@@ -312,7 +317,7 @@ def _reject(reason: str) -> Relevance:
     return Relevance(frozenset({"OTHER"}), 0, reason)
 
 
-def classify_entry(entry: FeedEntry) -> Relevance:
+def classify_entry(entry: FeedEntryLike) -> Relevance:
     """Classify an RSS entry from its title, summary, author, flair and subreddit context."""
     title = entry.title or ""
     summary = entry.summary or ""
@@ -426,6 +431,6 @@ def classify_entry(entry: FeedEntry) -> Relevance:
     return Relevance(frozenset(category_hits), score, ", ".join(evidence))
 
 
-def is_relevant(entry: FeedEntry) -> bool:
+def is_relevant(entry: FeedEntryLike) -> bool:
     """Compatibility wrapper used by existing parser callers."""
     return classify_entry(entry).relevant

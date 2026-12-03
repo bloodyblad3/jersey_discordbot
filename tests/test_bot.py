@@ -45,11 +45,12 @@ def test_existing_slash_command_names_are_preserved() -> None:
         "reddit_status",
         "reaction_roles",
         "remove_reaction_role_message",
+        "edit_reaction_role",
     }
 
 
 def test_reddit_poll_interval_uses_configured_default() -> None:
-    assert RedditCog.check_feeds.minutes == 47
+    assert RedditCog.check_feeds.minutes == 48
 
 
 def test_reaction_role_logo_asset_is_present() -> None:

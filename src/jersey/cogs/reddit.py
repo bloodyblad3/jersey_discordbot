@@ -51,7 +51,7 @@ class RedditCog(commands.Cog):
             except asyncio.CancelledError:
                 log.info("[R91] Цикл Reddit корректно остановлен")
 
-    @tasks.loop(minutes=47)
+    @tasks.loop(minutes=48)
     async def check_feeds(self) -> None:
         try:
             await self.poll_once()

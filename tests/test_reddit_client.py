@@ -128,6 +128,7 @@ async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) 
         [FEED, second_feed], "test-key", RedditStateStore(tmp_path / "state.sqlite3")
     )
     fetch_mock.assert_awaited_once()
+    assert fetch_mock.await_args is not None
     requested_url = fetch_mock.await_args.args[1]
     assert "api.redlisten.com/r/Example+Second/new.rss" in requested_url
     assert "key=test-key" in requested_url

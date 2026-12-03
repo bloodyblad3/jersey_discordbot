@@ -167,14 +167,12 @@ async def fetch_reddit_posts(
                 rejected_samples.append(f"{entry.title[:90]!r}: {result.reason}")
 
         total_queued = 0
-        total_selected = 0
         total_new = 0
         for feed in destination_feeds:
             feed_key = _feed_key(feed)
             cursor = store.get_cursor(feed_key)
             selected = select_new_entries(community_entries, cursor)
-            total_selected = max(total_selected, len(selected))
-            total_new = max(total_new, len(selected))
+            total_new += len(selected)
             for entry in reversed(selected):
                 total_queued += int(store.enqueue(feed_key, _normalise_post(feed, entry)))
 

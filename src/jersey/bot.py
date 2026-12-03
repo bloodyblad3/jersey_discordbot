@@ -110,9 +110,17 @@ class JerseyBot(commands.Bot):
         else:
             message = "Не удалось выполнить команду. Проверьте права бота и настройки сервера."
         if not interaction.response.is_done():
-            await send_embed(interaction, self, message)
+            await send_embed(
+                interaction,
+                self,
+                message,
+            )
         else:
-            await send_embed(interaction, self, message)
+            await send_embed(
+                interaction,
+                self,
+                message,
+            )
 
     async def close(self) -> None:
         if self._closed or self._closing:

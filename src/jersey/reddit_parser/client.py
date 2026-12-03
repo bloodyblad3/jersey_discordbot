@@ -28,19 +28,64 @@ NEWS_TITLE_PATTERNS = (
     re.compile(r"\b(roadmap|battle pass|dlc announcement|expansion announcement)\b"),
 )
 NEWS_FLAIRS = (
-    "news", "announcement", "announcements", "official", "patch", "patch notes",
-    "update", "update notes", "release notes", "hotfix", "datamine", "datamined",
-    "datamining", "data mining", "leak", "leaks", "leaked", "roadmap", "reveal",
-    "dlc", "developer update", "dev update",
+    "news",
+    "announcement",
+    "announcements",
+    "official",
+    "patch",
+    "patch notes",
+    "update",
+    "update notes",
+    "release notes",
+    "hotfix",
+    "datamine",
+    "datamined",
+    "datamining",
+    "data mining",
+    "leak",
+    "leaks",
+    "leaked",
+    "roadmap",
+    "reveal",
+    "dlc",
+    "developer update",
+    "dev update",
 )
 EXCLUDED_FLAIRS = (
-    "meme", "memes", "shitpost", "shit post", "humor", "funny", "joke", "fan art",
-    "fanart", "cosplay", "screenshot", "gameplay", "clip", "clips", "discussion",
-    "question", "help", "support", "theory", "speculation", "poll", "tier list",
-    "guide", "tutorial", "showcase", "off topic", "off-topic",
+    "meme",
+    "memes",
+    "shitpost",
+    "shit post",
+    "humor",
+    "funny",
+    "joke",
+    "fan art",
+    "fanart",
+    "cosplay",
+    "screenshot",
+    "gameplay",
+    "clip",
+    "clips",
+    "discussion",
+    "question",
+    "help",
+    "support",
+    "theory",
+    "speculation",
+    "poll",
+    "tier list",
+    "guide",
+    "tutorial",
+    "showcase",
+    "off topic",
+    "off-topic",
 )
 EXCLUDED_TITLE_PATTERNS = (
-    re.compile(r"\b(meme|memes|shitpost|shit post|funny|joke|cosplay|fan ?art)\b"),
+    re.compile(
+        r"\b(meme|memes|shitpost|shit post|funny|joke|cosplay|fan ?art|"
+        r"discussion|speculation|theory|question|poll|guide|tutorial|"
+        r"gameplay|screenshot|clip|tier list|showcase)\b"
+    ),
 )
 
 
@@ -74,9 +119,7 @@ def is_relevant(entry: FeedEntry, allowed_flairs: list[str] | tuple[str, ...] = 
         )
 
     if any(
-        _contains_flair(category, allowed)
-        for category in categories
-        for allowed in NEWS_FLAIRS
+        _contains_flair(category, allowed) for category in categories for allowed in NEWS_FLAIRS
     ):
         return True
     return any(pattern.search(title) for pattern in NEWS_TITLE_PATTERNS)

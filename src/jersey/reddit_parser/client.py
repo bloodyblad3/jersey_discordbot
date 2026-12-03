@@ -17,9 +17,23 @@ MONTHLY_REQUEST_BUDGET = 950
 MAX_ENTRIES_PER_FEED = 50
 
 RELEVANT_KEYWORDS = (
-    "patch", "update", "hotfix", "version", "leak", "official",
-    "announcement", "notes", "balance", "nerf", "buff", "dlc",
-    "new hero", "new item", "event", "battle pass", "treasure",
+    "patch",
+    "update",
+    "hotfix",
+    "version",
+    "leak",
+    "official",
+    "announcement",
+    "notes",
+    "balance",
+    "nerf",
+    "buff",
+    "dlc",
+    "new hero",
+    "new item",
+    "event",
+    "battle pass",
+    "treasure",
 )
 
 

@@ -100,14 +100,24 @@ async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) 
     second_feed = {**FEED, "subreddit": "Second", "channel_id": 789}
     entries = [
         FeedEntry(
-            id="post-example", title="Update Example",
+            id="post-example",
+            title="Update Example",
             url="https://www.reddit.com/r/Example/comments/post-example/title/",
-            summary="Patch", author="author", published=None, image_url=None, categories=(),
+            summary="Patch",
+            author="author",
+            published=None,
+            image_url=None,
+            categories=(),
         ),
         FeedEntry(
-            id="post-second", title="Patch Second",
+            id="post-second",
+            title="Patch Second",
             url="https://www.reddit.com/r/Second/comments/post-second/title/",
-            summary="Patch", author="author", published=None, image_url=None, categories=(),
+            summary="Patch",
+            author="author",
+            published=None,
+            image_url=None,
+            categories=(),
         ),
     ]
     fetch_mock = AsyncMock(return_value=HTTPFeedResponse(200, b"<feed/>", '"combined-etag"', None))

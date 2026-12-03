@@ -297,11 +297,20 @@ _HARD_EVIDENCE = frozenset({"OFFICIAL_NEWS", "PATCH_NOTES", "LEAK", "DATAMINE", 
 
 
 class FeedEntryLike(typing.Protocol):
-    title: str
-    summary: str
-    url: str
-    author: str
-    categories: tuple[str, ...]
+    @property
+    def title(self) -> str: ...
+
+    @property
+    def summary(self) -> str: ...
+
+    @property
+    def url(self) -> str: ...
+
+    @property
+    def author(self) -> str: ...
+
+    @property
+    def categories(self) -> tuple[str, ...]: ...
 
 
 class Relevance(typing.NamedTuple):

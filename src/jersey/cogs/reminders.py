@@ -202,8 +202,7 @@ class RemindersCog(commands.Cog):
         embed = create_embed(
             title="⏰  Твои напоминания",
             description=(
-                f"У тебя **{len(reminders)}** ближайших напоминаний.\n\n"
-                + "\n\n".join(lines)
+                f"У тебя **{len(reminders)}** ближайших напоминаний.\n\n" + "\n\n".join(lines)
             ),
         )
         embed.set_footer(text="Jersey • Systems  ·  Управление: /remind cancel")

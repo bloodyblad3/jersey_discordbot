@@ -100,7 +100,11 @@ class RolesCommandsCog(commands.Cog):
         except Exception:
             await message.delete()
             raise
-        await send_embed(interaction, self.bot, f"✅ Embed опубликован: {message.jump_url}\nMessage ID: `{message.id}`")
+        await send_embed(
+            interaction,
+            self.bot,
+            f"✅ Embed опубликован: {message.jump_url}\nMessage ID: `{message.id}`",
+        )
 
     @game.command(
         name="add",

@@ -270,6 +270,8 @@ class PollBrowserView(discord.ui.View):
 
 
 
+
+
 class PollsCog(commands.Cog):
     poll = app_commands.Group(name="poll", description="Создать голосование или посмотреть его")
 
@@ -382,8 +384,25 @@ class PollsCog(commands.Cog):
 
     @poll.command(name="list", description="Просмотреть голосования по страницам")
     @app_commands.guild_only()
-    @app_commands.choices(status=[app_commands.Choice(name="Активные", value="active"), app_commands.Choice(name="Завершённые", value="closed"), app_commands.Choice(name="Все", value="all")], order=[app_commands.Choice(name="Сначала новые", value="newest"), app_commands.Choice(name="Сначала старые", value="oldest"), app_commands.Choice(name="ID по возрастанию", value="id_asc"), app_commands.Choice(name="ID по убыванию", value="id_desc")])
-    async def list_polls(self, interaction: discord.Interaction, status: app_commands.Choice[str], order: app_commands.Choice[str]) -> None:
+    @app_commands.choices(
+        status=[
+            app_commands.Choice(name="Активные", value="active"),
+            app_commands.Choice(name="Завершённые", value="closed"),
+            app_commands.Choice(name="Все", value="all"),
+        ],
+        order=[
+            app_commands.Choice(name="Сначала новые", value="newest"),
+            app_commands.Choice(name="Сначала старые", value="oldest"),
+            app_commands.Choice(name="ID по возрастанию", value="id_asc"),
+            app_commands.Choice(name="ID по убыванию", value="id_desc"),
+        ],
+    )
+    async def list_polls(
+        self,
+        interaction: discord.Interaction,
+        status: app_commands.Choice[str],
+        order: app_commands.Choice[str],
+    ) -> None:
         if interaction.guild_id is None:
             return
         async with get_session() as session:

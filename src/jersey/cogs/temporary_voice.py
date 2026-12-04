@@ -102,7 +102,7 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         ):
             await target.move_to(None, reason="Room owner revoked access")
         message = f"Доступ для {target.mention}: " + ("разрешён." if self.allow else "запрещён.")
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=self.voice_view.embed(message), view=self.voice_view
         )
 

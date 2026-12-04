@@ -24,7 +24,9 @@ def test_voice_home_and_settings_views_are_button_driven() -> None:
     import discord
 
     home_labels = {item.label for item in home.children if isinstance(item, discord.ui.Button)}
-    settings_labels = {item.label for item in settings.children if isinstance(item, discord.ui.Button)}
+    settings_labels = {
+        item.label for item in settings.children if isinstance(item, discord.ui.Button)
+    }
     assert home_labels == {"Создать временный войс", "Настроить войс"}
     assert "Назад" in settings_labels
     assert "Переименовать" in settings_labels

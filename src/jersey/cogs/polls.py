@@ -13,7 +13,7 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import Poll, PollVote
-from jersey.utils.embeds import JERSEY_RED, create_embed, send_embed
+from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
 _POLL_LOCKS: dict[int, asyncio.Lock] = {}

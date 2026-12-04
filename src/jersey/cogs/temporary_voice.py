@@ -258,7 +258,9 @@ class VoiceHomeView(discord.ui.View):
                 )
                 return
         settings_view = VoiceSettingsView(
-            self.bot, member.id, channel.id,
+            self.bot,
+            member.id,
+            channel.id,
             join_enabled=member.voice is not None and member.voice.channel is not None,
         )
         if interaction.message is not None:
@@ -303,8 +305,12 @@ class VoiceHomeView(discord.ui.View):
 
 class VoiceSettingsView(discord.ui.View):
     def __init__(
-        self, bot: commands.Bot, owner_id: int, channel_id: int | None = None,
-        *, join_enabled: bool = False,
+        self,
+        bot: commands.Bot,
+        owner_id: int,
+        channel_id: int | None = None,
+        *,
+        join_enabled: bool = False,
     ) -> None:
         super().__init__(timeout=600)
         self.bot, self.owner_id, self.channel_id = bot, owner_id, channel_id
@@ -456,7 +462,8 @@ class VoiceSettingsView(discord.ui.View):
         await interaction.response.defer()
         try:
             await channel.set_permissions(
-                channel.guild.default_role, overwrite=overwrite,
+                channel.guild.default_role,
+                overwrite=overwrite,
                 reason="Room owner toggled access",
             )
         except discord.HTTPException:
@@ -483,7 +490,9 @@ class VoiceSettingsView(discord.ui.View):
             embed=self.embed("Выбери участника, которому разрешить вход."), view=view
         )
 
-    @discord.ui.button(label="Список разрешённых", style=discord.ButtonStyle.secondary, emoji="📋", row=3)
+    @discord.ui.button(
+        label="Список разрешённых", style=discord.ButtonStyle.secondary, emoji="📋", row=3
+    )
     async def list_allowed(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
@@ -543,7 +552,9 @@ class TemporaryVoiceCog(commands.Cog):
             ).first()
         if room is not None:
             view = VoiceSettingsView(
-                self.bot, interaction.user.id, room.channel_id,
+                self.bot,
+                interaction.user.id,
+                room.channel_id,
                 join_enabled=interaction.user.voice is not None
                 and interaction.user.voice.channel is not None,
             )

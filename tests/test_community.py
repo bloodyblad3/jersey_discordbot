@@ -23,17 +23,6 @@ def test_community_commands_are_registered() -> None:
     assert names == {
         "set_join_role",
         "remove_join_role",
-        "create_game_roles",
-        "add_game_role",
-        "remove_game_role",
-    }
-
-
-def test_community_commands_are_registered() -> None:
-    names = {command.name for command in CommunityCog.__cog_app_commands__}
-    assert names == {
-        "set_join_role",
-        "remove_join_role",
         "create_role_panel",
         "add_game_role",
         "remove_game_role",

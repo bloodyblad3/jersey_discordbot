@@ -12,7 +12,7 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom, VoicePreferences
-from jersey.utils.embeds import JERSEY_RED, send_embed
+from jersey.utils.embeds import JERSEY_RED, create_embed, send_embed
 
 log = logging.getLogger(__name__)
 _CREATE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
@@ -23,15 +23,16 @@ def _create_lock(guild_id: int, member_id: int) -> asyncio.Lock:
 
 
 def _voice_embed(title: str, description: str) -> discord.Embed:
-    return discord.Embed(title=title, description=description, color=JERSEY_RED)
+    return create_embed(title=title, description=description)
 
 
 class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"):
     name = discord.ui.TextInput(label="Новое название", max_length=100, min_length=1)
 
-    def __init__(self, view: VoiceSettingsView) -> None:
+    def __init__(self, view: VoiceSettingsView, current_name: str) -> None:
         super().__init__()
         self.voice_view = view
+        self.name.default = current_name[:100]
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         channel = await self.voice_view.owned_channel(interaction)
@@ -57,9 +58,10 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
         label="Количество (0 — без лимита)", max_length=2, min_length=1, default="0"
     )
 
-    def __init__(self, view: VoiceSettingsView) -> None:
+    def __init__(self, view: VoiceSettingsView, current_limit: int) -> None:
         super().__init__()
         self.voice_view = view
+        self.limit.default = str(current_limit)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         channel = await self.voice_view.owned_channel(interaction)
@@ -633,17 +635,29 @@ class VoiceSettingsView(discord.ui.View):
     async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         channel = await self.owned_channel(interaction)
         if channel is not None or self.channel_id is None:
+            preferences = await self.load_preferences(interaction)
+            current_name = (
+                channel.name
+                if channel is not None
+                else preferences.room_name
+                if preferences is not None and preferences.room_name
+                else f"{interaction.user.display_name[:85]} · комната"
+            )
             if interaction.message is not None:
                 self.set_panel_message(interaction.message)
-            await interaction.response.send_modal(VoiceRenameModal(self))
+            await interaction.response.send_modal(VoiceRenameModal(self, current_name))
 
     @discord.ui.button(label="Лимит", style=discord.ButtonStyle.primary, emoji="👥", row=1)
     async def limit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         channel = await self.owned_channel(interaction)
         if channel is not None or self.channel_id is None:
+            preferences = await self.load_preferences(interaction)
+            current_limit = channel.user_limit if channel is not None else (
+                preferences.user_limit if preferences is not None else 0
+            )
             if interaction.message is not None:
                 self.set_panel_message(interaction.message)
-            await interaction.response.send_modal(VoiceLimitModal(self))
+            await interaction.response.send_modal(VoiceLimitModal(self, current_limit))
 
     @discord.ui.button(
         label="Закрыть / открыть", style=discord.ButtonStyle.secondary, emoji="🔒", row=2

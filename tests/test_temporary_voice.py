@@ -2,34 +2,31 @@ from __future__ import annotations
 
 from discord import app_commands
 
-import jersey.cogs.temporary_voice
+import jersey.cogs.temporary_voice as temporary_voice
 from jersey.models import TemporaryVoiceRoom
 
 
-def test_voice_group_exposes_setup_and_owner_controls() -> None:
-    group = next(
-        command
-        for command in jersey.cogs.temporary_voice.TemporaryVoiceCog.__cog_app_commands__
-        if command.name == "voice"
-    )
-    assert isinstance(group, app_commands.Group)
-    assert {command.name for command in group.commands} == {
-        "setup",
-        "disable",
-        "limit",
-        "rename",
-        "lock",
-        "unlock",
-        "allow",
-        "deny",
-    }
+def test_voice_exposes_member_panel_and_separate_admin_setup() -> None:
+    commands = temporary_voice.TemporaryVoiceCog.__cog_app_commands__
+    names = {command.name for command in commands}
+    assert names == {"voice", "voice_setup"}
+    voice = next(command for command in commands if command.name == "voice")
+    setup = next(command for command in commands if command.name == "voice_setup")
+    assert isinstance(voice, app_commands.Command)
+    assert isinstance(setup, app_commands.Command)
+    assert setup.default_permissions.administrator
+
+
+def test_voice_home_and_settings_views_are_button_driven() -> None:
+    home = temporary_voice.VoiceHomeView(None, 100)  # type: ignore[arg-type]
+    settings = temporary_voice.VoiceSettingsView(None, 100)  # type: ignore[arg-type]
+    assert {item.label for item in home.children} == {"Создать временный войс", "Настроить войс"}
+    assert "Назад" in {item.label for item in settings.children}
+    assert "Переименовать" in {item.label for item in settings.children}
+    assert "Лимит" in {item.label for item in settings.children}
 
 
 def test_temporary_voice_model_defaults_to_timezone_aware_created_at() -> None:
-    room = TemporaryVoiceRoom(
-        channel_id=1,
-        guild_id=2,
-        owner_id=3,
-    )
+    room = TemporaryVoiceRoom(channel_id=1, guild_id=2, owner_id=3)
     assert room.created_at.tzinfo is not None
     assert room.created_at.utcoffset() is not None

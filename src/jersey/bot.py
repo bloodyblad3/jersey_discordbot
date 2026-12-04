@@ -15,7 +15,6 @@ log = logging.getLogger(__name__)
 
 EXTENSIONS = (
     "jersey.cogs.reddit",
-    "jersey.cogs.reaction_roles",
     "jersey.cogs.community",
     "jersey.cogs.commands.reddit",
     "jersey.cogs.commands.roles",

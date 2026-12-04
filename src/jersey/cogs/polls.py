@@ -221,6 +221,44 @@ class PollView(discord.ui.View):
         self.add_item(PollSelect(bot, poll_id, options, allow_multiple))
 
 
+class PollBrowserView(discord.ui.View):
+    def __init__(self, polls: list[Poll]) -> None:
+        super().__init__(timeout=180)
+        self.polls = polls
+        self.page = 0
+        self._refresh_buttons()
+
+    def _refresh_buttons(self) -> None:
+        self.previous.disabled = self.page == 0
+        self.next.disabled = (self.page + 1) * 5 >= len(self.polls)
+
+    def build_embed(self) -> discord.Embed:
+        current = self.polls[self.page * 5 : self.page * 5 + 5]
+        lines = []
+        for poll in current:
+            status = "🟢 Активно" if not poll.is_closed else "⚫ Завершено"
+            created = int(poll.created_at.timestamp())
+            message_id = str(poll.message_id) if poll.message_id is not None else "не опубликовано"
+            lines.append(f"**#{poll.id} · {discord.utils.escape_markdown(poll.title)}**\nСтатус: {status} · Канал: <#{poll.channel_id}>\nАвтор: <@{poll.creator_id}> · Создано: <t:{created}:f>\nID сообщения: `{message_id}`")
+        embed = discord.Embed(title="Голосования сервера", description="\n\n".join(lines) or "Голосования не найдены.", color=JERSEY_RED)
+        embed.set_footer(text=f"Страница {self.page + 1}/{max(1, (len(self.polls) + 4) // 5)} · Всего: {len(self.polls)}")
+        return embed
+
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary)
+    async def previous(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        self.page = max(0, self.page - 1)
+        self._refresh_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    @discord.ui.button(label="Далее", style=discord.ButtonStyle.primary)
+    async def next(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if (self.page + 1) * 5 < len(self.polls):
+            self.page += 1
+        self._refresh_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+
+
 class PollsCog(commands.Cog):
     poll = app_commands.Group(name="poll", description="Создать голосование или посмотреть его")
 
@@ -331,6 +369,23 @@ class PollsCog(commands.Cog):
                 f"✅ Голосование `#{poll_id}` опубликовано: {message.jump_url}",
             )
 
+    @poll.command(name="list", description="Просмотреть голосования по страницам")
+    @app_commands.guild_only()
+    @app_commands.choices(status=[app_commands.Choice(name="Активные", value="active"), app_commands.Choice(name="Завершённые", value="closed"), app_commands.Choice(name="Все", value="all")], order=[app_commands.Choice(name="Сначала новые", value="newest"), app_commands.Choice(name="Сначала старые", value="oldest"), app_commands.Choice(name="ID по возрастанию", value="id_asc"), app_commands.Choice(name="ID по убыванию", value="id_desc")])
+    async def list_polls(self, interaction: discord.Interaction, status: app_commands.Choice[str], order: app_commands.Choice[str]) -> None:
+        if interaction.guild_id is None:
+            return
+        async with get_session() as session:
+            polls = (await session.exec(select(Poll).where(Poll.guild_id == interaction.guild_id))).all()
+        if status.value == "active":
+            polls = [poll for poll in polls if not poll.is_closed]
+        elif status.value == "closed":
+            polls = [poll for poll in polls if poll.is_closed]
+        keys = {"newest": lambda p: (p.created_at, p.id or 0), "oldest": lambda p: (p.created_at, p.id or 0), "id_asc": lambda p: (p.id or 0,), "id_desc": lambda p: (p.id or 0,)}
+        polls = sorted(polls, key=keys[order.value], reverse=order.value in {"newest", "id_desc"})
+        view = PollBrowserView(polls)
+        await interaction.response.send_message(embed=view.build_embed(), view=view if len(polls) > 5 else None, ephemeral=True)
+
     @poll.command(name="close", description="Завершить своё голосование досрочно")
     @app_commands.guild_only()
     async def close_poll(self, interaction: discord.Interaction, poll_id: int) -> None:
@@ -356,6 +411,9 @@ class PollsCog(commands.Cog):
                         self.bot,
                         "Закрыть это голосование может его автор или администратор.",
                     )
+                    return
+                if poll.is_closed:
+                    await send_embed(interaction, self.bot, "Это голосование уже завершено.")
                     return
                 poll.is_closed = True
                 session.add(poll)

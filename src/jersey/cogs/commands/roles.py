@@ -10,7 +10,7 @@ from sqlmodel import select
 
 from jersey.cogs.community import GameRoleView, _role_options
 from jersey.database import get_session
-from jersey.models import GameRolePanel, GuildJoinRole, ReactionRoleMessage
+from jersey.models import GameRolePanel, GuildJoinRole
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
@@ -35,11 +35,6 @@ class RolesCommandsCog(commands.Cog):
     join = app_commands.Group(
         name="join",
         description="Настроить роль новых участников",
-        parent=roles,
-    )
-    reaction = app_commands.Group(
-        name="reaction",
-        description="Настроить роли за реакции",
         parent=roles,
     )
 
@@ -69,81 +64,30 @@ class RolesCommandsCog(commands.Cog):
                 )
             ).first()
 
-    @panel.command(
-        name="create",
-        description="Создать панель выдачи ролей",
-    )
-    @app_commands.choices(
-        panel_type=[
-            app_commands.Choice(name="Выпадающее меню", value="menu"),
-            app_commands.Choice(name="Реакции", value="reactions"),
-        ]
-    )
+    @panel.command(name="create", description="Создать Embed-сообщение")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    async def create_role_panel(
-        self,
-        interaction: discord.Interaction,
-        channel: discord.TextChannel,
-        panel_type: app_commands.Choice[str],
-        title: str = "Выбери свои роли",
-        description: str = "Выбери интересующие тебя роли с помощью элементов под сообщением.",
-    ) -> None:
+    async def create_role_panel(self, interaction: discord.Interaction, channel: discord.TextChannel, title: str, description: str) -> None:
         guild = interaction.guild
         if guild is None or channel.guild.id != guild.id:
             await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
             return
-
+        title, description = title.strip(), description.strip()
+        if not title or len(title) > 256 or len(description) > 4000:
+            await send_embed(interaction, self.bot, "Заголовок: 1–256 символов, описание: до 4000.")
+            return
         await interaction.response.defer(ephemeral=True)
         embed = create_embed(title=title, description=description, guild=guild, bot=self.bot)
-        if panel_type.value == "menu":
-            embed.add_field(
-                name="Как это работает",
-                value="Выбор выдаёт роль. Повторный выбор снимает её.",
-                inline=False,
-            )
-        else:
-            embed.add_field(
-                name="Как это работает",
-                value="Добавьте эмодзи и роли командами управления реакциями.",
-                inline=False,
-            )
-
-        message = await channel.send(
-            embed=embed,
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        message = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         try:
             async with get_session() as session:
-                if panel_type.value == "menu":
-                    session.add(
-                        GameRolePanel(
-                            guild_id=guild.id,
-                            channel_id=channel.id,
-                            message_id=message.id,
-                        )
-                    )
-                else:
-                    session.add(
-                        ReactionRoleMessage(
-                            guild_id=guild.id,
-                            channel_id=channel.id,
-                            message_id=message.id,
-                            emoji_role_map="{}",
-                        )
-                    )
+                session.add(GameRolePanel(guild_id=guild.id, channel_id=channel.id, message_id=message.id, roles_json="[]"))
                 await session.commit()
         except Exception:
             await message.delete()
             raise
-
-        next_step = "/roles game add" if panel_type.value == "menu" else "/roles reaction add"
-        await send_embed(
-            interaction,
-            self.bot,
-            _panel_creation_message(message.jump_url, message.id, next_step),
-        )
+        await send_embed(interaction, self.bot, f"✅ Embed опубликован: {message.jump_url}\nMessage ID: `{message.id}`")
 
     @game.command(
         name="add",
@@ -368,390 +312,6 @@ class RolesCommandsCog(commands.Cog):
                 await session.commit()
 
         await send_embed(interaction, self.bot, "Автоматическая роль отключена.")
-
-    @reaction.command(name="add", description="Добавить пару эмодзи→роль к сообщению")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def add_reaction_role(
-        self,
-        interaction: discord.Interaction,
-        message_id: str,
-        emoji: str,
-        role: discord.Role,
-    ) -> None:
-        await interaction.response.defer(ephemeral=True)
-        try:
-            numeric_id = int(message_id)
-        except ValueError:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ `message_id` должен быть числом.",
-            )
-            return
-        if interaction.guild is None or role.guild.id != interaction.guild.id:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Выберите роль этого сервера.",
-            )
-            return
-        bot_member = interaction.guild.me
-        if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Боту нужно право Manage Roles.",
-            )
-            return
-        if role.is_default() or role.managed or role >= bot_member.top_role:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Бот не может управлять этой ролью из-за её типа или иерархии.",
-            )
-            return
-
-        async with get_session() as session:
-            role_message = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(
-                        ReactionRoleMessage.message_id == numeric_id,
-                        ReactionRoleMessage.guild_id == interaction.guild_id,
-                    )
-                )
-            ).first()
-            if role_message is None:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    "❌ Сообщение не найдено в базе.",
-                )
-                return
-            channel = interaction.guild.get_channel(role_message.channel_id)
-            if not isinstance(channel, discord.TextChannel):
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    "❌ Канал сообщения не найден.",
-                )
-                return
-            try:
-                message = await channel.fetch_message(numeric_id)
-            except discord.NotFound:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    "❌ Сообщение не найдено в Discord.",
-                )
-                return
-            emoji_role_map: dict[str, int] = json.loads(role_message.emoji_role_map)
-            if emoji in emoji_role_map:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    f"⚠️ {emoji} уже привязан к роли <@&{emoji_role_map[emoji]}>.",
-                )
-                return
-            try:
-                await message.add_reaction(emoji)
-            except discord.HTTPException:
-                log.exception("Could not add reaction %s to message %s", emoji, numeric_id)
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    "❌ Не удалось добавить эту реакцию.",
-                )
-                return
-            emoji_role_map[emoji] = role.id
-            role_message.emoji_role_map = json.dumps(emoji_role_map, ensure_ascii=False)
-            session.add(role_message)
-            await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Добавлено: {emoji} → {role.mention}",
-        )
-
-    @reaction.command(name="list", description="Показать роли сообщения")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(manage_roles=True)
-    @app_commands.checks.has_permissions(manage_roles=True)
-    async def list_reaction_roles(self, interaction: discord.Interaction, message_id: str) -> None:
-        await interaction.response.defer(ephemeral=True)
-        try:
-            numeric_id = int(message_id)
-        except ValueError:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ `message_id` должен быть числом.",
-            )
-            return
-        async with get_session() as session:
-            role_message = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(
-                        ReactionRoleMessage.message_id == numeric_id,
-                        ReactionRoleMessage.guild_id == interaction.guild_id,
-                    )
-                )
-            ).first()
-        if role_message is None:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Сообщение не найдено.",
-            )
-            return
-        emoji_role_map = json.loads(role_message.emoji_role_map)
-        lines = [f"{emoji} → <@&{role_id}>" for emoji, role_id in emoji_role_map.items()]
-        embed = create_embed(
-            title="Привязанные роли",
-            description="\n".join(lines) or "Пусто",
-            guild=interaction.guild,
-            bot=self.bot,
-        )
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-    @reaction.command(name="remove", description="Удалить пару эмодзи→роль")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def remove_reaction_role(
-        self, interaction: discord.Interaction, message_id: str, emoji: str
-    ) -> None:
-        await interaction.response.defer(ephemeral=True)
-        try:
-            numeric_id = int(message_id)
-        except ValueError:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ `message_id` должен быть числом.",
-            )
-            return
-        async with get_session() as session:
-            role_message = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(
-                        ReactionRoleMessage.message_id == numeric_id,
-                        ReactionRoleMessage.guild_id == interaction.guild_id,
-                    )
-                )
-            ).first()
-            if role_message is None:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    "❌ Сообщение не найдено.",
-                )
-                return
-            emoji_role_map = json.loads(role_message.emoji_role_map)
-            if emoji not in emoji_role_map:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    f"❌ Пары с `{emoji}` нет.",
-                )
-                return
-            role_id = emoji_role_map.pop(emoji)
-            role_message.emoji_role_map = json.dumps(emoji_role_map, ensure_ascii=False)
-            session.add(role_message)
-            await session.commit()
-            channel = (
-                interaction.guild.get_channel(role_message.channel_id)
-                if interaction.guild
-                else None
-            )
-            if isinstance(channel, discord.TextChannel) and self.bot.user:
-                try:
-                    message = await channel.fetch_message(numeric_id)
-                    await message.remove_reaction(emoji, self.bot.user)
-                except discord.HTTPException:
-                    log.warning(
-                        "Could not remove bot reaction %s from message %s",
-                        emoji,
-                        numeric_id,
-                    )
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Удалена пара {emoji} (роль <@&{role_id}>)",
-        )
-
-    @reaction.command(
-        name="edit",
-        description="Изменить роль, привязанную к эмодзи в сообщении",
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def edit_reaction_role(
-        self,
-        interaction: discord.Interaction,
-        message_id: str,
-        emoji: str,
-        role: discord.Role,
-    ) -> None:
-        try:
-            numeric_id = int(message_id)
-        except ValueError:
-            await send_embed(
-                interaction,
-                self.bot,
-                "message_id должен быть числом.",
-            )
-            return
-        guild = interaction.guild
-        bot_member = guild.me if guild else None
-        if guild is None or role.guild.id != guild.id:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Выберите роль этого сервера.",
-            )
-            return
-        if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Боту нужно право Manage Roles.",
-            )
-            return
-        if role.is_default() or role.managed or role >= bot_member.top_role:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Бот не может управлять этой ролью из-за её типа или иерархии.",
-            )
-            return
-        async with get_session() as session:
-            record = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(
-                        ReactionRoleMessage.guild_id == guild.id,
-                        ReactionRoleMessage.message_id == numeric_id,
-                    )
-                )
-            ).first()
-            if record is None:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    "Сообщение не найдено в конфигурации.",
-                )
-                return
-            mapping = json.loads(record.emoji_role_map or "{}")
-            if emoji not in mapping:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    f"Эмодзи {emoji} не привязано к этому сообщению.",
-                )
-                return
-            mapping[emoji] = role.id
-            record.emoji_role_map = json.dumps(mapping, ensure_ascii=False)
-            session.add(record)
-            await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Привязка обновлена: {emoji} → {role.mention}.",
-        )
-
-    @reaction.command(
-        name="panels",
-        description="Показать все сообщения Reaction Roles на сервере",
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def reaction_roles(self, interaction: discord.Interaction) -> None:
-        guild = interaction.guild
-        if guild is None:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Команда доступна только на сервере.",
-            )
-            return
-        await interaction.response.defer(ephemeral=True)
-        async with get_session() as session:
-            records = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(ReactionRoleMessage.guild_id == guild.id)
-                )
-            ).all()
-        embed = create_embed(title="🎭 Reaction Roles", guild=guild, bot=self.bot)
-        if not records:
-            embed.description = "Настроенных сообщений пока нет."
-        else:
-            for record in records[:20]:
-                channel = guild.get_channel(record.channel_id)
-                mapping = json.loads(record.emoji_role_map or "{}")
-                lines = [f"{emoji} → <@&{role_id}>" for emoji, role_id in mapping.items()]
-                mapping_text = "\n".join(lines) if lines else "Пары ролей не настроены"
-                if len(mapping_text) > 850:
-                    mapping_text = mapping_text[:847] + "..."
-                embed.add_field(
-                    name=f"Сообщение {record.message_id}",
-                    value=(
-                        f"Канал: {channel.mention if channel else '❌ удалён'}\n"
-                        + mapping_text
-                        + f"\n[Открыть сообщение](https://discord.com/channels/{guild.id}/{record.channel_id}/{record.message_id})"
-                    )[:1024],
-                    inline=False,
-                )
-            if len(records) > 20:
-                embed.description = (
-                    embed.description + "\n\n" if embed.description else ""
-                ) + f"Показаны первые 20 из {len(records)} сообщений."
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-    @reaction.command(
-        name="clear",
-        description="Удалить конфигурацию Reaction Roles для сообщения",
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def remove_reaction_role_message(
-        self, interaction: discord.Interaction, message_id: str
-    ) -> None:
-        try:
-            numeric_id = int(message_id)
-        except ValueError:
-            await send_embed(
-                interaction,
-                self.bot,
-                "message_id должен быть числом.",
-            )
-            return
-        async with get_session() as session:
-            record = (
-                await session.exec(
-                    select(ReactionRoleMessage).where(
-                        ReactionRoleMessage.guild_id == interaction.guild_id,
-                        ReactionRoleMessage.message_id == numeric_id,
-                    )
-                )
-            ).first()
-            if record is None:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    "Конфигурация не найдена.",
-                )
-                return
-            await session.delete(record)
-            await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            "✅ Конфигурация удалена. Само сообщение в Discord не удалялось.",
-        )
 
     @roles.command(name="give", description="Выдать роль участнику вручную")
     @app_commands.guild_only()

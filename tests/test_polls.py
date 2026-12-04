@@ -24,7 +24,7 @@ def test_poll_group_exposes_creation_and_close_commands() -> None:
         if command.name == "poll"
     )
     assert isinstance(group, app_commands.Group)
-    assert {command.name for command in group.commands} == {"create", "close"}
+    assert {command.name for command in group.commands} == {"create", "list", "close"}
 
 
 def test_poll_view_is_persistent_and_respects_multiple_choice_setting() -> None:
@@ -65,3 +65,29 @@ def test_poll_model_defaults_to_timezone_aware_created_at() -> None:
     )
     assert poll.created_at.tzinfo is not None
     assert poll.created_at.utcoffset() is not None
+
+
+def test_poll_browser_shows_five_entries_per_page_and_disables_edges() -> None:
+    from datetime import UTC, datetime
+
+    polls = [
+        jersey.cogs.polls.Poll(guild_id=1, channel_id=2, creator_id=3, title=f"Poll {i}", options_json='["A","B"]', created_at=datetime.now(UTC), id=i)
+        for i in range(1, 12)
+    ]
+    view = jersey.cogs.polls.PollBrowserView(polls)
+    assert "Poll 1" in (view.build_embed().description or "")
+    assert "Poll 5" in (view.build_embed().description or "")
+    assert "Poll 6" not in (view.build_embed().description or "")
+    assert view.previous.disabled
+    assert not view.next.disabled
+    view.page = 2
+    view._refresh_buttons()
+    assert "Poll 11" in (view.build_embed().description or "")
+    assert view.next.disabled
+
+
+def test_poll_close_command_reports_already_closed_before_success_path() -> None:
+    import inspect
+
+    source = inspect.getsource(jersey.cogs.polls.PollsCog.close_poll)
+    assert source.index("if poll.is_closed") < source.index("poll.is_closed = True")

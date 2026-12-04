@@ -38,7 +38,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
             "url": "https://reddit.com/r/example/1",
             "author": "poster",
             "image_url": "https://example.com/image.png",
-            "subreddit": "example",
+            "subreddit": "DotA2",
             "post_id": "post-1",
         },
         None,
@@ -48,7 +48,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
     assert embed.url == "https://reddit.com/r/example/1"
     assert embed.author.name == "u/poster"
     assert embed.image.url == "https://example.com/image.png"
-    assert embed.footer.text == f"{NEWS_FOOTER} • r/example • post-1"
+    assert embed.footer.text == f"{NEWS_FOOTER} • r/DotA2 • post-1"
     assert embed.thumbnail.url == "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg"
 
 

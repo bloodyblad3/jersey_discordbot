@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from jersey.cogs.community import GameRoleView, _role_options
+from jersey.cogs.community import CommunityCog, GameRoleView, _role_options
 
 
 def test_role_options_validate_and_limit_stored_data() -> None:
@@ -16,6 +16,17 @@ def test_role_options_reject_invalid_json_and_shapes() -> None:
     assert _role_options("{") == []
     assert _role_options(json.dumps({"id": 1, "label": "Dota"})) == []
     assert _role_options(json.dumps([{"id": "1", "label": "Dota"}])) == []
+
+
+def test_community_commands_are_registered() -> None:
+    names = {command.name for command in CommunityCog.__cog_app_commands__}
+    assert names == {
+        "set_join_role",
+        "remove_join_role",
+        "create_game_roles",
+        "add_game_role",
+        "remove_game_role",
+    }
 
 
 def test_game_role_view_is_persistent_and_uses_role_ids_as_values() -> None:

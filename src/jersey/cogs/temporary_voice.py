@@ -256,7 +256,14 @@ class VoiceSettingsView(discord.ui.View):
         if interaction.guild is None:
             return None
         async with get_session() as session:
-            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.owner_id == self.owner_id, TemporaryVoiceRoom.guild_id == interaction.guild.id))).first()
+            room = (
+                await session.exec(
+                    select(TemporaryVoiceRoom).where(
+                        TemporaryVoiceRoom.owner_id == self.owner_id,
+                        TemporaryVoiceRoom.guild_id == interaction.guild.id,
+                    )
+                )
+            ).first()
         if room is None:
             await interaction.response.send_message(
                 "У тебя пока нет активной временной комнаты.", ephemeral=True

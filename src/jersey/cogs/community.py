@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Mapping
 
 import discord
 from discord import app_commands
@@ -23,7 +24,7 @@ def _member_role_lock(guild_id: int, member_id: int) -> asyncio.Lock:
     return _MEMBER_ROLE_LOCKS.setdefault(key, asyncio.Lock())
 
 
-def _selected_role_id(interaction_data: dict[str, object] | None) -> int | None:
+def _selected_role_id(interaction_data: Mapping[str, object] | None) -> int | None:
     """Read a select value from this interaction, not the shared persistent View item."""
     raw_values = interaction_data.get("values") if interaction_data else None
     if not isinstance(raw_values, list) or not raw_values:

@@ -297,16 +297,27 @@ class VoiceSettingsView(discord.ui.View):
         if await self.owned_channel(interaction) is not None:
             await interaction.response.send_modal(VoiceLimitModal(self))
 
-    @discord.ui.button(label="Закрыть / открыть", style=discord.ButtonStyle.secondary, emoji="🔒", row=1)
-    async def toggle_lock(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    @discord.ui.button(
+        label="Закрыть / открыть", style=discord.ButtonStyle.secondary, emoji="🔒", row=1
+    )
+    async def toggle_lock(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         channel = await self.owned_channel(interaction)
         if channel is None:
             return
         overwrite = channel.overwrites_for(channel.guild.default_role)
         locked = overwrite.connect is False
         overwrite.view_channel, overwrite.connect = not locked, not locked
-        await channel.set_permissions(channel.guild.default_role, overwrite=overwrite, reason="Room owner toggled access")
-        await interaction.response.edit_message(embed=self.embed("Комната открыта." if locked else "Комната закрыта для новых участников."), view=self)
+        await channel.set_permissions(
+            channel.guild.default_role, overwrite=overwrite, reason="Room owner toggled access"
+        )
+        await interaction.response.edit_message(
+            embed=self.embed(
+                "Комната открыта." if locked else "Комната закрыта для новых участников."
+            ),
+            view=self,
+        )
 
     @discord.ui.button(label="Разрешить участнику", style=discord.ButtonStyle.success, row=2)
     async def allow_member(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

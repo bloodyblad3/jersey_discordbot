@@ -606,14 +606,16 @@ class VoiceSettingsView(discord.ui.View):
 
     @discord.ui.button(label="Переименовать", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
     async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if await self.owned_channel(interaction) is not None:
+        channel = await self.owned_channel(interaction)
+        if channel is not None or self.channel_id is None:
             if interaction.message is not None:
                 self.set_panel_message(interaction.message)
             await interaction.response.send_modal(VoiceRenameModal(self))
 
     @discord.ui.button(label="Лимит", style=discord.ButtonStyle.primary, emoji="👥", row=1)
     async def limit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if await self.owned_channel(interaction) is not None:
+        channel = await self.owned_channel(interaction)
+        if channel is not None or self.channel_id is None:
             if interaction.message is not None:
                 self.set_panel_message(interaction.message)
             await interaction.response.send_modal(VoiceLimitModal(self))
@@ -625,7 +627,7 @@ class VoiceSettingsView(discord.ui.View):
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         channel = await self.owned_channel(interaction)
-        if channel is None:
+        if channel is None and self.channel_id is not None:
             return
         if channel is None and self.channel_id is None:
             locked = self.is_locked

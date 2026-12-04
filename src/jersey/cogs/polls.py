@@ -239,9 +239,20 @@ class PollBrowserView(discord.ui.View):
             status = "🟢 Активно" if not poll.is_closed else "⚫ Завершено"
             created = int(poll.created_at.timestamp())
             message_id = str(poll.message_id) if poll.message_id is not None else "не опубликовано"
-            lines.append(f"**#{poll.id} · {discord.utils.escape_markdown(poll.title)}**\nСтатус: {status} · Канал: <#{poll.channel_id}>\nАвтор: <@{poll.creator_id}> · Создано: <t:{created}:f>\nID сообщения: `{message_id}`")
-        embed = discord.Embed(title="Голосования сервера", description="\n\n".join(lines) or "Голосования не найдены.", color=JERSEY_RED)
-        embed.set_footer(text=f"Страница {self.page + 1}/{max(1, (len(self.polls) + 4) // 5)} · Всего: {len(self.polls)}")
+            lines.append(
+                f"**#{poll.id} · {discord.utils.escape_markdown(poll.title)}**\n"
+                f"Статус: {status} · Канал: <#{poll.channel_id}>\n"
+                f"Автор: <@{poll.creator_id}> · Создано: <t:{created}:f>\n"
+                f"ID сообщения: `{message_id}`"
+            )
+        embed = discord.Embed(
+            title="Голосования сервера",
+            description="\n\n".join(lines) or "Голосования не найдены.",
+            color=JERSEY_RED,
+        )
+        embed.set_footer(
+            text=f"Страница {self.page + 1}/{max(1, (len(self.polls) + 4) // 5)} · Всего: {len(self.polls)}"
+        )
         return embed
 
     @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary)

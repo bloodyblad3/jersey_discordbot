@@ -16,5 +16,9 @@ def test_role_panel_create_is_generic_embed_without_reaction_mode() -> None:
 def test_role_commands_keep_game_role_and_join_role_management() -> None:
     names = {command.name for command in roles.RolesCommandsCog.__cog_app_commands__}
     assert "roles" in names
-    group = next(command for command in roles.RolesCommandsCog.__cog_app_commands__ if command.name == "roles")
+    group = next(
+        command
+        for command in roles.RolesCommandsCog.__cog_app_commands__
+        if command.name == "roles"
+    )
     assert {command.name for command in group.commands} == {"panel", "game", "join"}

@@ -143,7 +143,14 @@ class VoiceHomeView(discord.ui.View):
     @discord.ui.button(label="Настроить войс", style=discord.ButtonStyle.primary, emoji="⚙️")
     async def settings(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         async with get_session() as session:
-            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.owner_id == self.owner_id))).first()
+            room = (
+                await session.exec(
+                    select(TemporaryVoiceRoom).where(
+                        TemporaryVoiceRoom.owner_id == self.owner_id,
+                        TemporaryVoiceRoom.guild_id == interaction.guild_id,
+                    )
+                )
+            ).first()
         if room is None:
             await interaction.response.edit_message(embed=_voice_embed("Настройки временной комнаты", "У тебя пока нет активной комнаты. Сначала создай её."), view=self)
             return

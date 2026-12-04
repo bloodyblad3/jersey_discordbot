@@ -71,7 +71,15 @@ def test_poll_browser_shows_five_entries_per_page_and_disables_edges() -> None:
     from datetime import UTC, datetime
 
     polls = [
-        jersey.cogs.polls.Poll(guild_id=1, channel_id=2, creator_id=3, title=f"Poll {i}", options_json='["A","B"]', created_at=datetime.now(UTC), id=i)
+        jersey.cogs.polls.Poll(
+            guild_id=1,
+            channel_id=2,
+            creator_id=3,
+            title=f"Poll {i}",
+            options_json='["A","B"]',
+            created_at=datetime.now(UTC),
+            id=i,
+        )
         for i in range(1, 12)
     ]
     view = jersey.cogs.polls.PollBrowserView(polls)

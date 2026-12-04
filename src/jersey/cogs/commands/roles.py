@@ -68,7 +68,13 @@ class RolesCommandsCog(commands.Cog):
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    async def create_role_panel(self, interaction: discord.Interaction, channel: discord.TextChannel, title: str, description: str) -> None:
+    async def create_role_panel(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel,
+        title: str,
+        description: str,
+    ) -> None:
         guild = interaction.guild
         if guild is None or channel.guild.id != guild.id:
             await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
@@ -82,7 +88,14 @@ class RolesCommandsCog(commands.Cog):
         message = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         try:
             async with get_session() as session:
-                session.add(GameRolePanel(guild_id=guild.id, channel_id=channel.id, message_id=message.id, roles_json="[]"))
+                session.add(
+                    GameRolePanel(
+                        guild_id=guild.id,
+                        channel_id=channel.id,
+                        message_id=message.id,
+                        roles_json="[]",
+                    )
+                )
                 await session.commit()
         except Exception:
             await message.delete()

@@ -13,6 +13,9 @@ _SIGNAL_CATEGORIES = frozenset(
         "DATAMINE",
         "GAME_DISCOVERY",
         "UPCOMING_CONTENT",
+        "BUG_FIXES",
+        "KNOWN_ISSUES",
+        "HOTFIX",
     }
 )
 
@@ -134,6 +137,85 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         ),
         re.compile(r"\b(?:патч|баланс)\b.{0,45}\b(?:изменен|усилен|ослаблен|исправлен)", re.I),
     ),
+    "BUG_FIXES": (
+        re.compile(
+            r"\b(?:bug fixes?|bugfix(?:es)?|fixed|resolved|patched|addressed|"
+            r"hotfixed|mitigated)\b.{0,75}\b"
+            r"(?:bugs?|glitches?|exploits?|crashes?|issues?|errors?|disconnects?|"
+            r"matchmaking|login|servers?|performance|fps|stuttering)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:bugs?|glitches?|exploits?|crashes?|issues?|errors?|disconnects?|"
+            r"matchmaking|login|servers?|performance|fps|stuttering)\b"
+            r".{0,75}\b(?:fixed|resolved|patched|addressed|hotfixed|mitigated)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:bug fixes?|bugfix(?:es)?|fixes?)\b.{0,65}\b"
+            r"(?:in|with|included in|part of)\s+(?:the\s+)?"
+            r"(?:patch|hotfix|update|build|version)\s*(?:v|#)?\d*(?:\.\d+){0,3}\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:critical|major|game[- ]breaking|serious|reproducible)\b"
+            r".{0,35}\b(?:bug|glitch|exploit|crash|issue)\b"
+            r".{0,55}\b(?:found|discovered|confirmed|introduced|affecting)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:bug|glitch|exploit|crash|issue)\b.{0,55}\b"
+            r"(?:found in the latest|discovered in the latest|confirmed in|"
+            r"introduced in the latest|affecting ranked|breaking matchmaking)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:исправлен[а-я]*|исправлени[ея]|устранен[а-я]*|починен[а-я]*)\b"
+            r".{0,55}\b(?:ошибк[а-я]*|баг[а-я]*|вылет[а-я]*|эксплойт[а-я]*)\b",
+            re.I,
+        ),
+    ),
+    "KNOWN_ISSUES": (
+        re.compile(
+            r"\b(?:known issues?|developers? (?:are )?aware|studio is aware|"
+            r"acknowledge(?:d|s)?|under investigation|investigating|working on a fix|"
+            r"temporary workaround)\b.{0,90}\b"
+            r"(?:bugs?|glitches?|crashes?|issues?|errors?|disconnects?|"
+            r"matchmaking|login|servers?|performance|fps)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:bugs?|glitches?|crashes?|issues?|errors?|disconnects?|"
+            r"matchmaking|login|servers?|performance|fps)\b.{0,90}\b"
+            r"(?:known issue|being investigated|acknowledged by|developers? are aware|"
+            r"studio is aware|workaround|being worked on)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:известн[а-я]* проблем[а-я]*|разработчик[и]?\s+знают|"
+            r"проблем[а-я]* расследуется|работают над исправлением)\b",
+            re.I,
+        ),
+    ),
+    "HOTFIX": (
+        re.compile(
+            r"\b(?:hotfix(?:es)?|hot[- ]?patch|emergency maintenance|"
+            r"out[- ]of[- ]band update)\b.{0,70}\b"
+            r"(?:released|deployed|live|available|fix(?:es|ed)?|address(?:es|ed)?|"
+            r"servers?|crashes?|bugs?|issues?|balance|changes?)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:released|deployed|live|available)\b.{0,60}\b"
+            r"(?:hotfix(?:es)?|hot[- ]?patch)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:аварийн[а-я]*|срочн[а-я]*)\b.{0,45}\b"
+            r"(?:исправлен[а-я]*|обновлени[ея]|обслуживани[ея])\b",
+            re.I,
+        ),
+    ),
     "LEAK": (
         re.compile(
             r"\b(?:leaks?|leaked|leaking)\b.{0,65}\b"
@@ -226,10 +308,12 @@ _GAME_CONTEXT = re.compile(
     r"\b(game|gaming|gameplay|character|hero|operator|agent|weapon|item|map|mode|"
     r"mechanic|season|battle pass|dlc|expansion|boss|quest|event|server|patch|"
     r"update|build|version|devs?|developers?|studio|roster|skin|ability|perk|"
-    r"loadout|ranked|matchmaking|loot|raid|dungeon|files?|assets?|datamine|"
-    r"datamined|version)\b|"
+    r"loadout|ranked|loot|raid|dungeon|files?|assets?|datamine|datamined|"
+    r"bug|bugs|issue|issues|glitch|exploit|crash|hotfix|matchmaking|"
+    r"performance|fps|disconnect|login|error|stutter)\b|"
     r"\b(игр[ауы]|персонаж|геро[йя]|оружие|карта|режим|обновлени[ея]|"
-    r"патч|сезон|разработчик|файл[а-я]*|датамайн[а-я]*)\b",
+    r"патч|сезон|разработчик|файл[а-я]*|датамайн[а-я]*|ошибк[а-я]*|"
+    r"баг[а-я]*|вылет[а-я]*|исправлени[ея]|проблем[а-я]*)\b",
     re.I,
 )
 
@@ -237,10 +321,14 @@ _CONTENT_OBJECT = re.compile(
     r"\b(characters?|hero(?:es)?|operators?|agents|weapons?|items?|maps?|arenas?|"
     r"modes?|mechanics?|events?|seasons?|skins?|abilities|perks|bosses?|"
     r"raids?|dungeons?|expansions?|dlc|battle pass|roadmap|voice lines?|"
-    r"assets?|files?|strings?|models?|textures?|release date|version\s*"
-    r"(?:v|#)?\s*\d+(?:\.\d+){0,3}|(?:game\s+)?(?:update|patch|build))\b|"
+    r"assets?|files?|strings?|models?|textures?|release date|bugs?|glitches?|"
+    r"exploits?|crashes?|issues?|errors?|disconnects?|matchmaking|login|servers?|"
+    r"performance|fps|stuttering|hotfixes?|version\s*"
+    r"(?:v|#)?\s*\d+(?:\.\d+){0,3}|(?:game\s+)?"
+    r"(?:update|patch|build))\b|"
     r"\b(персонаж[а-я]*|геро[йя]|оружи[ея]|карт[ауы]|режим[а-я]*|"
-    r"сезон[а-я]*|файл[а-я]*|обновлени[ея]|патч)\b",
+    r"сезон[а-я]*|файл[а-я]*|обновлени[ея]|патч|ошибк[а-я]*|баг[а-я]*|"
+    r"вылет[а-я]*|проблем[а-я]*|исправлени[ея])\b",
     re.I,
 )
 
@@ -250,9 +338,12 @@ _NEWS_ACTION = re.compile(
     r"arriv(?:e|es|ed)|coming|dropping|go(?:es)? live|available|added|"
     r"introduc(?:ed|es)|includes?|contains?|found|discovered|uncovered|"
     r"extracted|dumped|datamined|leaked|buffed|nerfed|reworked|adjusted|"
-    r"changed|changes|fix(?:ed|es)?|tuning|published|listed|details?|appears?)\b|"
+    r"changed|changes|fix(?:ed|es)?|resolved|patched|addressed|investigating|"
+    r"acknowledged|aware|workaround|mitigated|hotfixed|rolled back|tuning|"
+    r"published|listed|details?|appears?)\b|"
     r"\b(подтвердил[аи]?|объявил[аи]?|показал[аи]?|выпустил[аи]?|"
-    r"добавил[аи]?|найден[а-я]*|обнаружен[а-я]*|изменен[а-я]*)\b",
+    r"добавил[аи]?|найден[а-я]*|обнаружен[а-я]*|изменен[а-я]*|"
+    r"исправлен[а-я]*|устранен[а-я]*|починен[а-я]*)\b",
     re.I,
 )
 
@@ -293,7 +384,18 @@ _OFFICIAL_AUTHOR = re.compile(
     r"\b(official|devs?|developers?|studio|publisher|community manager|verified)\b",
     re.I,
 )
-_HARD_EVIDENCE = frozenset({"OFFICIAL_NEWS", "PATCH_NOTES", "LEAK", "DATAMINE", "GAME_DISCOVERY"})
+_HARD_EVIDENCE = frozenset(
+    {
+        "OFFICIAL_NEWS",
+        "PATCH_NOTES",
+        "LEAK",
+        "DATAMINE",
+        "GAME_DISCOVERY",
+        "BUG_FIXES",
+        "KNOWN_ISSUES",
+        "HOTFIX",
+    }
+)
 
 
 class FeedEntryLike(typing.Protocol):
@@ -358,6 +460,28 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     if "ANNOUNCEMENT" in category_hits and not content_object:
         category_hits.discard("ANNOUNCEMENT")
 
+    # Known-issue announcements are important only when tied to an official source.
+    # A generic player complaint must not become news solely because it says "bug".
+    has_official_issue_source = official_author or bool(
+        re.search(
+            r"\b(?:developers?|devs?|studio|publisher|official support|support team|community team)\b",
+            searchable,
+            re.I,
+        )
+    )
+    if "KNOWN_ISSUES" in category_hits and not has_official_issue_source:
+        category_hits.discard("KNOWN_ISSUES")
+
+    # A shipped hotfix is a concrete game update even when the title omits "patch notes".
+    if "HOTFIX" in category_hits:
+        category_hits.add("UPDATE")
+        if re.search(
+            r"\b(?:fix|fixed|fixes|bugs?|issues?|crashes?|balance|changes?)\b",
+            searchable,
+            re.I,
+        ):
+            category_hits.add("PATCH_NOTES")
+
     # Versioned updates and specific balance changes are useful evidence even
     # when a poster uses a short or conversational headline.
     if (
@@ -391,6 +515,19 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
             category_hits.add("PATCH_NOTES")
         if re.search(r"\b(game update|updates?)\b", flair):
             category_hits.add("UPDATE")
+
+    # Serious, reproducible bugs and exploits are actionable discoveries even
+    # when a post does not describe a shipped fix yet.
+    if (
+        re.search(
+            r"\b(?:critical|major|game[- ]breaking|serious|reproducible)\b"
+            r".{0,35}\b(?:bug|glitch|exploit|crash|issue)\b",
+            searchable,
+            re.I,
+        )
+        and news_action
+    ):
+        category_hits.add("BUG_FIXES")
 
     # A known official account plus a factual update is meaningful even when
     # the headline is conversational (for example, "A new map is coming").

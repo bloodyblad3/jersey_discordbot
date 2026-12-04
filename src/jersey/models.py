@@ -77,7 +77,7 @@ class Poll(SQLModel, table=True):
     allow_multiple: bool = Field(default=False)
     ends_at: datetime | None = Field(default=None, index=True)
     is_closed: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class PollVote(SQLModel, table=True):
@@ -121,4 +121,4 @@ class TemporaryVoiceRoom(SQLModel, table=True):
     channel_id: int = Field(primary_key=True)
     guild_id: int = Field(index=True)
     owner_id: int
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

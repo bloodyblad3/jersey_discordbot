@@ -13,6 +13,7 @@ dependencies = [
     "pydantic-settings>=2.7",
     "python-dotenv>=1.0",
     "sentry-sdk>=2.20",
+    "tzdata>=2026.6",
 ]
 
 [dependency-groups]

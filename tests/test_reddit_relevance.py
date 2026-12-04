@@ -192,3 +192,76 @@ def test_non_english_game_update_context_is_supported() -> None:
     )
     assert result.relevant
     assert "OFFICIAL_NEWS" in result.categories
+
+
+@pytest.mark.parametrize(
+    ("title", "summary", "category"),
+    [
+        (
+            "Hotfix deployed to fix login crashes",
+            "The emergency patch resolves repeated disconnects.",
+            "HOTFIX",
+        ),
+        (
+            "Patch 3.2 fixes major matchmaking bugs",
+            "The update resolves a reproducible queue error.",
+            "BUG_FIXES",
+        ),
+        (
+            "Bug fixes included in update 3.2",
+            "The release also improves stability.",
+            "BUG_FIXES",
+        ),
+        (
+            "Developers acknowledge known server issues",
+            "The studio is investigating login failures and connection drops.",
+            "KNOWN_ISSUES",
+        ),
+        (
+            "Critical exploit discovered in the latest build",
+            "The bug allows players to duplicate ranked rewards.",
+            "BUG_FIXES",
+        ),
+        (
+            "Emergency maintenance and hotfix are now live",
+            "The developers patched server crashes after the latest update.",
+            "HOTFIX",
+        ),
+        (
+            "Исправление ошибок и вылетов в новом патче",
+            "Разработчики устранили проблему с подключением.",
+            "BUG_FIXES",
+        ),
+    ],
+)
+def test_classifies_bug_fixes_known_issues_and_hotfixes(
+    title: str, summary: str, category: str
+) -> None:
+    result = classify_entry(entry(title, summary))
+    assert result.relevant
+    assert category in result.categories
+
+
+def test_summary_only_official_known_issue_is_retained() -> None:
+    result = classify_entry(
+        entry(
+            "Status update",
+            "The developers are aware of a known issue causing crashes and are investigating a fix.",
+        )
+    )
+    assert result.relevant
+    assert "KNOWN_ISSUES" in result.categories
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Has anyone else found this weird bug?",
+        "Bug report: my game crashed once",
+        "I think matchmaking is broken",
+        "This glitch is annoying",
+    ],
+)
+def test_ordinary_player_bug_reports_are_not_automatically_news(title: str) -> None:
+    result = classify_entry(entry(title))
+    assert not result.relevant

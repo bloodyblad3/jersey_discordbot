@@ -67,7 +67,7 @@ def build_poll_embed(
     if closed:
         embed.add_field(name="Статус", value="Голосование завершено", inline=True)
     elif ends_at is not None:
-        timestamp = int(ends_at.replace(tzinfo=UTC).timestamp())
+        timestamp = int(ends_at.timestamp())
         embed.add_field(name="Завершение", value=f"<t:{timestamp}:R>", inline=True)
     else:
         embed.add_field(name="Статус", value="Без ограничения по времени", inline=True)
@@ -136,7 +136,7 @@ class PollSelect(discord.ui.Select):
                     await send_embed(interaction, self.bot, "Это голосование больше не найдено.")
                     return
 
-                now = datetime.now(UTC).replace(tzinfo=None)
+                now = datetime.now(UTC)
                 if poll.is_closed or (poll.ends_at is not None and poll.ends_at <= now):
                     if not poll.is_closed:
                         poll.is_closed = True
@@ -276,7 +276,7 @@ class PollsCog(commands.Cog):
             return
 
         ends_at = (
-            datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=duration_hours)
+            datetime.now(UTC) + timedelta(hours=duration_hours)
             if duration_hours > 0
             else None
         )
@@ -387,7 +387,7 @@ class PollsCog(commands.Cog):
 
     @tasks.loop(seconds=30)
     async def expire_due_polls(self) -> None:
-        now = datetime.now(UTC).replace(tzinfo=None)
+        now = datetime.now(UTC)
         async with get_session() as session:
             polls = (await session.exec(select(Poll))).all()
         due = [

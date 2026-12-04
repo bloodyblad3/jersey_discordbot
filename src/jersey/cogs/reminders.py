@@ -24,17 +24,45 @@ def parse_reminder_time(
     yearly: bool = False,
     now: datetime | None = None,
 ) -> tuple[datetime, datetime]:
-    """Return an aware UTC schedule and a naive local wall time from YYYY-MM-DD HH:MM."""
+    """Return an aware UTC schedule and local wall time.
+
+    Accepted forms: YYYY-MM-DD HH:MM, DD.MM.YYYY HH:MM, YYYY-MM-DD,
+    and DD.MM.YYYY. Date-only values default to 09:00 in the selected timezone.
+    """
     try:
         zone = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError(
             "Неизвестный часовой пояс. Используй IANA, например Europe/Moscow."
         ) from exc
-    try:
-        local = datetime.strptime(value.strip(), "%Y-%m-%d %H:%M")
-    except ValueError as exc:
-        raise ValueError("Дата должна быть в формате YYYY-MM-DD HH:MM.") from exc
+    raw_value = value.strip()
+    local: datetime | None = None
+    date_only_formats = ("%Y-%m-%d", "%d.%m.%Y")
+    date_time_formats = ("%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M")
+
+    for date_format in date_time_formats:
+        try:
+            local = datetime.strptime(raw_value, date_format)
+            break
+        except ValueError:
+            continue
+
+    if local is None:
+        for date_format in date_only_formats:
+            try:
+                local = datetime.strptime(raw_value, date_format).replace(
+                    hour=9,
+                    minute=0,
+                )
+                break
+            except ValueError:
+                continue
+
+    if local is None:
+        raise ValueError(
+            "Дата должна быть в формате DD.MM.YYYY или YYYY-MM-DD; "
+            "также можно указать время: DD.MM.YYYY HH:MM."
+        )
 
     current = now or datetime.now(UTC)
     if current.tzinfo is None or current.utcoffset() is None:

@@ -97,5 +97,5 @@ def test_poll_browser_shows_five_entries_per_page_and_disables_edges() -> None:
 def test_poll_close_command_reports_already_closed_before_success_path() -> None:
     import inspect
 
-    source = inspect.getsource(jersey.cogs.polls.PollsCog.close_poll)
+    source = inspect.getsource(jersey.cogs.polls.PollsCog.close_poll.callback)
     assert source.index("if poll.is_closed") < source.index("poll.is_closed = True")

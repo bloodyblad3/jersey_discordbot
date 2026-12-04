@@ -419,7 +419,7 @@ class PollsCog(commands.Cog):
         polls = sorted(polls, key=keys[order.value], reverse=order.value in {"newest", "id_desc"})
         view = PollBrowserView(polls)
         await interaction.response.send_message(
-            embed=view.build_embed(), view=view if len(polls) > 5 else None, ephemeral=True
+            embed=view.build_embed(), view=view, ephemeral=True
         )
 
     @poll.command(name="close", description="Завершить своё голосование досрочно")

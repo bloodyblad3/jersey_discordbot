@@ -7,7 +7,7 @@ import jersey.cogs.commands.roles as roles
 
 def test_role_panel_create_is_generic_embed_without_reaction_mode() -> None:
     assert not hasattr(roles.RolesCommandsCog, "reaction")
-    source = inspect.getsource(roles.RolesCommandsCog.create_role_panel)
+    source = inspect.getsource(roles.RolesCommandsCog.create_role_panel.callback)
     assert "panel_type" not in source
     assert "GameRolePanel" in source
     assert "ReactionRoleMessage" not in source
@@ -21,4 +21,5 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
         for command in roles.RolesCommandsCog.__cog_app_commands__
         if command.name == "roles"
     )
+    assert isinstance(group, __import__("discord").app_commands.Group)
     assert {command.name for command in group.commands} == {"panel", "game", "join"}

@@ -14,16 +14,21 @@ def test_voice_exposes_member_panel_and_separate_admin_setup() -> None:
     setup = next(command for command in commands if command.name == "voice_setup")
     assert isinstance(voice, app_commands.Command)
     assert isinstance(setup, app_commands.Command)
+    assert setup.default_permissions is not None
     assert setup.default_permissions.administrator
 
 
 def test_voice_home_and_settings_views_are_button_driven() -> None:
     home = temporary_voice.VoiceHomeView(None, 100)  # type: ignore[arg-type]
     settings = temporary_voice.VoiceSettingsView(None, 100)  # type: ignore[arg-type]
-    assert {item.label for item in home.children} == {"Создать временный войс", "Настроить войс"}
-    assert "Назад" in {item.label for item in settings.children}
-    assert "Переименовать" in {item.label for item in settings.children}
-    assert "Лимит" in {item.label for item in settings.children}
+    import discord
+
+    home_labels = {item.label for item in home.children if isinstance(item, discord.ui.Button)}
+    settings_labels = {item.label for item in settings.children if isinstance(item, discord.ui.Button)}
+    assert home_labels == {"Создать временный войс", "Настроить войс"}
+    assert "Назад" in settings_labels
+    assert "Переименовать" in settings_labels
+    assert "Лимит" in settings_labels
 
 
 def test_temporary_voice_model_defaults_to_timezone_aware_created_at() -> None:

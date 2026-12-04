@@ -79,6 +79,9 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         if channel is None:
             return
         target = self.values[0]
+        if not isinstance(target, discord.Member):
+            await interaction.response.send_message("Выбери участника этого сервера.", ephemeral=True)
+            return
         if target.id == self.voice_view.owner_id:
             await interaction.response.send_message("Ты уже владелец этой комнаты.", ephemeral=True)
             return

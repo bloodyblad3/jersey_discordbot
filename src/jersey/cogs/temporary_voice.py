@@ -618,7 +618,7 @@ class TemporaryVoiceCog(commands.Cog):
                 created_at = room.created_at
                 if created_at.tzinfo is None:
                     created_at = created_at.replace(tzinfo=UTC)
-                if datetime.now(timezone.utc) - created_at >= timedelta(minutes=3):
+                if datetime.now(UTC) - created_at >= timedelta(minutes=3):
                     await self._delete_room(channel)
             elif room.owner_id not in {member.id for member in channel.members}:
                 await self._transfer_owner(channel, room, channel.members[0])

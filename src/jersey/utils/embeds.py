@@ -13,7 +13,7 @@ SYSTEMS_FOOTER = "Jersey • Systems"
 
 
 def create_embed(
-    title: str,
+    title: str | None,
     description: str | None = None,
     guild: discord.Guild | None = None,
     color: int = JERSEY_RED,
@@ -22,7 +22,7 @@ def create_embed(
     bot: Bot | None = None,
     footer_text: str = SYSTEMS_FOOTER,
     thumbnail_url: str | None = None,
-    include_bot_thumbnail: bool = True,
+    include_bot_thumbnail: bool = False,
 ) -> discord.Embed:
     """Create a consistently branded Jersey embed using live Discord assets."""
     embed = discord.Embed(title=title, description=description, color=color, url=url)
@@ -58,7 +58,7 @@ async def send_embed(
         elif "Отказано" in clean_description or "недостаточно прав" in clean_description.casefold():
             title = "Доступ запрещён"
         else:
-            title = "Jersey"
+            title = None
     embed = create_embed(
         title=title,
         description=clean_description,

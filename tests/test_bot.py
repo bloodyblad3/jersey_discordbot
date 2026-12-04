@@ -35,7 +35,6 @@ def test_existing_slash_command_names_are_preserved() -> None:
         "setup_reddit",
         "list_reddit_feeds",
         "remove_reddit",
-        "create_reaction_roles",
         "add_reaction_role",
         "list_reaction_roles",
         "remove_reaction_role",

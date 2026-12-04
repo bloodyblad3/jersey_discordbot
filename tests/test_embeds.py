@@ -20,14 +20,14 @@ def _fake_bot() -> Any:
     )
 
 
-def test_default_embed_uses_systems_branding_and_live_bot_avatar() -> None:
+def test_default_embed_uses_systems_branding_without_bot_thumbnail() -> None:
     embed = create_embed("Title", "Description", bot=_fake_bot())
     assert embed.title == "Title"
     assert embed.description == "Description"
     assert embed.color is not None
     assert embed.color.value == JERSEY_RED
     assert embed.footer.text == SYSTEMS_FOOTER
-    assert embed.thumbnail.url == "https://cdn.example.com/bot.png"
+    assert embed.thumbnail is None
 
 
 def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
@@ -84,6 +84,8 @@ async def test_send_embed_uses_initial_ephemeral_response() -> None:
     response.send_message.assert_awaited_once()
     kwargs = response.send_message.await_args.kwargs
     assert kwargs["ephemeral"] is True
+    assert kwargs["embed"].title is None
+    assert kwargs["embed"].thumbnail is None
     assert kwargs["embed"].footer.text == SYSTEMS_FOOTER
 
 

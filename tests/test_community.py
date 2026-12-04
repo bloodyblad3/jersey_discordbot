@@ -29,6 +29,17 @@ def test_community_commands_are_registered() -> None:
     }
 
 
+def test_community_commands_are_registered() -> None:
+    names = {command.name for command in CommunityCog.__cog_app_commands__}
+    assert names == {
+        "set_join_role",
+        "remove_join_role",
+        "create_role_panel",
+        "add_game_role",
+        "remove_game_role",
+    }
+
+
 def test_game_role_view_is_persistent_and_uses_role_ids_as_values() -> None:
     roles = [{"id": 123, "label": "Dota 2"}, {"id": 456, "label": "Deadlock"}]
     view = GameRoleView(None, roles)  # type: ignore[arg-type]

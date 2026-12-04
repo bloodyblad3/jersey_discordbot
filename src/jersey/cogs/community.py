@@ -23,6 +23,14 @@ def _member_role_lock(guild_id: int, member_id: int) -> asyncio.Lock:
     return _MEMBER_ROLE_LOCKS.setdefault(key, asyncio.Lock())
 
 
+def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> str:
+    return (
+        f"Панель создана: {jump_url}\n"
+        f"Message ID: `{message_id}`\n"
+        f"Следующий шаг: {next_step}."
+    )
+
+
 def _role_options(raw: str) -> list[dict[str, str | int]]:
     try:
         value = json.loads(raw)
@@ -55,6 +63,12 @@ class GameRoleSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        reset_view = GameRoleView(
+            self.bot,
+            [{"id": int(option.value), "label": option.label} for option in self.options],
+        )
+        await interaction.response.edit_message(view=reset_view)
+
         guild = interaction.guild
         member = interaction.user
         if guild is None or not isinstance(member, discord.Member):
@@ -112,11 +126,6 @@ class GameRoleSelect(discord.ui.Select):
             )
             message = "❌ Не удалось изменить роль. Попробуйте ещё раз."
 
-        reset_view = GameRoleView(
-            self.bot,
-            [{"id": int(option.value), "label": option.label} for option in self.options],
-        )
-        await interaction.response.edit_message(view=reset_view)
         await send_embed(interaction, self.bot, message)
 
 
@@ -327,9 +336,7 @@ class CommunityCog(commands.Cog):
         await send_embed(
             interaction,
             self.bot,
-            f"Панель создана: {message.jump_url}\n"
-            f"Message ID: `{message.id}`\n"
-            f"Следующий шаг: {next_step}.",
+            _panel_creation_message(message.jump_url, message.id, next_step),
         )
 
     async def _get_panel(

@@ -6,6 +6,7 @@ from jersey.cogs.community import (
     CommunityCog,
     GameRoleView,
     _member_role_lock,
+    _panel_creation_message,
     _role_options,
 )
 
@@ -43,9 +44,23 @@ def test_game_role_view_is_persistent_and_uses_role_ids_as_values() -> None:
     assert [option.value for option in select.options] == ["123", "456"]
 
 
-
 def test_member_role_lock_is_shared_per_member_but_isolated_between_members() -> None:
     first = _member_role_lock(100, 200)
     assert first is _member_role_lock(100, 200)
     assert first is not _member_role_lock(100, 201)
     assert first is not _member_role_lock(101, 200)
+
+
+
+def test_panel_creation_summary_uses_real_line_breaks_and_clear_message_id() -> None:
+    message = _panel_creation_message(
+        "https://discord.com/channels/1/2/3",
+        123,
+        "/add_game_role",
+    )
+    assert message.splitlines() == [
+        "Панель создана: https://discord.com/channels/1/2/3",
+        "Message ID: `123`",
+        "Следующий шаг: /add_game_role.",
+    ]
+    assert "\\n" not in message

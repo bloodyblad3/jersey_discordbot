@@ -12,7 +12,7 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import Reminder
-from jersey.utils.embeds import JERSEY_RED, send_embed
+from jersey.utils.embeds import JERSEY_RED, create_embed, send_embed
 
 log = logging.getLogger(__name__)
 
@@ -193,16 +193,20 @@ class RemindersCog(commands.Cog):
         lines: list[str] = []
         for reminder in reminders:
             timestamp = int(reminder.remind_at.timestamp())
-            repeat = " · ежегодно" if reminder.repeat_yearly else ""
+            repeat = "  ·  🔁 Ежегодно" if reminder.repeat_yearly else ""
             lines.append(
-                f"`#{reminder.id}` **{discord.utils.escape_markdown(reminder.title)}** "
-                f"— <t:{timestamp}:F>{repeat}"
+                f"**#{reminder.id}  ·  {discord.utils.escape_markdown(reminder.title)}**\n"
+                f"🗓️ <t:{timestamp}:F>  ·  <t:{timestamp}:R>{repeat}\n"
+                f"📍 <#{reminder.channel_id}>"
             )
-        embed = discord.Embed(
-            title="Твои напоминания",
-            description="\n".join(lines),
-            color=JERSEY_RED,
+        embed = create_embed(
+            title="⏰  Твои напоминания",
+            description=(
+                f"У тебя **{len(reminders)}** ближайших напоминаний.\n\n"
+                + "\n\n".join(lines)
+            ),
         )
+        embed.set_footer(text="Jersey • Systems  ·  Управление: /remind cancel")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @remind.command(name="cancel", description="Отменить своё напоминание")
@@ -275,11 +279,14 @@ class RemindersCog(commands.Cog):
                 await self._retry_reminder(reminder_id)
                 return
 
-        embed = discord.Embed(
-            title="⏰ Напоминание",
-            description=f"**{discord.utils.escape_markdown(title)}**",
-            color=JERSEY_RED,
+        embed = create_embed(
+            title="⏰  Напоминание",
+            description=(
+                f"**{discord.utils.escape_markdown(title)}**\n\n"
+                "Это событие, которое ты просил не пропустить."
+            ),
         )
+        embed.set_footer(text="Jersey • Systems  ·  Напоминание для тебя")
         try:
             send = getattr(channel, "send", None)
             if send is None:

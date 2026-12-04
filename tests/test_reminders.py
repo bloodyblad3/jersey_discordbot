@@ -58,7 +58,6 @@ def test_reminder_group_exposes_create_list_and_cancel() -> None:
     assert {command.name for command in group.commands} == {"create", "list", "cancel"}
 
 
-
 def test_reminder_rejects_naive_comparison_datetime() -> None:
     with pytest.raises(ValueError, match="now"):
         jersey.cogs.reminders.parse_reminder_time(

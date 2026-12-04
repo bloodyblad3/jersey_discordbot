@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import inspect
 
+import discord
+
 import jersey.cogs.commands.roles as roles
 
 
@@ -21,5 +23,5 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
         for command in roles.RolesCommandsCog.__cog_app_commands__
         if command.name == "roles"
     )
-    assert isinstance(group, __import__("discord").app_commands.Group)
+    assert isinstance(group, discord.app_commands.Group)
     assert {command.name for command in group.commands} == {"panel", "game", "join"}

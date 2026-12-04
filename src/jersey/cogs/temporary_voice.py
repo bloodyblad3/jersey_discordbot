@@ -98,11 +98,12 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         await channel.set_permissions(
             target, overwrite=overwrite, reason="Temporary room owner access settings"
         )
+        voice_state = target.voice
         if (
             not self.allow
-            and isinstance(target, discord.Member)
-            and target.voice
-            and target.voice.channel.id == channel.id
+            and voice_state is not None
+            and voice_state.channel is not None
+            and voice_state.channel.id == channel.id
         ):
             await target.move_to(None, reason="Room owner revoked access")
         message = f"Доступ для {target.mention}: " + ("разрешён." if self.allow else "запрещён.")

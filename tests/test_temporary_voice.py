@@ -59,6 +59,7 @@ def test_voice_cleanup_grants_new_empty_rooms_a_join_grace_period() -> None:
     source = inspect.getsource(temporary_voice.TemporaryVoiceCog.cleanup_rooms.coro)
     assert "timedelta(minutes=3)" in source
 
+
 def test_voice_room_creation_does_not_require_or_force_voice_connection() -> None:
     import inspect
 

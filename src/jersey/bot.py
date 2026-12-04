@@ -24,7 +24,6 @@ EXTENSIONS = (
     "jersey.cogs.polls",
     "jersey.cogs.reminders",
     "jersey.cogs.temporary_voice",
-
 )
 
 

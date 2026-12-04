@@ -217,8 +217,7 @@ class VoiceHomeView(discord.ui.View):
                     existing_view.is_locked = (
                         existing_channel.overwrites_for(guild.default_role).connect is False
                     )
-                    existing_view.allow_member.disabled = existing_view.is_locked
-                    existing_view.deny_member.disabled = existing_view.is_locked
+                    existing_view.sync_access_buttons()
                     existing_view.allowed_user_ids = {
                         target.id
                         for target, overwrite in existing_channel.overwrites.items()
@@ -344,8 +343,7 @@ class VoiceHomeView(discord.ui.View):
         )
         if preferences is not None:
             settings_view.is_locked = preferences.is_locked
-            settings_view.allow_member.disabled = preferences.is_locked
-            settings_view.deny_member.disabled = preferences.is_locked
+            settings_view.sync_access_buttons()
             try:
                 settings_view.allowed_user_ids = {
                     int(user_id)
@@ -775,8 +773,7 @@ class TemporaryVoiceCog(commands.Cog):
                 view.is_locked = (
                     room_channel.overwrites_for(room_channel.guild.default_role).connect is False
                 )
-                view.allow_member.disabled = view.is_locked
-                view.deny_member.disabled = view.is_locked
+                view.sync_access_buttons()
                 view.allowed_user_ids = {
                     target.id
                     for target, overwrite in room_channel.overwrites.items()

@@ -36,9 +36,12 @@ class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"
         if channel is None:
             return
         await channel.edit(name=str(self.name).strip(), reason="Room owner renamed temporary voice")
-        await interaction.response.edit_message(
-            embed=self.voice_view.embed("Название комнаты обновлено."), view=self.voice_view
-        )
+        await interaction.response.defer()
+        if self.voice_view.message is not None:
+            await self.voice_view.message.edit(
+                embed=self.voice_view.embed("Название комнаты обновлено."),
+                view=self.voice_view,
+            )
 
 
 class VoiceLimitModal(discord.ui.Modal, title="Лимит участников"):
@@ -63,9 +66,11 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
             await interaction.response.send_message("Укажи число от 0 до 99.", ephemeral=True)
             return
         await channel.edit(user_limit=limit, reason="Room owner changed user limit")
-        await interaction.response.edit_message(
-            embed=self.voice_view.embed("Лимит обновлён."), view=self.voice_view
-        )
+        await interaction.response.defer()
+        if self.voice_view.message is not None:
+            await self.voice_view.message.edit(
+                embed=self.voice_view.embed("Лимит обновлён."), view=self.voice_view
+            )
 
 
 class VoiceMemberSelect(discord.ui.UserSelect):

@@ -66,7 +66,6 @@ class OwnerCommandsCog(commands.Cog):
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-
     @bot_group.command(name="ping", description="Проверить задержку Discord")
     async def ping(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):

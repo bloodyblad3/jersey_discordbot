@@ -226,9 +226,7 @@ class CommunityCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         async with get_session() as session:
             config = (
-                await session.exec(
-                    select(GuildJoinRole).where(GuildJoinRole.guild_id == guild.id)
-                )
+                await session.exec(select(GuildJoinRole).where(GuildJoinRole.guild_id == guild.id))
             ).first()
             if config is not None:
                 await session.delete(config)
@@ -477,9 +475,7 @@ class CommunityCog(commands.Cog):
         async with get_session() as session:
             stored = (
                 await session.exec(
-                    select(GameRolePanel).where(
-                        GameRolePanel.message_id == panel.message_id
-                    )
+                    select(GameRolePanel).where(GameRolePanel.message_id == panel.message_id)
                 )
             ).first()
             if stored is not None:

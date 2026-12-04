@@ -654,6 +654,7 @@ class VoiceSettingsView(discord.ui.View):
         channel = await self.owned_channel(interaction)
         if channel is None and self.channel_id is not None:
             return
+        await self.check_state(interaction)
         if channel is None and self.channel_id is None:
             locked = self.is_locked
             self.is_locked = not locked

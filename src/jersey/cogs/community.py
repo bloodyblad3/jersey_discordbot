@@ -253,7 +253,7 @@ class CommunityCog(commands.Cog):
         channel: discord.TextChannel,
         panel_type: app_commands.Choice[str],
         title: str = "Выбери свои роли",
-        description: str = "Выбери нужную игру или роль в меню сообщения.",
+        description: str = "Выбери интересующие тебя роли с помощью элементов под сообщением.",
     ) -> None:
         guild = interaction.guild
         if guild is None or channel.guild.id != guild.id:

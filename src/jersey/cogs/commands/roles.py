@@ -143,8 +143,7 @@ class RolesCommandsCog(commands.Cog):
             await send_embed(
                 interaction,
                 self.bot,
-                "Панель не найдена. Создайте её через /roles panel create "
-                "с типом «Выпадающее меню».",
+                "Сообщение не найдено. Сначала создайте Embed через /roles panel create.",
             )
             return
 

@@ -374,7 +374,8 @@ class CommunityCog(commands.Cog):
             await send_embed(
                 interaction,
                 self.bot,
-                "Панель не найдена. Создайте её через /create_role_panel с типом «Выпадающее меню».",
+                "Панель не найдена. Создайте её через /create_role_panel "
+                "с типом «Выпадающее меню».",
             )
             return
 

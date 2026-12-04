@@ -188,6 +188,19 @@ class VoiceHomeView(discord.ui.View):
                 existing_channel = guild.get_channel(existing_room.channel_id)
                 if isinstance(existing_channel, discord.VoiceChannel):
                     existing_view = VoiceSettingsView(self.bot, member.id, existing_channel.id)
+                    existing_view.is_locked = (
+                        existing_channel.overwrites_for(guild.default_role).connect is False
+                    )
+                    existing_view.allow_member.disabled = existing_view.is_locked
+                    existing_view.deny_member.disabled = existing_view.is_locked
+                    existing_view.allowed_user_ids = {
+                        target.id
+                        for target, overwrite in existing_channel.overwrites.items()
+                        if isinstance(target, discord.Member)
+                        and overwrite.connect is True
+                        and target.id != member.id
+                    }
+                    existing_view.list_allowed.disabled = not existing_view.allowed_user_ids
                     if interaction.message is not None:
                         existing_view.set_panel_message(interaction.message)
                     await interaction.edit_original_response(

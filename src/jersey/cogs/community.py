@@ -35,11 +35,7 @@ def _selected_role_id(interaction_data: dict[str, object] | None) -> int | None:
 
 
 def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> str:
-    return (
-        f"Панель создана: {jump_url}\n"
-        f"Message ID: `{message_id}`\n"
-        f"Следующий шаг: {next_step}."
-    )
+    return f"Панель создана: {jump_url}\nMessage ID: `{message_id}`\nСледующий шаг: {next_step}."
 
 
 def _role_options(raw: str) -> list[dict[str, str | int]]:

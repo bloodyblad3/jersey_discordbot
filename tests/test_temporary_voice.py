@@ -116,7 +116,6 @@ def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
     }
 
 
-
 def test_voice_preferences_persist_room_defaults() -> None:
     from jersey.models import VoicePreferences
 
@@ -138,11 +137,7 @@ def test_voice_settings_buttons_follow_figma_grouping() -> None:
     import discord
 
     view = temporary_voice.VoiceSettingsView(None, 100, 200)  # type: ignore[arg-type]
-    buttons = {
-        item.label: item
-        for item in view.children
-        if isinstance(item, discord.ui.Button)
-    }
+    buttons = {item.label: item for item in view.children if isinstance(item, discord.ui.Button)}
     assert buttons["Назад"].row == 0
     assert buttons["Присоединиться"].row == 0
     assert buttons["Переименовать"].row == 1

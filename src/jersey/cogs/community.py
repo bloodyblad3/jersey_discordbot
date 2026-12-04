@@ -305,6 +305,7 @@ class CommunityCog(commands.Cog):
             interaction,
             self.bot,
             f"Панель создана: {message.jump_url}\n"
+            f"Message ID: `{message.id}`\n"
             "Добавь игры командой /add_game_role.",
         )
 

@@ -334,7 +334,7 @@ class VoiceHomeView(discord.ui.View):
         await interaction.edit_original_response(
             embed=settings_view.embed(
                 f"Комната создана: {channel.mention}. "
-                "Нажми «Присоединиться», если ты уже находишься в другом голосовом канале. "
+                "Нажми «Подключиться», если ты уже находишься в другом голосовом канале. "
                 "Если ты не подключён к голосу, открой канал по ссылке выше."
             ),
             view=settings_view,
@@ -507,7 +507,7 @@ class VoiceSettingsView(discord.ui.View):
         )
 
     @discord.ui.button(
-        label="Присоединиться",
+        label="Подключиться",
         style=discord.ButtonStyle.success,
         emoji="🎧",
         row=0,

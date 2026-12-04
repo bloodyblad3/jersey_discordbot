@@ -74,3 +74,39 @@ def test_voice_panel_uses_bot_message_fetch_for_modal_updates() -> None:
     source = inspect.getsource(temporary_voice.VoiceSettingsView)
     assert "channel.fetch_message(self.panel_message_id)" in source
     assert "interaction.followup.send" in source
+
+
+def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
+    import discord
+
+    home_without_room = temporary_voice.VoiceHomeView(None, 100)
+    settings_button = next(
+        item for item in home_without_room.children
+        if isinstance(item, discord.ui.Button) and item.label == "Настроить войс"
+    )
+    assert settings_button.disabled
+
+    home_with_room = temporary_voice.VoiceHomeView(None, 100, has_room=True)
+    settings_button = next(
+        item for item in home_with_room.children
+        if isinstance(item, discord.ui.Button) and item.label == "Настроить войс"
+    )
+    assert not settings_button.disabled
+
+    disconnected = temporary_voice.VoiceSettingsView(None, 100, 200)
+    join_button = next(
+        item for item in disconnected.children
+        if isinstance(item, discord.ui.Button) and item.label == "Присоединиться"
+    )
+    assert join_button.disabled
+
+    connected = temporary_voice.VoiceSettingsView(None, 100, 200, join_enabled=True)
+    join_button = next(
+        item for item in connected.children
+        if isinstance(item, discord.ui.Button) and item.label == "Присоединиться"
+    )
+    assert not join_button.disabled
+
+    assert "Список разрешённых" in {
+        item.label for item in connected.children if isinstance(item, discord.ui.Button)
+    }

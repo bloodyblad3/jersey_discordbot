@@ -64,7 +64,6 @@ class GameRolePanel(SQLModel, table=True):
     roles_json: str = Field(default="[]")
 
 
-
 class Poll(SQLModel, table=True):
     __tablename__: ClassVar[str] = "polls"
 
@@ -83,9 +82,7 @@ class Poll(SQLModel, table=True):
 
 class PollVote(SQLModel, table=True):
     __tablename__: ClassVar[str] = "poll_votes"
-    __table_args__ = (
-        UniqueConstraint("poll_id", "user_id", name="uq_poll_vote_user"),
-    )
+    __table_args__ = (UniqueConstraint("poll_id", "user_id", name="uq_poll_vote_user"),)
 
     id: int | None = Field(default=None, primary_key=True)
     poll_id: int = Field(index=True)

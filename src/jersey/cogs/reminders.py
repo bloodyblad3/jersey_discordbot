@@ -28,7 +28,9 @@ def parse_reminder_time(
     try:
         zone = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise ValueError("Неизвестный часовой пояс. Используй IANA, например Europe/Moscow.") from exc
+        raise ValueError(
+            "Неизвестный часовой пояс. Используй IANA, например Europe/Moscow."
+        ) from exc
     try:
         local = datetime.strptime(value.strip(), "%Y-%m-%d %H:%M")
     except ValueError as exc:
@@ -93,12 +95,17 @@ class RemindersCog(commands.Cog):
         if guild is None:
             await send_embed(interaction, self.bot, "Напоминания доступны только на сервере.")
             return
-        if not isinstance(target, (discord.TextChannel, discord.Thread)) or target.guild.id != guild.id:
+        if (
+            not isinstance(target, (discord.TextChannel, discord.Thread))
+            or target.guild.id != guild.id
+        ):
             await send_embed(interaction, self.bot, "Выбери текстовый канал этого сервера.")
             return
         clean_title = title.strip()
         if not clean_title or len(clean_title) > 180:
-            await send_embed(interaction, self.bot, "Название должно содержать от 1 до 180 символов.")
+            await send_embed(
+                interaction, self.bot, "Название должно содержать от 1 до 180 символов."
+            )
             return
         try:
             due, local = parse_reminder_time(when, timezone, yearly=yearly)
@@ -188,7 +195,9 @@ class RemindersCog(commands.Cog):
                 interaction.user.guild_permissions.manage_guild
             )
             if reminder.user_id != interaction.user.id and not is_admin:
-                await send_embed(interaction, self.bot, "Отменить чужое напоминание может только администратор.")
+                await send_embed(
+                    interaction, self.bot, "Отменить чужое напоминание может только администратор."
+                )
                 return
             await session.delete(reminder)
             await session.commit()

@@ -17,10 +17,7 @@ def test_poll_options_require_two_to_ten_distinct_choices() -> None:
 
 
 def test_poll_group_exposes_creation_and_close_commands() -> None:
-    groups = {
-        command.name: command
-        for command in jersey.cogs.polls.PollsCog.__cog_app_commands__
-    }
+    groups = {command.name: command for command in jersey.cogs.polls.PollsCog.__cog_app_commands__}
     assert "poll" in groups
     assert {command.name for command in groups["poll"].commands} == {"create", "close"}
 

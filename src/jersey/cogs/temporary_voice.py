@@ -41,6 +41,18 @@ class TemporaryVoiceCog(commands.Cog):
         if guild is None or lobby.guild.id != guild.id or category.guild.id != guild.id:
             await send_embed(interaction, self.bot, "Выбери lobby и категорию этого сервера.")
             return
+        bot_member = guild.me
+        if (
+            bot_member is None
+            or not bot_member.guild_permissions.manage_channels
+            or not bot_member.guild_permissions.move_members
+        ):
+            await send_embed(
+                interaction,
+                self.bot,
+                "Боту нужны разрешения Manage Channels и Move Members.",
+            )
+            return
         async with get_session() as session:
             config = (
                 await session.exec(
@@ -97,11 +109,15 @@ class TemporaryVoiceCog(commands.Cog):
         guild = interaction.guild
         member = interaction.user
         if guild is None or not isinstance(member, discord.Member) or member.voice is None:
-            await send_embed(interaction, self.bot, "Сначала зайди в свою временную голосовую комнату.")
+            await send_embed(
+                interaction, self.bot, "Сначала зайди в свою временную голосовую комнату."
+            )
             return None
         channel = member.voice.channel
         if not isinstance(channel, discord.VoiceChannel):
-            await send_embed(interaction, self.bot, "Эта команда работает только в обычной голосовой комнате.")
+            await send_embed(
+                interaction, self.bot, "Эта команда работает только в обычной голосовой комнате."
+            )
             return None
         async with get_session() as session:
             room = (
@@ -113,10 +129,14 @@ class TemporaryVoiceCog(commands.Cog):
                 )
             ).first()
         if room is None:
-            await send_embed(interaction, self.bot, "Этот канал не является временной комнатой Jersey.")
+            await send_embed(
+                interaction, self.bot, "Этот канал не является временной комнатой Jersey."
+            )
             return None
         if room.owner_id != member.id:
-            await send_embed(interaction, self.bot, "Настраивать эту комнату может только её владелец.")
+            await send_embed(
+                interaction, self.bot, "Настраивать эту комнату может только её владелец."
+            )
             return None
         return channel, room
 
@@ -143,7 +163,9 @@ class TemporaryVoiceCog(commands.Cog):
             return
         clean_name = name.strip()
         if not clean_name or len(clean_name) > 100:
-            await send_embed(interaction, self.bot, "Название должно содержать от 1 до 100 символов.")
+            await send_embed(
+                interaction, self.bot, "Название должно содержать от 1 до 100 символов."
+            )
             return
         channel, _ = owned
         await channel.edit(name=clean_name, reason="Temporary voice room owner renamed channel")
@@ -164,7 +186,9 @@ class TemporaryVoiceCog(commands.Cog):
             overwrite=overwrite,
             reason="Temporary voice room owner locked channel",
         )
-        await send_embed(interaction, self.bot, "🔒 Комната закрыта. Разрешённые участники сохраняют доступ.")
+        await send_embed(
+            interaction, self.bot, "🔒 Комната закрыта. Разрешённые участники сохраняют доступ."
+        )
 
     @voice.command(name="unlock", description="Открыть комнату всем участникам сервера")
     @app_commands.guild_only()
@@ -201,7 +225,11 @@ class TemporaryVoiceCog(commands.Cog):
             overwrite=overwrite,
             reason="Temporary voice room owner allowed member",
         )
-        await send_embed(interaction, self.bot, f"✅ {member.mention} теперь может видеть комнату и входить в неё.")
+        await send_embed(
+            interaction,
+            self.bot,
+            f"✅ {member.mention} теперь может видеть комнату и входить в неё.",
+        )
 
     @voice.command(name="deny", description="Запретить участнику вход в свою комнату")
     @app_commands.guild_only()
@@ -221,9 +249,17 @@ class TemporaryVoiceCog(commands.Cog):
             overwrite=overwrite,
             reason="Temporary voice room owner denied member",
         )
-        if member.voice is not None and member.voice.channel and member.voice.channel.id == channel.id:
+        if (
+            member.voice is not None
+            and member.voice.channel
+            and member.voice.channel.id == channel.id
+        ):
             await member.move_to(None, reason="Temporary voice room owner denied access")
-        await send_embed(interaction, self.bot, f"🚫 {member.mention} больше не может входить в комнату.")
+        await send_embed(
+            interaction,
+            self.bot,
+            f"🚫 {member.mention} больше не может входить в комнату.",
+        )
 
     @commands.Cog.listener()
     async def on_voice_state_update(
@@ -258,10 +294,20 @@ class TemporaryVoiceCog(commands.Cog):
         category = guild.get_channel(config.category_id)
         bot_member = guild.me
         if not isinstance(category, discord.CategoryChannel):
-            log.warning("Temporary voice category %s is missing in guild %s", config.category_id, guild.id)
+            log.warning(
+                "Temporary voice category %s is missing in guild %s",
+                config.category_id,
+                guild.id,
+            )
             return
-        if bot_member is None or not bot_member.guild_permissions.manage_channels or not bot_member.guild_permissions.move_members:
-            log.warning("Bot needs Manage Channels and Move Members to create temporary voice rooms")
+        if (
+            bot_member is None
+            or not bot_member.guild_permissions.manage_channels
+            or not bot_member.guild_permissions.move_members
+        ):
+            log.warning(
+                "Bot needs Manage Channels and Move Members to create temporary voice rooms"
+            )
             return
 
         overwrites = {
@@ -311,7 +357,9 @@ class TemporaryVoiceCog(commands.Cog):
                 except discord.HTTPException:
                     log.exception("Could not remove incomplete voice room %s", channel.id)
 
-    async def _handle_room_leave(self, member: discord.Member, channel: discord.VoiceChannel) -> None:
+    async def _handle_room_leave(
+        self, member: discord.Member, channel: discord.VoiceChannel
+    ) -> None:
         async with get_session() as session:
             room = (
                 await session.exec(
@@ -323,7 +371,7 @@ class TemporaryVoiceCog(commands.Cog):
             ).first()
         if room is None:
             return
-        remaining = list(channel.members)
+        remaining = [voice_member for voice_member in channel.members if voice_member.id != member.id]
         if not remaining:
             await self._delete_room(channel)
             return

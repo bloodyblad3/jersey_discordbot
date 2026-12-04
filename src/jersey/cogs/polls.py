@@ -131,9 +131,7 @@ class PollSelect(discord.ui.Select):
 
         async with _poll_lock(self.poll_id):
             async with get_session() as session:
-                poll = (
-                    await session.exec(select(Poll).where(Poll.id == self.poll_id))
-                ).first()
+                poll = (await session.exec(select(Poll).where(Poll.id == self.poll_id))).first()
                 if poll is None:
                     await send_embed(interaction, self.bot, "Это голосование больше не найдено.")
                     return
@@ -160,7 +158,11 @@ class PollSelect(discord.ui.Select):
                     return
 
                 if not poll.allow_multiple and len(selected) != 1:
-                    await send_embed(interaction, self.bot, "В этом голосовании можно выбрать только один вариант.")
+                    await send_embed(
+                        interaction,
+                        self.bot,
+                        "В этом голосовании можно выбрать только один вариант.",
+                    )
                     return
 
                 vote = (
@@ -202,7 +204,9 @@ class PollSelect(discord.ui.Select):
                 )
 
         await interaction.response.edit_message(embed=embed, view=next_view)
-        await send_embed(interaction, self.bot, "✅ Твой голос учтён. Его можно изменить в любой момент.")
+        await send_embed(
+            interaction, self.bot, "✅ Твой голос учтён. Его можно изменить в любой момент."
+        )
 
 
 class PollView(discord.ui.View):
@@ -225,9 +229,7 @@ class PollsCog(commands.Cog):
 
     async def cog_load(self) -> None:
         async with get_session() as session:
-            active = (
-                await session.exec(select(Poll).where(Poll.is_closed.is_(False)))
-            ).all()
+            active = (await session.exec(select(Poll).where(Poll.is_closed.is_(False)))).all()
         for poll in active:
             if poll.id is None or poll.message_id is None:
                 continue
@@ -262,7 +264,9 @@ class PollsCog(commands.Cog):
             return
         clean_title = title.strip()
         if not clean_title or len(clean_title) > 200:
-            await send_embed(interaction, self.bot, "Название должно содержать от 1 до 200 символов.")
+            await send_embed(
+                interaction, self.bot, "Название должно содержать от 1 до 200 символов."
+            )
             return
         try:
             parsed_options = parse_poll_options(options)
@@ -344,8 +348,15 @@ class PollsCog(commands.Cog):
                 if poll is None:
                     await send_embed(interaction, self.bot, "Голосование не найдено.")
                     return
-                if poll.creator_id != interaction.user.id and not interaction.user.guild_permissions.manage_guild:
-                    await send_embed(interaction, self.bot, "Закрыть это голосование может его автор или администратор.")
+                is_admin = isinstance(interaction.user, discord.Member) and (
+                    interaction.user.guild_permissions.manage_guild
+                )
+                if poll.creator_id != interaction.user.id and not is_admin:
+                    await send_embed(
+                        interaction,
+                        self.bot,
+                        "Закрыть это голосование может его автор или администратор.",
+                    )
                     return
                 poll.is_closed = True
                 session.add(poll)
@@ -390,9 +401,7 @@ class PollsCog(commands.Cog):
         for poll_id in poll_ids:
             async with _poll_lock(poll_id):
                 async with get_session() as session:
-                    poll = (
-                        await session.exec(select(Poll).where(Poll.id == poll_id))
-                    ).first()
+                    poll = (await session.exec(select(Poll).where(Poll.id == poll_id))).first()
                     if poll is None or poll.is_closed or poll.ends_at is None or poll.ends_at > now:
                         continue
                     poll.is_closed = True

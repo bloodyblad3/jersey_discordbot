@@ -32,7 +32,6 @@ class JerseyBot(commands.Bot):
     def __init__(self) -> None:
         intents = discord.Intents.none()
         intents.guilds = True
-        intents.guild_reactions = True
         intents.members = True
         super().__init__(
             command_prefix=commands.when_mentioned,

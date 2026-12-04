@@ -21,7 +21,6 @@ def _group(
 def test_bot_requests_only_required_gateway_intents() -> None:
     bot = JerseyBot()
     assert bot.intents.guilds
-    assert bot.intents.guild_reactions
     assert not bot.intents.message_content
     assert bot.intents.members
     assert bot.tree.on_error == bot.on_app_command_error
@@ -35,7 +34,6 @@ def test_bot_restart_flag_defaults_to_false() -> None:
 def test_expected_extensions_are_registered() -> None:
     assert set(EXTENSIONS) == {
         "jersey.cogs.reddit",
-        "jersey.cogs.reaction_roles",
         "jersey.cogs.community",
         "jersey.cogs.commands.reddit",
         "jersey.cogs.commands.roles",
@@ -64,18 +62,10 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
         for command in roles.commands
         if isinstance(command, app_commands.Group)
     }
-    assert set(role_groups) == {"panel", "game", "join", "reaction"}
+    assert set(role_groups) == {"panel", "game", "join"}
     assert {command.name for command in role_groups["panel"].commands} == {"create"}
     assert {command.name for command in role_groups["game"].commands} == {"add", "remove"}
     assert {command.name for command in role_groups["join"].commands} == {"set", "clear"}
-    assert {command.name for command in role_groups["reaction"].commands} == {
-        "add",
-        "list",
-        "remove",
-        "edit",
-        "panels",
-        "clear",
-    }
     channel_groups = {
         command.name: command
         for command in channels.commands

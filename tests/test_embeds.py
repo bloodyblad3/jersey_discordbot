@@ -27,7 +27,7 @@ def test_default_embed_uses_systems_branding_without_bot_thumbnail() -> None:
     assert embed.color is not None
     assert embed.color.value == JERSEY_RED
     assert embed.footer.text == SYSTEMS_FOOTER
-    assert embed.thumbnail is None
+    assert embed.thumbnail.url is None
 
 
 def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
@@ -85,7 +85,7 @@ async def test_send_embed_uses_initial_ephemeral_response() -> None:
     kwargs = response.send_message.await_args.kwargs
     assert kwargs["ephemeral"] is True
     assert kwargs["embed"].title is None
-    assert kwargs["embed"].thumbnail is None
+    assert kwargs["embed"].thumbnail.url is None
     assert kwargs["embed"].footer.text == SYSTEMS_FOOTER
 
 

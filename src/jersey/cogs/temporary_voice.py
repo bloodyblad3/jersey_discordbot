@@ -398,15 +398,22 @@ class VoiceSettingsView(discord.ui.View):
             return
         await interaction.response.defer(ephemeral=True)
         try:
-            await member.move_to(channel, reason="Room owner requested to join their temporary room")
+            await member.move_to(
+                channel, reason="Room owner requested to join their temporary room"
+            )
         except discord.HTTPException:
-            log.exception("Could not move member %s to temporary room %s", member.id, channel.id)
+            log.exception(
+                "Could not move member %s to temporary room %s", member.id, channel.id
+            )
             await interaction.followup.send(
-                "Не удалось переместить тебя. Проверь, что ты всё ещё подключён к голосовому каналу.",
+                "Не удалось переместить тебя. Проверь, что ты всё ещё "
+                "подключён к голосовому каналу.",
                 ephemeral=True,
             )
             return
-        await interaction.followup.send(f"Переместил тебя в {channel.mention}.", ephemeral=True)
+        await interaction.followup.send(
+            f"Переместил тебя в {channel.mention}.", ephemeral=True
+        )
 
     @discord.ui.button(label="Переименовать", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
     async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

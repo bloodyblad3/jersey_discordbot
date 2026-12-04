@@ -175,3 +175,17 @@ def test_voice_lock_toggle_inverts_discord_permission_state() -> None:
     source = inspect.getsource(temporary_voice.VoiceSettingsView)
     assert "overwrite.connect = locked" in source
     assert "self.is_locked = not locked" in source
+
+
+
+def test_voice_modals_prefill_current_values() -> None:
+    view = temporary_voice.VoiceSettingsView(None, 100)  # type: ignore[arg-type]
+    rename = temporary_voice.VoiceRenameModal(view, "123")
+    limit = temporary_voice.VoiceLimitModal(view, 8)
+    assert rename.name.default == "123"
+    assert limit.limit.default == "8"
+
+
+def test_voice_embed_restores_jersey_systems_footer() -> None:
+    embed = temporary_voice._voice_embed("Voice", "Description")
+    assert embed.footer.text == "Jersey • Systems"

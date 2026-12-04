@@ -77,6 +77,7 @@ def build_poll_embed(
     embed.set_footer(text="Jersey • Systems  ·  Выбери вариант ниже, чтобы проголосовать")
     return embed
 
+
 def _vote_counts(options: list[str], votes: Sequence[PollVote]) -> list[int]:
     counts = [0 for _ in options]
     for vote in votes:

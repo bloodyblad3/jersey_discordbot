@@ -34,9 +34,7 @@ class RedditCommandsCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    @reddit.command(
-        name="add", description="Привязать или изменить канал для сабреддита"
-    )
+    @reddit.command(name="add", description="Привязать или изменить канал для сабреддита")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
@@ -83,9 +81,7 @@ class RedditCommandsCog(commands.Cog):
             message,
         )
 
-    @reddit.command(
-        name="list", description="Показать все активные Reddit-ленты на сервере"
-    )
+    @reddit.command(name="list", description="Показать все активные Reddit-ленты на сервере")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)

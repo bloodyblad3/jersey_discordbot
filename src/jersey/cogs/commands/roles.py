@@ -369,9 +369,7 @@ class RolesCommandsCog(commands.Cog):
 
         await send_embed(interaction, self.bot, "Автоматическая роль отключена.")
 
-    @reaction.command(
-        name="add", description="Добавить пару эмодзи→роль к сообщению"
-    )
+    @reaction.command(name="add", description="Добавить пару эмодзи→роль к сообщению")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)

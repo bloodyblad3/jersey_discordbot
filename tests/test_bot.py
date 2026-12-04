@@ -10,7 +10,9 @@ from jersey.cogs.commands.roles import RolesCommandsCog
 from jersey.cogs.reddit import RedditCog
 
 
-def _group(commands: list[app_commands.Command | app_commands.Group], name: str) -> app_commands.Group:
+def _group(
+    commands: list[app_commands.Command | app_commands.Group], name: str
+) -> app_commands.Group:
     command = next(item for item in commands if item.name == name)
     assert isinstance(command, app_commands.Group)
     return command

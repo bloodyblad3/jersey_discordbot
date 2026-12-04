@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
@@ -13,6 +14,13 @@ from jersey.models import GameRolePanel, GuildJoinRole, ReactionRoleMessage
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
+_MEMBER_ROLE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
+
+
+def _member_role_lock(guild_id: int, member_id: int) -> asyncio.Lock:
+    """Serialize role toggles for one member so overlapping clicks use fresh role state."""
+    key = (guild_id, member_id)
+    return _MEMBER_ROLE_LOCKS.setdefault(key, asyncio.Lock())
 
 
 def _role_options(raw: str) -> list[dict[str, str | int]]:
@@ -75,13 +83,25 @@ class GameRoleSelect(discord.ui.Select):
             )
             return
 
+        lock = _member_role_lock(guild.id, member.id)
         try:
-            if role in member.roles:
-                await member.remove_roles(role, reason="Game role menu toggle")
-                message = f"Роль {role.mention} снята."
-            else:
-                await member.add_roles(role, reason="Game role menu toggle")
-                message = f"Роль {role.mention} выдана."
+            async with lock:
+                # The cache may lag behind a previous interaction; fetch authoritative roles.
+                current_member = await guild.fetch_member(member.id)
+                if role in current_member.roles:
+                    await current_member.remove_roles(
+                        role,
+                        reason="Game role menu toggle",
+                    )
+                    message = f"Роль {role.mention} снята."
+                else:
+                    await current_member.add_roles(
+                        role,
+                        reason="Game role menu toggle",
+                    )
+                    message = f"Роль {role.mention} выдана."
+        except discord.NotFound:
+            message = "❌ Не удалось найти участника на сервере."
         except discord.Forbidden:
             message = "❌ Discord запретил изменить эту роль. Проверьте права и иерархию ролей."
         except discord.HTTPException:
@@ -307,8 +327,8 @@ class CommunityCog(commands.Cog):
         await send_embed(
             interaction,
             self.bot,
-            f"Панель создана: {message.jump_url}\\n"
-            f"Message ID: `{message.id}`\\n"
+            f"Панель создана: {message.jump_url}\n"
+            f"Message ID: `{message.id}`\n"
             f"Следующий шаг: {next_step}.",
         )
 

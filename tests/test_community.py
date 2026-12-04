@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import json
 
-from jersey.cogs.community import CommunityCog, GameRoleView, _role_options
+from jersey.cogs.community import (
+    CommunityCog,
+    GameRoleView,
+    _member_role_lock,
+    _role_options,
+)
 
 
 def test_role_options_validate_and_limit_stored_data() -> None:
@@ -36,3 +41,11 @@ def test_game_role_view_is_persistent_and_uses_role_ids_as_values() -> None:
     assert view.timeout is None
     assert select.custom_id == "jersey:game_roles"
     assert [option.value for option in select.options] == ["123", "456"]
+
+
+
+def test_member_role_lock_is_shared_per_member_but_isolated_between_members() -> None:
+    first = _member_role_lock(100, 200)
+    assert first is _member_role_lock(100, 200)
+    assert first is not _member_role_lock(100, 201)
+    assert first is not _member_role_lock(101, 200)

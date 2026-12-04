@@ -114,3 +114,43 @@ def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
     assert "Список разрешённых" in {
         item.label for item in connected.children if isinstance(item, discord.ui.Button)
     }
+
+
+
+def test_voice_preferences_persist_room_defaults() -> None:
+    from jersey.models import VoicePreferences
+
+    preferences = VoicePreferences(
+        guild_id=10,
+        owner_id=20,
+        room_name="My room",
+        user_limit=5,
+        is_locked=True,
+        access_json='{"30": true, "40": false}',
+    )
+    assert preferences.room_name == "My room"
+    assert preferences.user_limit == 5
+    assert preferences.is_locked
+    assert preferences.access_json == '{"30": true, "40": false}'
+
+
+def test_voice_settings_buttons_follow_figma_grouping() -> None:
+    import discord
+
+    view = temporary_voice.VoiceSettingsView(None, 100, 200)  # type: ignore[arg-type]
+    buttons = {
+        item.label: item
+        for item in view.children
+        if isinstance(item, discord.ui.Button)
+    }
+    assert buttons["Назад"].row == 0
+    assert buttons["Присоединиться"].row == 0
+    assert buttons["Переименовать"].row == 1
+    assert buttons["Лимит"].row == 1
+    assert buttons["Закрыть / открыть"].row == 2
+    assert buttons["Разрешить"].row == 3
+    assert buttons["Запретить"].row == 3
+    assert buttons["Список разрешённых"].row == 4
+    assert buttons["Список разрешённых"].disabled
+    assert not buttons["Разрешить"].disabled
+    assert not buttons["Запретить"].disabled

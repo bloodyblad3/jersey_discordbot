@@ -155,7 +155,6 @@ def test_voice_settings_buttons_follow_figma_grouping() -> None:
     assert not buttons["Запретить"].disabled
 
 
-
 def test_voice_preconfiguration_is_available_without_an_active_room() -> None:
     import discord
 

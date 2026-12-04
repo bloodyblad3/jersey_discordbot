@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 
 class OwnerCommandsCog(commands.Cog):
-    bot_group = app_commands.Group(name="bot", description="Команды владельца бота")
+    owner_group = app_commands.Group(name="bot", description="Команды владельца бота")
 
     def __init__(self, bot: JerseyBot) -> None:
         self.bot = bot
@@ -66,7 +66,7 @@ class OwnerCommandsCog(commands.Cog):
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @bot_group.command(name="ping", description="Проверить задержку Discord")
+    @owner_group.command(name="ping", description="Проверить задержку Discord")
     async def ping(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(
@@ -82,7 +82,7 @@ class OwnerCommandsCog(commands.Cog):
             f"🏓 Pong: **{latency} ms**",
         )
 
-    @bot_group.command(
+    @owner_group.command(
         name="status", description="Показать статус бота и системы (только владелец)"
     )
     async def status(self, interaction: discord.Interaction) -> None:
@@ -109,7 +109,7 @@ class OwnerCommandsCog(commands.Cog):
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @bot_group.command(name="restart", description="Перезапустить процесс бота (только владелец)")
+    @owner_group.command(name="restart", description="Перезапустить процесс бота (только владелец)")
     async def restart(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")
@@ -125,7 +125,7 @@ class OwnerCommandsCog(commands.Cog):
         self.bot.restart_requested = True
         await self.bot.close()
 
-    @bot_group.command(name="shutdown", description="Выключить бота (только владелец)")
+    @owner_group.command(name="shutdown", description="Выключить бота (только владелец)")
     async def shutdown(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")

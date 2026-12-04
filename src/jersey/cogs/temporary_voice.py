@@ -150,11 +150,46 @@ class VoiceHomeView(discord.ui.View):
         await interaction.response.defer()
         async with _create_lock(guild.id, member.id):
             async with get_session() as session:
+                existing_room = (
+                    await session.exec(
+                        select(TemporaryVoiceRoom).where(
+                            TemporaryVoiceRoom.guild_id == guild.id,
+                            TemporaryVoiceRoom.owner_id == member.id,
+                        )
+                    )
+                ).first()
                 config = (
                     await session.exec(
                         select(GuildVoiceConfig).where(GuildVoiceConfig.guild_id == guild.id)
                     )
                 ).first()
+            if existing_room is not None:
+                existing_channel = guild.get_channel(existing_room.channel_id)
+                if isinstance(existing_channel, discord.VoiceChannel):
+                    existing_view = VoiceSettingsView(
+                        self.bot, member.id, existing_channel.id
+                    )
+                    if interaction.message is not None:
+                        existing_view.set_panel_message(interaction.message)
+                    await interaction.edit_original_response(
+                        embed=existing_view.embed(
+                            f"У тебя уже есть комната: {existing_channel.mention}. "
+                            "Новая комната не создавалась."
+                        ),
+                        view=existing_view,
+                    )
+                    return
+                async with get_session() as session:
+                    stale_room = (
+                        await session.exec(
+                            select(TemporaryVoiceRoom).where(
+                                TemporaryVoiceRoom.channel_id == existing_room.channel_id
+                            )
+                        )
+                    ).first()
+                    if stale_room is not None:
+                        await session.delete(stale_room)
+                        await session.commit()
             category = guild.get_channel(config.category_id) if config else None
             bot_member = guild.me
             if config is None or not isinstance(category, discord.CategoryChannel):

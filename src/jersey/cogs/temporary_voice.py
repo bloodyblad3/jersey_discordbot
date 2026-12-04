@@ -414,7 +414,8 @@ class VoiceSettingsView(discord.ui.View):
             )
             return
         await interaction.followup.send(
-            f"Переместил тебя в {channel.mention}.", ephemeral=True
+            f"Переместил тебя в {channel.mention}.",
+            ephemeral=True,
         )
 
     @discord.ui.button(label="Переименовать", style=discord.ButtonStyle.primary, emoji="✏️", row=1)

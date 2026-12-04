@@ -270,8 +270,6 @@ class PollBrowserView(discord.ui.View):
 
 
 
-
-
 class PollsCog(commands.Cog):
     poll = app_commands.Group(name="poll", description="Создать голосование или посмотреть его")
 
@@ -406,15 +404,24 @@ class PollsCog(commands.Cog):
         if interaction.guild_id is None:
             return
         async with get_session() as session:
-            polls = (await session.exec(select(Poll).where(Poll.guild_id == interaction.guild_id))).all()
+            polls = (
+                await session.exec(select(Poll).where(Poll.guild_id == interaction.guild_id))
+            ).all()
         if status.value == "active":
             polls = [poll for poll in polls if not poll.is_closed]
         elif status.value == "closed":
             polls = [poll for poll in polls if poll.is_closed]
-        keys = {"newest": lambda p: (p.created_at, p.id or 0), "oldest": lambda p: (p.created_at, p.id or 0), "id_asc": lambda p: (p.id or 0,), "id_desc": lambda p: (p.id or 0,)}
+        keys = {
+            "newest": lambda p: (p.created_at, p.id or 0),
+            "oldest": lambda p: (p.created_at, p.id or 0),
+            "id_asc": lambda p: (p.id or 0,),
+            "id_desc": lambda p: (p.id or 0,),
+        }
         polls = sorted(polls, key=keys[order.value], reverse=order.value in {"newest", "id_desc"})
         view = PollBrowserView(polls)
-        await interaction.response.send_message(embed=view.build_embed(), view=view if len(polls) > 5 else None, ephemeral=True)
+        await interaction.response.send_message(
+            embed=view.build_embed(), view=view if len(polls) > 5 else None, ephemeral=True
+        )
 
     @poll.command(name="close", description="Завершить своё голосование досрочно")
     @app_commands.guild_only()

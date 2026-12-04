@@ -159,7 +159,9 @@ class VoiceHomeView(discord.ui.View):
             channel = None
             try:
                 overwrites = {
-                    guild.default_role: discord.PermissionOverwrite(view_channel=True, connect=True),
+                    guild.default_role: discord.PermissionOverwrite(
+                        view_channel=True, connect=True
+                    ),
                     member: discord.PermissionOverwrite(
                         view_channel=True, connect=True, manage_channels=True, move_members=True
                     ),

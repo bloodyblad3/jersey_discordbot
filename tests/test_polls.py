@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import jersey.cogs.polls
 import pytest
+
+import jersey.cogs.polls
 
 
 def test_poll_options_require_two_to_ten_distinct_choices() -> None:

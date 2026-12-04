@@ -454,7 +454,7 @@ class VoiceSettingsView(discord.ui.View):
         """Refresh lock state from Discord, or saved preferences before room creation."""
         guild = interaction.guild
         channel = guild.get_channel(self.channel_id) if guild and self.channel_id else None
-        if isinstance(channel, discord.VoiceChannel):
+        if guild is not None and isinstance(channel, discord.VoiceChannel):
             self.is_locked = channel.overwrites_for(guild.default_role).connect is False
             self.allowed_user_ids = {
                 target.id

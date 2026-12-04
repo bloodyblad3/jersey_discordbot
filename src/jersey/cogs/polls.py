@@ -13,7 +13,7 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import Poll, PollVote
-from jersey.utils.embeds import JERSEY_RED, send_embed
+from jersey.utils.embeds import JERSEY_RED, create_embed, send_embed
 
 log = logging.getLogger(__name__)
 _POLL_LOCKS: dict[int, asyncio.Lock] = {}
@@ -52,28 +52,30 @@ def build_poll_embed(
 ) -> discord.Embed:
     total = sum(counts)
     lines: list[str] = []
+    markers = ("1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟")
     for index, option in enumerate(options):
         count = counts[index] if index < len(counts) else 0
         percentage = (count / total * 100) if total else 0.0
         filled = round(percentage / 10)
-        bar = "█" * filled + "░" * (10 - filled)
-        lines.append(f"**{index + 1}. {option}**\n{bar}  `{count}` · {percentage:.0f}%")
-    embed = discord.Embed(
-        title=title,
+        bar = "▰" * filled + "▱" * (10 - filled)
+        marker = markers[index] if index < len(markers) else f"**{index + 1}.**"
+        lines.append(
+            f"{marker} **{discord.utils.escape_markdown(option)}**\n"
+            f"{bar}  `{count}` · **{percentage:.0f}%**"
+        )
+    embed = create_embed(
+        title=f"📊  {title}",
         description="\n\n".join(lines),
-        color=JERSEY_RED,
     )
-    embed.add_field(name="Голосов", value=f"`{total}`", inline=True)
+    embed.add_field(name="Всего голосов", value=f"**{total}**", inline=True)
     if closed:
-        embed.add_field(name="Статус", value="Голосование завершено", inline=True)
+        embed.add_field(name="Статус", value="🔒 Завершено", inline=True)
     elif ends_at is not None:
-        timestamp = int(ends_at.timestamp())
-        embed.add_field(name="Завершение", value=f"<t:{timestamp}:R>", inline=True)
+        embed.add_field(name="Завершение", value=f"<t:{int(ends_at.timestamp())}:R>", inline=True)
     else:
-        embed.add_field(name="Статус", value="Без ограничения по времени", inline=True)
-    embed.set_footer(text="Можно изменить свой голос, выбрав другие варианты.")
+        embed.add_field(name="Статус", value="🟢 Открыто", inline=True)
+    embed.set_footer(text="Jersey • Systems  ·  Выбери вариант ниже, чтобы проголосовать")
     return embed
-
 
 def _vote_counts(options: list[str], votes: Sequence[PollVote]) -> list[int]:
     counts = [0 for _ in options]
@@ -245,13 +247,12 @@ class PollBrowserView(discord.ui.View):
                 f"Автор: <@{poll.creator_id}> · Создано: <t:{created}:f>\n"
                 f"ID сообщения: `{message_id}`"
             )
-        embed = discord.Embed(
-            title="Голосования сервера",
-            description="\n\n".join(lines) or "Голосования не найдены.",
-            color=JERSEY_RED,
+        embed = create_embed(
+            title="📊  Голосования сервера",
+            description="\n\n".join(lines) or "Здесь пока нет голосований.",
         )
         embed.set_footer(
-            text=f"Страница {self.page + 1}/{max(1, (len(self.polls) + 4) // 5)} · Всего: {len(self.polls)}"
+            text=f"Jersey • Systems  ·  Страница {self.page + 1}/{max(1, (len(self.polls) + 4) // 5)}  ·  Всего: {len(self.polls)}"
         )
         return embed
 

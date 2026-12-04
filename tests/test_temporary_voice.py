@@ -165,7 +165,7 @@ def test_voice_preconfiguration_is_available_without_an_active_room() -> None:
         if isinstance(item, discord.ui.Button) and item.label == "Настроить войс"
     )
     assert not settings_button.disabled
-    source = __import__("inspect").getsource(temporary_voice.VoiceHomeView.settings)
+    source = __import__("inspect").getsource(temporary_voice.VoiceHomeView)
     assert "VoiceSettingsView(self.bot, self.owner_id, room.channel_id if room else None)" in source
 
 

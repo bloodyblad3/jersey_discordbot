@@ -53,8 +53,6 @@ async def send_embed(
             title = "Операция не выполнена"
         elif clean_description.startswith("⚠️"):
             title = "Требуется внимание"
-        elif clean_description.startswith(("✅", "🔄", "🗑️", "🏓")):
-            title = "Операция выполнена"
         elif "Отказано" in clean_description or "недостаточно прав" in clean_description.casefold():
             title = "Доступ запрещён"
         else:

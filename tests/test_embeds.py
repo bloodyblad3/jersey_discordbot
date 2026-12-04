@@ -79,7 +79,7 @@ async def test_send_embed_uses_initial_ephemeral_response() -> None:
         response=response, followup=SimpleNamespace(send=AsyncMock()), guild=None
     )
 
-    await send_embed(interaction, _fake_bot(), "Готово")
+    await send_embed(interaction, _fake_bot(), "✅ Готово")
 
     response.send_message.assert_awaited_once()
     kwargs = response.send_message.await_args.kwargs

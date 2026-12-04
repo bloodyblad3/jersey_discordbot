@@ -519,8 +519,6 @@ class TemporaryVoiceCog(commands.Cog):
         message = await interaction.original_response()
         if isinstance(view, VoiceSettingsView):
             view.set_panel_message(message)
-        else:
-            view.message = message
 
     @app_commands.command(
         name="voice_setup", description="Настроить категорию временных комнат (администратор)"

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import discord
 from discord import app_commands
@@ -617,7 +617,7 @@ class TemporaryVoiceCog(commands.Cog):
                 # during creation. Stale empty rooms are still cleaned up afterwards.
                 created_at = room.created_at
                 if created_at.tzinfo is None:
-                    created_at = created_at.replace(tzinfo=timezone.utc)
+                    created_at = created_at.replace(tzinfo=UTC)
                 if datetime.now(timezone.utc) - created_at >= timedelta(minutes=3):
                     await self._delete_room(channel)
             elif room.owner_id not in {member.id for member in channel.members}:

@@ -29,6 +29,7 @@ def test_voice_home_and_settings_views_are_button_driven() -> None:
     }
     assert home_labels == {"Создать временный войс", "Настроить войс"}
     assert "Назад" in settings_labels
+    assert "Присоединиться" in settings_labels
     assert "Переименовать" in settings_labels
     assert "Лимит" in settings_labels
     member_picker = temporary_voice.VoiceMemberSelectView(settings, allow=True)
@@ -57,3 +58,20 @@ def test_voice_cleanup_grants_new_empty_rooms_a_join_grace_period() -> None:
 
     source = inspect.getsource(temporary_voice.TemporaryVoiceCog.cleanup_rooms.coro)
     assert "timedelta(minutes=3)" in source
+
+
+
+def test_voice_room_creation_does_not_require_or_force_voice_connection() -> None:
+    import inspect
+
+    source = inspect.getsource(temporary_voice.VoiceHomeView.create_room)
+    assert "member.move_to" not in source
+    assert "создания комнаты" in source.lower() or "creation is independent" in source.lower()
+
+
+def test_voice_panel_uses_bot_message_fetch_for_modal_updates() -> None:
+    import inspect
+
+    source = inspect.getsource(temporary_voice.VoiceSettingsView)
+    assert "channel.fetch_message(self.panel_message_id)" in source
+    assert "interaction.followup.send" in source

@@ -319,11 +319,6 @@ class CommunityCog(commands.Cog):
         try:
             numeric_id = int(message_id)
         except ValueError:
-            await send_embed(
-                interaction,
-                self.bot,
-                "ID сообщения должен быть числом.",
-            )
             return None
 
         async with get_session() as session:

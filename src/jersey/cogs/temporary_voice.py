@@ -95,7 +95,7 @@ class VoiceMemberSelect(discord.ui.UserSelect):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         channel = await self.voice_view.owned_channel(interaction)
-        if channel is None:
+        if channel is None and self.voice_view.channel_id is not None:
             return
         target = self.values[0]
         if not isinstance(target, discord.Member):
@@ -106,9 +106,14 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         if target.id == self.voice_view.owner_id:
             await interaction.response.send_message("Ты уже владелец этой комнаты.", ephemeral=True)
             return
-        if channel.overwrites_for(channel.guild.default_role).connect is False:
+        is_locked = (
+            channel.overwrites_for(channel.guild.default_role).connect is False
+            if channel is not None
+            else self.voice_view.is_locked
+        )
+        if not is_locked:
             await interaction.response.send_message(
-                "Сначала открой комнату, чтобы менять индивидуальные разрешения.",
+                "Сначала закрой комнату, чтобы менять индивидуальные разрешения.",
                 ephemeral=True,
             )
             return

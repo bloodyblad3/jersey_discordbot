@@ -38,11 +38,7 @@ class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"
             return
         await interaction.response.defer()
         await channel.edit(name=str(self.name).strip(), reason="Room owner renamed temporary voice")
-        if self.voice_view.message is not None:
-            await self.voice_view.message.edit(
-                embed=self.voice_view.embed("Название комнаты обновлено."),
-                view=self.voice_view,
-            )
+        await self.voice_view.update_panel(interaction, "Название комнаты обновлено.")
 
 
 class VoiceLimitModal(discord.ui.Modal, title="Лимит участников"):
@@ -68,10 +64,7 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
             return
         await interaction.response.defer()
         await channel.edit(user_limit=limit, reason="Room owner changed user limit")
-        if self.voice_view.message is not None:
-            await self.voice_view.message.edit(
-                embed=self.voice_view.embed("Лимит обновлён."), view=self.voice_view
-            )
+        await self.voice_view.update_panel(interaction, "Лимит обновлён.")
 
 
 class VoiceMemberSelect(discord.ui.UserSelect):
@@ -183,7 +176,6 @@ class VoiceHomeView(discord.ui.View):
                 )
                 return
             channel = None
-            moved = False
             try:
                 overwrites = {
                     guild.default_role: discord.PermissionOverwrite(
@@ -207,23 +199,9 @@ class VoiceHomeView(discord.ui.View):
                         )
                     )
                     await session.commit()
-                # Discord can move only a member who is currently connected to voice.
-                # If they disconnected while the room was being created, keep the room
-                # and let them join it manually instead of deleting it.
-                if member.voice is not None and member.voice.channel is not None:
-                    try:
-                        await member.move_to(
-                            channel, reason="Member created a temporary voice room"
-                        )
-                        moved = True
-                    except discord.HTTPException as exc:
-                        if exc.code != 40032:
-                            raise
-                        log.info(
-                            "Member %s disconnected before being moved to room %s",
-                            member.id,
-                            channel.id,
-                        )
+                # Room creation is independent of the member's current voice state.
+                # Discord cannot connect a disconnected member through move_to; joining
+                # is exposed as a separate action in the room controls.
             except discord.HTTPException:
                 log.exception("Could not create temporary voice room for member %s", member.id)
                 if channel is not None:
@@ -246,11 +224,13 @@ class VoiceHomeView(discord.ui.View):
                 )
                 return
         settings_view = VoiceSettingsView(self.bot, member.id, channel.id)
-        settings_view.message = interaction.message
+        if interaction.message is not None:
+            settings_view.set_panel_message(interaction.message)
         await interaction.edit_original_response(
             embed=settings_view.embed(
                 f"Комната создана: {channel.mention}. "
-                + ("Ты перемещён в неё." if moved else "Зайди в неё вручную из списка голосовых каналов.")
+                "Нажми «Присоединиться», если ты уже находишься в другом голосовом канале. "
+                "Если ты не подключён к голосу, открой канал по ссылке выше."
             ),
             view=settings_view,
         )
@@ -277,7 +257,8 @@ class VoiceHomeView(discord.ui.View):
             )
             return
         view = VoiceSettingsView(self.bot, self.owner_id, room.channel_id)
-        view.message = interaction.message
+        if interaction.message is not None:
+            view.set_panel_message(interaction.message)
         await interaction.edit_original_response(
             embed=view.embed("Выбери, что хочешь изменить."), view=view
         )
@@ -287,7 +268,34 @@ class VoiceSettingsView(discord.ui.View):
     def __init__(self, bot: commands.Bot, owner_id: int, channel_id: int | None = None) -> None:
         super().__init__(timeout=600)
         self.bot, self.owner_id, self.channel_id = bot, owner_id, channel_id
-        self.message: discord.Message | None = None
+        self.panel_channel_id: int | None = None
+        self.panel_message_id: int | None = None
+
+    def set_panel_message(self, message: discord.Message) -> None:
+        self.panel_channel_id = message.channel.id
+        self.panel_message_id = message.id
+
+    async def update_panel(self, interaction: discord.Interaction, status: str) -> None:
+        guild = interaction.guild
+        if guild is None or self.panel_channel_id is None or self.panel_message_id is None:
+            await interaction.followup.send(
+                "Не удалось обновить панель. Повтори команду /voice.", ephemeral=True
+            )
+            return
+        channel = guild.get_channel(self.panel_channel_id)
+        if not isinstance(channel, (discord.TextChannel, discord.Thread)):
+            await interaction.followup.send(
+                "Канал панели больше недоступен. Повтори команду /voice.", ephemeral=True
+            )
+            return
+        try:
+            message = await channel.fetch_message(self.panel_message_id)
+            await message.edit(embed=self.embed(status), view=self)
+        except discord.HTTPException:
+            log.exception("Could not update temporary voice panel %s", self.panel_message_id)
+            await interaction.followup.send(
+                "Не удалось обновить панель. Повтори команду /voice.", ephemeral=True
+            )
 
     def embed(self, message: str) -> discord.Embed:
         return _voice_embed(
@@ -328,16 +336,50 @@ class VoiceSettingsView(discord.ui.View):
             view=view,
         )
 
+    @discord.ui.button(label="Присоединиться", style=discord.ButtonStyle.success, emoji="🎧", row=0)
+    async def join_room(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        channel = await self.owned_channel(interaction)
+        if channel is None:
+            return
+        member = interaction.user
+        if not isinstance(member, discord.Member):
+            await interaction.response.send_message(
+                "Эта функция доступна только участникам сервера.", ephemeral=True
+            )
+            return
+        if member.voice is None or member.voice.channel is None:
+            await interaction.response.send_message(
+                f"Discord не позволяет боту подключить отключённого пользователя. "
+                f"Открой комнату вручную: {channel.mention}",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await member.move_to(channel, reason="Room owner requested to join their temporary room")
+        except discord.HTTPException:
+            log.exception("Could not move member %s to temporary room %s", member.id, channel.id)
+            await interaction.followup.send(
+                "Не удалось переместить тебя. Проверь, что ты всё ещё подключён к голосовому каналу.",
+                ephemeral=True,
+            )
+            return
+        await interaction.followup.send(f"Переместил тебя в {channel.mention}.", ephemeral=True)
+
     @discord.ui.button(label="Переименовать", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
     async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
-            self.message = interaction.message
+            if interaction.message is not None:
+                self.set_panel_message(interaction.message)
             await interaction.response.send_modal(VoiceRenameModal(self))
 
     @discord.ui.button(label="Лимит", style=discord.ButtonStyle.primary, emoji="👥", row=1)
     async def limit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
-            self.message = interaction.message
+            if interaction.message is not None:
+                self.set_panel_message(interaction.message)
             await interaction.response.send_modal(VoiceLimitModal(self))
 
     @discord.ui.button(
@@ -422,9 +464,13 @@ class TemporaryVoiceCog(commands.Cog):
                 "Твоя голосовая комната",
                 "Создай личную комнату или открой настройки, если она уже существует.",
             )
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        # Use a normal bot-authored message: ephemeral interaction webhooks expire.
+        await interaction.response.send_message(embed=embed, view=view)
+        message = await interaction.original_response()
         if isinstance(view, VoiceSettingsView):
-            view.message = await interaction.original_response()
+            view.set_panel_message(message)
+        else:
+            view.message = message
 
     @app_commands.command(
         name="voice_setup", description="Настроить категорию временных комнат (администратор)"

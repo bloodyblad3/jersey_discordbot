@@ -81,9 +81,7 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
         await self.voice_view.save_preferences(interaction, user_limit=limit)
         await self.voice_view.update_panel(
             interaction,
-            "Лимит сохранён для следующего создания."
-            if channel is None
-            else "Лимит обновлён.",
+            "Лимит сохранён для следующего создания." if channel is None else "Лимит обновлён.",
         )
 
 
@@ -439,9 +437,7 @@ class VoiceSettingsView(discord.ui.View):
             if isinstance(item, discord.ui.Button) and item.label in {"Разрешить", "Запретить"}:
                 item.disabled = not self.is_locked
 
-    async def load_preferences(
-        self, interaction: discord.Interaction
-    ) -> VoicePreferences | None:
+    async def load_preferences(self, interaction: discord.Interaction) -> VoicePreferences | None:
         if interaction.guild_id is None:
             return None
         async with get_session() as session:

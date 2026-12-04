@@ -139,7 +139,7 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     ),
     "BUG_FIXES": (
         re.compile(
-            r"\b(?:bug fixes?|bugfix(?:es)?|fixed|resolved|patched|addressed|"
+            r"\b(?:bug fixes?|bugfix(?:es)?|fix(?:es)?|fixed|resolved|patched|addressed|"
             r"hotfixed|mitigated)\b.{0,75}\b"
             r"(?:bugs?|glitches?|exploits?|crashes?|issues?|errors?|disconnects?|"
             r"matchmaking|login|servers?|performance|fps|stuttering)\b",

@@ -57,7 +57,7 @@ def test_voice_cleanup_grants_new_empty_rooms_a_join_grace_period() -> None:
     import inspect
 
     source = inspect.getsource(temporary_voice.TemporaryVoiceCog.cleanup_rooms.coro)
-    assert "timedelta(minutes=3)" in source
+    assert "timedelta(minutes=1)" in source
 
 
 def test_voice_room_creation_does_not_require_or_force_voice_connection() -> None:
@@ -147,5 +147,32 @@ def test_voice_settings_buttons_follow_figma_grouping() -> None:
     assert buttons["Запретить"].row == 3
     assert buttons["Список разрешённых"].row == 4
     assert buttons["Список разрешённых"].disabled
+    assert buttons["Разрешить"].disabled
+    assert buttons["Запретить"].disabled
+    view.is_locked = True
+    view.sync_access_buttons()
     assert not buttons["Разрешить"].disabled
     assert not buttons["Запретить"].disabled
+
+
+
+def test_voice_preconfiguration_is_available_without_an_active_room() -> None:
+    import discord
+
+    home = temporary_voice.VoiceHomeView(None, 100)  # type: ignore[arg-type]
+    settings_button = next(
+        item
+        for item in home.children
+        if isinstance(item, discord.ui.Button) and item.label == "Настроить войс"
+    )
+    assert not settings_button.disabled
+    source = __import__("inspect").getsource(temporary_voice.VoiceHomeView.settings)
+    assert "VoiceSettingsView(self.bot, self.owner_id, room.channel_id if room else None)" in source
+
+
+def test_voice_lock_toggle_inverts_discord_permission_state() -> None:
+    import inspect
+
+    source = inspect.getsource(temporary_voice.VoiceSettingsView.toggle_lock)
+    assert "overwrite.connect = locked" in source
+    assert "self.is_locked = not locked" in source

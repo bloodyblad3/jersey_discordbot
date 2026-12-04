@@ -177,7 +177,6 @@ def test_voice_lock_toggle_inverts_discord_permission_state() -> None:
     assert "self.is_locked = not locked" in source
 
 
-
 def test_voice_modals_prefill_current_values() -> None:
     view = temporary_voice.VoiceSettingsView(None, 100)  # type: ignore[arg-type]
     rename = temporary_voice.VoiceRenameModal(view, "123")

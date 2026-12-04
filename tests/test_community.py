@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from jersey.cogs import community
+import jersey.cogs.community as community
 
 def test_role_options_validate_and_limit_stored_data() -> None:
     roles = [{"id": index, "label": f"Game {index}"} for index in range(30)]

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from discord import app_commands
 import pytest
+from discord import app_commands
 
 import jersey.cogs.reminders
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from discord import app_commands
 import pytest
+from discord import app_commands
 
 import jersey.cogs.polls
 

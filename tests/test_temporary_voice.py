@@ -79,7 +79,7 @@ def test_voice_panel_uses_bot_message_fetch_for_modal_updates() -> None:
 def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
     import discord
 
-    home_without_room = temporary_voice.VoiceHomeView(None, 100)
+    home_without_room = temporary_voice.VoiceHomeView(None, 100)  # type: ignore[arg-type]
     settings_button = next(
         item
         for item in home_without_room.children
@@ -87,7 +87,7 @@ def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
     )
     assert settings_button.disabled
 
-    home_with_room = temporary_voice.VoiceHomeView(None, 100, has_room=True)
+    home_with_room = temporary_voice.VoiceHomeView(None, 100, has_room=True)  # type: ignore[arg-type]
     settings_button = next(
         item
         for item in home_with_room.children
@@ -95,7 +95,7 @@ def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
     )
     assert not settings_button.disabled
 
-    disconnected = temporary_voice.VoiceSettingsView(None, 100, 200)
+    disconnected = temporary_voice.VoiceSettingsView(None, 100, 200)  # type: ignore[arg-type]
     join_button = next(
         item
         for item in disconnected.children
@@ -103,7 +103,7 @@ def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
     )
     assert join_button.disabled
 
-    connected = temporary_voice.VoiceSettingsView(None, 100, 200, join_enabled=True)
+    connected = temporary_voice.VoiceSettingsView(None, 100, 200, join_enabled=True)  # type: ignore[arg-type]
     join_button = next(
         item
         for item in connected.children

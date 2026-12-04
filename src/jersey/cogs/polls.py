@@ -276,9 +276,7 @@ class PollsCog(commands.Cog):
             return
 
         ends_at = (
-            datetime.now(UTC) + timedelta(hours=duration_hours)
-            if duration_hours > 0
-            else None
+            datetime.now(UTC) + timedelta(hours=duration_hours) if duration_hours > 0 else None
         )
         await interaction.response.defer(ephemeral=True)
         message: discord.Message | None = None

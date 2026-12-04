@@ -75,7 +75,6 @@ def test_next_yearly_occurrence_returns_timezone_aware_utc() -> None:
     assert due.tzinfo is UTC
 
 
-
 def test_reminder_accepts_localized_date_only_with_nine_am_default() -> None:
     due, local = jersey.cogs.reminders.parse_reminder_time(
         "01.01.2027",

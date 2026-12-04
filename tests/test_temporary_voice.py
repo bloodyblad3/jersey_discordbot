@@ -25,7 +25,6 @@ def test_voice_group_exposes_setup_and_owner_controls() -> None:
     }
 
 
-
 def test_temporary_voice_model_defaults_to_timezone_aware_created_at() -> None:
     room = TemporaryVoiceRoom(
         channel_id=1,

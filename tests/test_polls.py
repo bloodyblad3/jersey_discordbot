@@ -55,7 +55,6 @@ def test_poll_embed_contains_current_results_and_status() -> None:
     assert embed.fields[0].name == "Голосов"
 
 
-
 def test_poll_model_defaults_to_timezone_aware_created_at() -> None:
     poll = jersey.cogs.polls.Poll(
         guild_id=1,

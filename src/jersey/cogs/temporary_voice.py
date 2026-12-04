@@ -90,6 +90,12 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         if target.id == self.voice_view.owner_id:
             await interaction.response.send_message("Ты уже владелец этой комнаты.", ephemeral=True)
             return
+        if channel.overwrites_for(channel.guild.default_role).connect is False:
+            await interaction.response.send_message(
+                "Сначала открой комнату, чтобы менять индивидуальные разрешения.",
+                ephemeral=True,
+            )
+            return
         access_map = await self.voice_view.get_access_preferences(interaction)
         access_map[str(target.id)] = self.allow
         overwrite = channel.overwrites_for(target)

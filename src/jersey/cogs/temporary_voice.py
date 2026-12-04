@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timedelta, timezone
 
 import discord
 from discord import app_commands
@@ -35,8 +36,8 @@ class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"
         channel = await self.voice_view.owned_channel(interaction)
         if channel is None:
             return
-        await channel.edit(name=str(self.name).strip(), reason="Room owner renamed temporary voice")
         await interaction.response.defer()
+        await channel.edit(name=str(self.name).strip(), reason="Room owner renamed temporary voice")
         if self.voice_view.message is not None:
             await self.voice_view.message.edit(
                 embed=self.voice_view.embed("Название комнаты обновлено."),
@@ -65,8 +66,8 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
         if not 0 <= limit <= 99:
             await interaction.response.send_message("Укажи число от 0 до 99.", ephemeral=True)
             return
-        await channel.edit(user_limit=limit, reason="Room owner changed user limit")
         await interaction.response.defer()
+        await channel.edit(user_limit=limit, reason="Room owner changed user limit")
         if self.voice_view.message is not None:
             await self.voice_view.message.edit(
                 embed=self.voice_view.embed("Лимит обновлён."), view=self.voice_view
@@ -95,6 +96,7 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         overwrite = channel.overwrites_for(target)
         overwrite.view_channel = self.allow
         overwrite.connect = self.allow
+        await interaction.response.defer()
         await channel.set_permissions(
             target, overwrite=overwrite, reason="Temporary room owner access settings"
         )
@@ -107,8 +109,22 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         ):
             await target.move_to(None, reason="Room owner revoked access")
         message = f"Доступ для {target.mention}: " + ("разрешён." if self.allow else "запрещён.")
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=self.voice_view.embed(message), view=self.voice_view
+        )
+
+
+class VoiceMemberSelectView(discord.ui.View):
+    def __init__(self, settings_view: VoiceSettingsView, *, allow: bool) -> None:
+        super().__init__(timeout=120)
+        self.settings_view = settings_view
+        self.add_item(VoiceMemberSelect(settings_view, allow=allow))
+
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️")
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.edit_message(
+            embed=self.settings_view.embed("Выбери, что хочешь изменить."),
+            view=self.settings_view,
         )
 
 
@@ -138,11 +154,7 @@ class VoiceHomeView(discord.ui.View):
                 "Команда доступна только на сервере.", ephemeral=True
             )
             return
-        if member.voice is not None:
-            await interaction.response.send_message(
-                "Сначала выйди из текущего голосового канала.", ephemeral=True
-            )
-            return
+        await interaction.response.defer()
         async with _create_lock(guild.id, member.id):
             async with get_session() as session:
                 config = (
@@ -191,7 +203,22 @@ class VoiceHomeView(discord.ui.View):
                         )
                     )
                     await session.commit()
-                await member.move_to(channel, reason="Member created a temporary voice room")
+                # Discord can move only a member who is currently connected to voice.
+                # If they disconnected while the room was being created, keep the room
+                # and let them join it manually instead of deleting it.
+                if member.voice is not None and member.voice.channel is not None:
+                    try:
+                        await member.move_to(
+                            channel, reason="Member created a temporary voice room"
+                        )
+                    except discord.HTTPException as exc:
+                        if exc.code != 40032:
+                            raise
+                        log.info(
+                            "Member %s disconnected before being moved to room %s",
+                            member.id,
+                            channel.id,
+                        )
             except discord.HTTPException:
                 log.exception("Could not create temporary voice room for member %s", member.id)
                 if channel is not None:
@@ -213,15 +240,18 @@ class VoiceHomeView(discord.ui.View):
                 return
         settings_view = VoiceSettingsView(self.bot, member.id, channel.id)
         settings_view.message = interaction.message
-        await interaction.response.edit_message(
+        joined = member.voice is not None and member.voice.channel is not None and member.voice.channel.id == channel.id
+        await interaction.edit_original_response(
             embed=settings_view.embed(
-                f"Комната создана: {channel.mention}. Ты уже перемещён в неё."
+                f"Комната создана: {channel.mention}. "
+                + ("Ты перемещён в неё." if joined else "Зайди в неё вручную из списка голосовых каналов.")
             ),
             view=settings_view,
         )
 
     @discord.ui.button(label="Настроить войс", style=discord.ButtonStyle.primary, emoji="⚙️")
     async def settings(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.defer()
         async with get_session() as session:
             room = (
                 await session.exec(
@@ -232,7 +262,7 @@ class VoiceHomeView(discord.ui.View):
                 )
             ).first()
         if room is None:
-            await interaction.response.edit_message(
+            await interaction.edit_original_response(
                 embed=_voice_embed(
                     "Настройки временной комнаты",
                     "У тебя пока нет активной комнаты. Сначала создай её.",
@@ -242,7 +272,7 @@ class VoiceHomeView(discord.ui.View):
             return
         view = VoiceSettingsView(self.bot, self.owner_id, room.channel_id)
         view.message = interaction.message
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=view.embed("Выбери, что хочешь изменить."), view=view
         )
 
@@ -269,21 +299,12 @@ class VoiceSettingsView(discord.ui.View):
     async def owned_channel(self, interaction: discord.Interaction) -> discord.VoiceChannel | None:
         if interaction.guild is None:
             return None
-        async with get_session() as session:
-            room = (
-                await session.exec(
-                    select(TemporaryVoiceRoom).where(
-                        TemporaryVoiceRoom.owner_id == self.owner_id,
-                        TemporaryVoiceRoom.guild_id == interaction.guild.id,
-                    )
-                )
-            ).first()
-        if room is None:
+        if self.channel_id is None:
             await interaction.response.send_message(
-                "У тебя пока нет активной временной комнаты.", ephemeral=True
+                "Сначала создай временную комнату.", ephemeral=True
             )
             return None
-        channel = interaction.guild.get_channel(room.channel_id)
+        channel = interaction.guild.get_channel(self.channel_id)
         if not isinstance(channel, discord.VoiceChannel):
             await interaction.response.send_message("Комната уже удалена.", ephemeral=True)
             return None
@@ -304,13 +325,13 @@ class VoiceSettingsView(discord.ui.View):
     @discord.ui.button(label="Переименовать", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
     async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
-            self.message = await interaction.original_response()
+            self.message = interaction.message
             await interaction.response.send_modal(VoiceRenameModal(self))
 
     @discord.ui.button(label="Лимит", style=discord.ButtonStyle.primary, emoji="👥", row=1)
     async def limit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
-            self.message = await interaction.original_response()
+            self.message = interaction.message
             await interaction.response.send_modal(VoiceLimitModal(self))
 
     @discord.ui.button(
@@ -325,10 +346,11 @@ class VoiceSettingsView(discord.ui.View):
         overwrite = channel.overwrites_for(channel.guild.default_role)
         locked = overwrite.connect is False
         overwrite.view_channel, overwrite.connect = not locked, not locked
+        await interaction.response.defer()
         await channel.set_permissions(
             channel.guild.default_role, overwrite=overwrite, reason="Room owner toggled access"
         )
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=self.embed(
                 "Комната открыта." if locked else "Комната закрыта для новых участников."
             ),
@@ -341,8 +363,7 @@ class VoiceSettingsView(discord.ui.View):
     ) -> None:
         if await self.owned_channel(interaction) is None:
             return
-        view = discord.ui.View(timeout=120)
-        view.add_item(VoiceMemberSelect(self, allow=True))
+        view = VoiceMemberSelectView(self, allow=True)
         await interaction.response.edit_message(
             embed=self.embed("Выбери участника, которому разрешить вход."), view=view
         )
@@ -353,8 +374,7 @@ class VoiceSettingsView(discord.ui.View):
     ) -> None:
         if await self.owned_channel(interaction) is None:
             return
-        view = discord.ui.View(timeout=120)
-        view.add_item(VoiceMemberSelect(self, allow=False))
+        view = VoiceMemberSelectView(self, allow=False)
         await interaction.response.edit_message(
             embed=self.embed("Выбери участника, которому запретить вход."), view=view
         )
@@ -541,7 +561,13 @@ class TemporaryVoiceCog(commands.Cog):
                         await session.delete(stored)
                         await session.commit()
             elif not channel.members:
-                await self._delete_room(channel)
+                # Give the owner time to join manually if Discord could not move them
+                # during creation. Stale empty rooms are still cleaned up afterwards.
+                created_at = room.created_at
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=timezone.utc)
+                if datetime.now(timezone.utc) - created_at >= timedelta(minutes=3):
+                    await self._delete_room(channel)
             elif room.owner_id not in {member.id for member in channel.members}:
                 await self._transfer_owner(channel, room, channel.members[0])
 

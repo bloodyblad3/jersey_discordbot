@@ -403,7 +403,9 @@ class VoiceSettingsView(discord.ui.View):
             )
         except discord.HTTPException:
             log.exception(
-                "Could not move member %s to temporary room %s", member.id, channel.id
+                "Could not move member %s to temporary room %s",
+                member.id,
+                channel.id,
             )
             await interaction.followup.send(
                 "Не удалось переместить тебя. Проверь, что ты всё ещё "

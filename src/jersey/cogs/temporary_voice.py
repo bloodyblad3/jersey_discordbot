@@ -204,6 +204,7 @@ class VoiceHomeView(discord.ui.View):
                 )
                 return
         settings_view = VoiceSettingsView(self.bot, member.id, channel.id)
+        settings_view.message = interaction.message
         await interaction.response.edit_message(
             embed=settings_view.embed(
                 f"Комната создана: {channel.mention}. Ты уже перемещён в неё."
@@ -232,6 +233,7 @@ class VoiceHomeView(discord.ui.View):
             )
             return
         view = VoiceSettingsView(self.bot, self.owner_id, room.channel_id)
+        view.message = interaction.message
         await interaction.response.edit_message(
             embed=view.embed("Выбери, что хочешь изменить."), view=view
         )
@@ -241,6 +243,7 @@ class VoiceSettingsView(discord.ui.View):
     def __init__(self, bot: commands.Bot, owner_id: int, channel_id: int | None = None) -> None:
         super().__init__(timeout=600)
         self.bot, self.owner_id, self.channel_id = bot, owner_id, channel_id
+        self.message: discord.Message | None = None
 
     def embed(self, message: str) -> discord.Embed:
         return _voice_embed(
@@ -293,11 +296,13 @@ class VoiceSettingsView(discord.ui.View):
     @discord.ui.button(label="Переименовать", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
     async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
+            self.message = interaction.message
             await interaction.response.send_modal(VoiceRenameModal(self))
 
     @discord.ui.button(label="Лимит", style=discord.ButtonStyle.primary, emoji="👥", row=1)
     async def limit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
+            self.message = interaction.message
             await interaction.response.send_modal(VoiceLimitModal(self))
 
     @discord.ui.button(
@@ -384,6 +389,8 @@ class TemporaryVoiceCog(commands.Cog):
                 "Создай личную комнату или открой настройки, если она уже существует.",
             )
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        if isinstance(view, VoiceSettingsView):
+            view.message = await interaction.original_response()
 
     @app_commands.command(
         name="voice_setup", description="Настроить категорию временных комнат (администратор)"

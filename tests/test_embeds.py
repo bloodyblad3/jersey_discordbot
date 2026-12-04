@@ -67,7 +67,9 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert embed.description == ("x" * 397) + "..."
     assert len(embed.description) == 400
     assert embed.footer.text == NEWS_FOOTER
-    assert embed.thumbnail.url == "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg"
+    assert embed.thumbnail.url == (
+        "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg"
+    )
 
 
 @pytest.mark.asyncio

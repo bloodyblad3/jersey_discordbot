@@ -166,9 +166,7 @@ class VoiceHomeView(discord.ui.View):
             if existing_room is not None:
                 existing_channel = guild.get_channel(existing_room.channel_id)
                 if isinstance(existing_channel, discord.VoiceChannel):
-                    existing_view = VoiceSettingsView(
-                        self.bot, member.id, existing_channel.id
-                    )
+                    existing_view = VoiceSettingsView(self.bot, member.id, existing_channel.id)
                     if interaction.message is not None:
                         existing_view.set_panel_message(interaction.message)
                     await interaction.edit_original_response(

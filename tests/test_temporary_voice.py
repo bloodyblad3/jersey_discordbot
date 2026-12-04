@@ -68,6 +68,8 @@ def test_voice_room_creation_does_not_require_or_force_voice_connection() -> Non
         "создания комнаты" in source.lower()
         or "creation is independent" in source.lower()
     )
+
+
 def test_voice_panel_uses_bot_message_fetch_for_modal_updates() -> None:
     import inspect
 

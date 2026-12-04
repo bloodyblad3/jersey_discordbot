@@ -81,28 +81,32 @@ def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
 
     home_without_room = temporary_voice.VoiceHomeView(None, 100)
     settings_button = next(
-        item for item in home_without_room.children
+        item
+        for item in home_without_room.children
         if isinstance(item, discord.ui.Button) and item.label == "Настроить войс"
     )
     assert settings_button.disabled
 
     home_with_room = temporary_voice.VoiceHomeView(None, 100, has_room=True)
     settings_button = next(
-        item for item in home_with_room.children
+        item
+        for item in home_with_room.children
         if isinstance(item, discord.ui.Button) and item.label == "Настроить войс"
     )
     assert not settings_button.disabled
 
     disconnected = temporary_voice.VoiceSettingsView(None, 100, 200)
     join_button = next(
-        item for item in disconnected.children
+        item
+        for item in disconnected.children
         if isinstance(item, discord.ui.Button) and item.label == "Присоединиться"
     )
     assert join_button.disabled
 
     connected = temporary_voice.VoiceSettingsView(None, 100, 200, join_enabled=True)
     join_button = next(
-        item for item in connected.children
+        item
+        for item in connected.children
         if isinstance(item, discord.ui.Button) and item.label == "Присоединиться"
     )
     assert not join_button.disabled

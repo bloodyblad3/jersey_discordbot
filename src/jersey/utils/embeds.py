@@ -71,7 +71,6 @@ async def send_embed(
         await interaction.response.send_message(embed=embed, ephemeral=ephemeral)
 
 
-
 _GAME_THUMBNAILS = {
     "dota2": "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg",
     "wutheringwaves": "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg",

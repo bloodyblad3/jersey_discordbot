@@ -126,9 +126,7 @@ class CommunityCog(commands.Cog):
         async with get_session() as session:
             config = (
                 await session.exec(
-                    select(GuildJoinRole).where(
-                        GuildJoinRole.guild_id == member.guild.id
-                    )
+                    select(GuildJoinRole).where(GuildJoinRole.guild_id == member.guild.id)
                 )
             ).first()
         if config is None:
@@ -198,9 +196,7 @@ class CommunityCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         async with get_session() as session:
             config = (
-                await session.exec(
-                    select(GuildJoinRole).where(GuildJoinRole.guild_id == guild.id)
-                )
+                await session.exec(select(GuildJoinRole).where(GuildJoinRole.guild_id == guild.id))
             ).first()
             if config is None:
                 config = GuildJoinRole(guild_id=guild.id, role_id=role.id)
@@ -415,9 +411,7 @@ class CommunityCog(commands.Cog):
         async with get_session() as session:
             stored = (
                 await session.exec(
-                    select(GameRolePanel).where(
-                        GameRolePanel.message_id == panel.message_id
-                    )
+                    select(GameRolePanel).where(GameRolePanel.message_id == panel.message_id)
                 )
             ).first()
             if stored is not None:
@@ -457,9 +451,7 @@ class CommunityCog(commands.Cog):
             return
 
         existing_roles = _role_options(panel.roles_json)
-        roles = [
-            item for item in existing_roles if int(item["id"]) != role.id
-        ]
+        roles = [item for item in existing_roles if int(item["id"]) != role.id]
         if len(roles) == len(existing_roles):
             await send_embed(interaction, self.bot, "Эта роль не найдена в панели.")
             return

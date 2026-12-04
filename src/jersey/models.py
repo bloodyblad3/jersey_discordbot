@@ -47,7 +47,6 @@ class RedditDelivery(SQLModel, table=True):
     delivered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-
 class GuildJoinRole(SQLModel, table=True):
     __tablename__: ClassVar[str] = "guild_join_roles"
 

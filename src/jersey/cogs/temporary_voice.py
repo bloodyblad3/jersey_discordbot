@@ -320,7 +320,9 @@ class VoiceSettingsView(discord.ui.View):
         )
 
     @discord.ui.button(label="Разрешить участнику", style=discord.ButtonStyle.success, row=2)
-    async def allow_member(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def allow_member(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         if await self.owned_channel(interaction) is None:
             return
         view = discord.ui.View(timeout=120)
@@ -330,7 +332,9 @@ class VoiceSettingsView(discord.ui.View):
         )
 
     @discord.ui.button(label="Запретить участнику", style=discord.ButtonStyle.danger, row=2)
-    async def deny_member(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def deny_member(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         if await self.owned_channel(interaction) is None:
             return
         view = discord.ui.View(timeout=120)
@@ -356,13 +360,26 @@ class TemporaryVoiceCog(commands.Cog):
         if not isinstance(interaction.user, discord.Member):
             return
         async with get_session() as session:
-            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.guild_id == interaction.guild_id, TemporaryVoiceRoom.owner_id == interaction.user.id))).first()
+            room = (
+                await session.exec(
+                    select(TemporaryVoiceRoom).where(
+                        TemporaryVoiceRoom.guild_id == interaction.guild_id,
+                        TemporaryVoiceRoom.owner_id == interaction.user.id,
+                    )
+                )
+            ).first()
         if room is not None:
             view = VoiceSettingsView(self.bot, interaction.user.id, room.channel_id)
-            embed = _voice_embed("Твоя голосовая комната", "У тебя уже есть временная комната. Настрой её кнопками ниже.")
+            embed = _voice_embed(
+                "Твоя голосовая комната",
+                "У тебя уже есть временная комната. Настрой её кнопками ниже.",
+            )
         else:
             view = VoiceHomeView(self.bot, interaction.user.id)
-            embed = _voice_embed("Твоя голосовая комната", "Создай личную комнату или открой настройки, если она уже существует.")
+            embed = _voice_embed(
+                "Твоя голосовая комната",
+                "Создай личную комнату или открой настройки, если она уже существует.",
+            )
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(

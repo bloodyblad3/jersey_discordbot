@@ -122,3 +122,17 @@ class TemporaryVoiceRoom(SQLModel, table=True):
     guild_id: int = Field(index=True)
     owner_id: int
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class VoicePreferences(SQLModel, table=True):
+    """Persistent per-owner defaults for temporary voice rooms."""
+
+    __tablename__: ClassVar[str] = "voice_preferences"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    owner_id: int = Field(index=True)
+    room_name: str | None = Field(default=None)
+    user_limit: int = Field(default=0)
+    is_locked: bool = Field(default=False)
+    access_json: str = Field(default="{}")

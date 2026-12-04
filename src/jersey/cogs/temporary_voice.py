@@ -376,7 +376,9 @@ class VoiceSettingsView(discord.ui.View):
         row=0,
     )
     async def join_room(
-        self, interaction: discord.Interaction, button: discord.ui.Button
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
     ) -> None:
         channel = await self.owned_channel(interaction)
         if channel is None:

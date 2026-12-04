@@ -65,10 +65,7 @@ def test_voice_room_creation_does_not_require_or_force_voice_connection() -> Non
 
     source = inspect.getsource(temporary_voice.VoiceHomeView.create_room)
     assert "member.move_to" not in source
-    assert (
-        "создания комнаты" in source.lower()
-        or "creation is independent" in source.lower()
-    )
+    assert "Room creation is independent" in source
 
 
 def test_voice_panel_uses_bot_message_fetch_for_modal_updates() -> None:

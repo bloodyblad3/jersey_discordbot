@@ -869,10 +869,29 @@ class TemporaryVoiceCog(commands.Cog):
             ).first()
         if room is None:
             return
+        # Reuse created_at as the start of the current empty-room countdown.
+        room.created_at = datetime.now(UTC)
+        async with get_session() as session:
+            session.add(room)
+            await session.commit()
         await asyncio.sleep(1)
         remaining = list(channel.members)
         if not remaining:
-            await self._delete_room(channel)
+            await asyncio.sleep(59)
+            async with get_session() as session:
+                current_room = (
+                    await session.exec(
+                        select(TemporaryVoiceRoom).where(
+                            TemporaryVoiceRoom.channel_id == channel.id
+                        )
+                    )
+                ).first()
+            if (
+                current_room is not None
+                and not channel.members
+                and datetime.now(UTC) - current_room.created_at >= timedelta(minutes=1)
+            ):
+                await self._delete_room(channel)
         elif room.owner_id == member.id:
             await self._transfer_owner(channel, room, remaining[0])
 

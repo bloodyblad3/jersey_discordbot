@@ -23,6 +23,17 @@ def _member_role_lock(guild_id: int, member_id: int) -> asyncio.Lock:
     return _MEMBER_ROLE_LOCKS.setdefault(key, asyncio.Lock())
 
 
+def _selected_role_id(interaction_data: dict[str, object] | None) -> int | None:
+    """Read a select value from this interaction, not the shared persistent View item."""
+    raw_values = interaction_data.get("values") if interaction_data else None
+    if not isinstance(raw_values, list) or not raw_values:
+        return None
+    try:
+        return int(raw_values[0])
+    except (TypeError, ValueError):
+        return None
+
+
 def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> str:
     return (
         f"Панель создана: {jump_url}\n"
@@ -75,9 +86,8 @@ class GameRoleSelect(discord.ui.Select):
             await send_embed(interaction, self.bot, "❌ Это меню работает только на сервере.")
             return
 
-        try:
-            role_id = int(self.values[0])
-        except (ValueError, IndexError):
+        role_id = _selected_role_id(interaction.data)
+        if role_id is None:
             await send_embed(interaction, self.bot, "❌ Не удалось определить выбранную роль.")
             return
 

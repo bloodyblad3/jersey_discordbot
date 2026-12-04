@@ -8,6 +8,7 @@ from jersey.cogs.community import (
     _member_role_lock,
     _panel_creation_message,
     _role_options,
+    _selected_role_id,
 )
 
 
@@ -64,3 +65,14 @@ def test_panel_creation_summary_uses_real_line_breaks_and_clear_message_id() -> 
         "Следующий шаг: /add_game_role.",
     ]
     assert "\\n" not in message
+
+
+
+def test_selected_role_id_uses_each_interaction_payload() -> None:
+    first_interaction = {"values": ["123"]}
+    second_interaction = {"values": ["456"]}
+    assert _selected_role_id(first_interaction) == 123
+    assert _selected_role_id(second_interaction) == 456
+    assert _selected_role_id({}) is None
+    assert _selected_role_id({"values": []}) is None
+    assert _selected_role_id({"values": ["not-a-role"]}) is None

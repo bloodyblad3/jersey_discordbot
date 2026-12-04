@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 from discord import app_commands
@@ -12,10 +12,11 @@ def test_reminder_time_parses_timezone_to_utc() -> None:
     due, local = jersey.cogs.reminders.parse_reminder_time(
         "2026-12-05 18:00",
         "Europe/Moscow",
-        now=datetime(2026, 12, 4, 0, 0),
+        now=datetime(2026, 12, 4, 0, 0, tzinfo=UTC),
     )
     assert local == datetime(2026, 12, 5, 18, 0)
-    assert due == datetime(2026, 12, 5, 15, 0)
+    assert due == datetime(2026, 12, 5, 15, 0, tzinfo=UTC)
+    assert due.tzinfo is UTC
 
 
 def test_yearly_reminder_moves_a_past_birthday_to_next_year() -> None:
@@ -23,10 +24,11 @@ def test_yearly_reminder_moves_a_past_birthday_to_next_year() -> None:
         "2026-05-10 09:30",
         "UTC",
         yearly=True,
-        now=datetime(2026, 12, 4, 0, 0),
+        now=datetime(2026, 12, 4, 0, 0, tzinfo=UTC),
     )
     assert local == datetime(2027, 5, 10, 9, 30)
-    assert due == datetime(2027, 5, 10, 9, 30)
+    assert due == datetime(2027, 5, 10, 9, 30, tzinfo=UTC)
+    assert due.tzinfo is UTC
 
 
 def test_reminder_rejects_invalid_date_and_timezone() -> None:
@@ -42,7 +44,8 @@ def test_yearly_reminder_handles_february_29() -> None:
         "UTC",
     )
     assert local == datetime(2029, 2, 28, 12, 0)
-    assert due == datetime(2029, 2, 28, 12, 0)
+    assert due == datetime(2029, 2, 28, 12, 0, tzinfo=UTC)
+    assert due.tzinfo is UTC
 
 
 def test_reminder_group_exposes_create_list_and_cancel() -> None:
@@ -53,3 +56,21 @@ def test_reminder_group_exposes_create_list_and_cancel() -> None:
     )
     assert isinstance(group, app_commands.Group)
     assert {command.name for command in group.commands} == {"create", "list", "cancel"}
+
+
+
+def test_reminder_rejects_naive_comparison_datetime() -> None:
+    with pytest.raises(ValueError, match="now"):
+        jersey.cogs.reminders.parse_reminder_time(
+            "2026-12-05 18:00",
+            "UTC",
+            now=datetime(2026, 12, 4, 0, 0),
+        )
+
+
+def test_next_yearly_occurrence_returns_timezone_aware_utc() -> None:
+    due, _ = jersey.cogs.reminders.next_yearly_occurrence(
+        datetime(2028, 2, 29, 12, 0),
+        "Europe/Moscow",
+    )
+    assert due.tzinfo is UTC

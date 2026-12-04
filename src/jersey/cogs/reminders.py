@@ -24,7 +24,7 @@ def parse_reminder_time(
     yearly: bool = False,
     now: datetime | None = None,
 ) -> tuple[datetime, datetime]:
-    """Return (UTC-naive schedule, local-naive wall time) from YYYY-MM-DD HH:MM."""
+    """Return an aware UTC schedule and a naive local wall time from YYYY-MM-DD HH:MM."""
     try:
         zone = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -36,7 +36,10 @@ def parse_reminder_time(
     except ValueError as exc:
         raise ValueError("Дата должна быть в формате YYYY-MM-DD HH:MM.") from exc
 
-    current = now or datetime.now(UTC).replace(tzinfo=None)
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Параметр now должен содержать часовой пояс.")
+    current = current.astimezone(UTC)
 
     def to_utc(local_value: datetime) -> datetime:
         aware = local_value.replace(tzinfo=zone)
@@ -44,7 +47,7 @@ def parse_reminder_time(
         round_trip = utc_value.astimezone(zone).replace(tzinfo=None)
         if round_trip != local_value:
             raise ValueError("Это местное время не существует из-за перехода на летнее время.")
-        return utc_value.replace(tzinfo=None)
+        return utc_value
 
     due = to_utc(local)
     if yearly:
@@ -63,7 +66,10 @@ def next_yearly_occurrence(local_value: datetime, timezone_name: str) -> tuple[d
     year = local_value.year + 1
     day = min(local_value.day, calendar.monthrange(year, local_value.month)[1])
     next_local = local_value.replace(year=year, day=day)
-    due = next_local.replace(tzinfo=zone).astimezone(UTC).replace(tzinfo=None)
+    aware = next_local.replace(tzinfo=zone)
+    due = aware.astimezone(UTC)
+    if due.astimezone(zone).replace(tzinfo=None) != next_local:
+        raise ValueError("Это местное время не существует из-за перехода на летнее время.")
     return due, next_local
 
 
@@ -128,7 +134,7 @@ class RemindersCog(commands.Cog):
             await session.commit()
             reminder_id = reminder.id
 
-        timestamp = int(due.replace(tzinfo=UTC).timestamp())
+        timestamp = int(due.timestamp())
         repeat_text = " Повторяется каждый год." if yearly else ""
         await send_embed(
             interaction,
@@ -158,7 +164,7 @@ class RemindersCog(commands.Cog):
             return
         lines: list[str] = []
         for reminder in reminders:
-            timestamp = int(reminder.remind_at.replace(tzinfo=UTC).timestamp())
+            timestamp = int(reminder.remind_at.timestamp())
             repeat = " · ежегодно" if reminder.repeat_yearly else ""
             lines.append(
                 f"`#{reminder.id}` **{discord.utils.escape_markdown(reminder.title)}** "
@@ -203,7 +209,7 @@ class RemindersCog(commands.Cog):
 
     @tasks.loop(seconds=30)
     async def dispatch_due_reminders(self) -> None:
-        now = datetime.now(UTC).replace(tzinfo=None)
+        now = datetime.now(UTC)
         async with get_session() as session:
             due = (await session.exec(select(Reminder).where(Reminder.remind_at <= now))).all()
             due = sorted(due, key=lambda reminder: reminder.remind_at)[:50]
@@ -293,7 +299,7 @@ class RemindersCog(commands.Cog):
                 await session.commit()
 
     async def _retry_reminder(self, reminder_id: int) -> None:
-        retry_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(minutes=5)
+        retry_at = datetime.now(UTC) + timedelta(minutes=5)
         async with get_session() as session:
             reminder = (
                 await session.exec(select(Reminder).where(Reminder.id == reminder_id))

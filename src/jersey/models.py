@@ -98,12 +98,12 @@ class Reminder(SQLModel, table=True):
     channel_id: int
     user_id: int = Field(index=True)
     title: str
-    # All scheduled timestamps are stored as naive UTC datetimes for SQLite consistency.
+    # SQLModel 0.0.50 maps datetime to UTCDateTime: keep values timezone-aware.
     remind_at: datetime = Field(index=True)
     timezone: str = Field(default="UTC")
     local_datetime: str
     repeat_yearly: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class GuildVoiceConfig(SQLModel, table=True):

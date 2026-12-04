@@ -37,8 +37,8 @@ class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"
             return
         await channel.edit(name=str(self.name).strip(), reason="Room owner renamed temporary voice")
         await interaction.response.defer()
-        if self.voice_view.message is not None:
-            await self.voice_view.message.edit(
+        if self.voice_view.source_interaction is not None:
+            await self.voice_view.source_interaction.edit_original_response(
                 embed=self.voice_view.embed("Название комнаты обновлено."),
                 view=self.voice_view,
             )
@@ -67,8 +67,8 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
             return
         await channel.edit(user_limit=limit, reason="Room owner changed user limit")
         await interaction.response.defer()
-        if self.voice_view.message is not None:
-            await self.voice_view.message.edit(
+        if self.voice_view.source_interaction is not None:
+            await self.voice_view.source_interaction.edit_original_response(
                 embed=self.voice_view.embed("Лимит обновлён."), view=self.voice_view
             )
 
@@ -252,6 +252,7 @@ class VoiceSettingsView(discord.ui.View):
         super().__init__(timeout=600)
         self.bot, self.owner_id, self.channel_id = bot, owner_id, channel_id
         self.message: discord.Message | None = None
+        self.source_interaction: discord.Interaction | None = None
 
     def embed(self, message: str) -> discord.Embed:
         return _voice_embed(
@@ -305,12 +306,14 @@ class VoiceSettingsView(discord.ui.View):
     async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
             self.message = interaction.message
+            self.source_interaction = interaction
             await interaction.response.send_modal(VoiceRenameModal(self))
 
     @discord.ui.button(label="Лимит", style=discord.ButtonStyle.primary, emoji="👥", row=1)
     async def limit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.owned_channel(interaction) is not None:
             self.message = interaction.message
+            self.source_interaction = interaction
             await interaction.response.send_modal(VoiceLimitModal(self))
 
     @discord.ui.button(

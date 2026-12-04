@@ -57,6 +57,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
         {
             "title": "Patch notes",
             "summary": "x" * 500,
+            "subreddit": "WutheringWaves",
             "url": "https://reddit.com/r/example/1",
             "author": "poster",
         },

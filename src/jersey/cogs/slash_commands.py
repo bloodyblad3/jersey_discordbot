@@ -149,58 +149,6 @@ class SlashCommandsCog(commands.Cog):
         )
 
     @app_commands.command(
-        name="create_reaction_roles", description="Создать сообщение для выдачи ролей"
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def create_reaction_roles(
-        self,
-        interaction: discord.Interaction,
-        channel: discord.TextChannel,
-        title: str,
-        description: str = "Реагируйте на сообщение, чтобы получить роль и доступ к каналу.",
-        footer: str = "Выберите игры реакциями ниже 👇",
-    ) -> None:
-        if interaction.guild is None or channel.guild.id != interaction.guild.id:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Выберите канал этого сервера.",
-            )
-            return
-        guild_id = interaction.guild.id
-        await interaction.response.defer(ephemeral=True)
-        embed = create_embed(
-            title=title, description=description, guild=interaction.guild, bot=self.bot
-        )
-        if footer.strip():
-            embed.add_field(name="Инструкция", value=footer[:1024], inline=False)
-        message = await channel.send(
-            embed=embed,
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
-        try:
-            async with get_session() as session:
-                session.add(
-                    ReactionRoleMessage(
-                        guild_id=guild_id,
-                        message_id=message.id,
-                        channel_id=channel.id,
-                        emoji_role_map="{}",
-                    )
-                )
-                await session.commit()
-        except Exception:
-            await message.delete()
-            raise
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Сообщение создано: {message.jump_url}\n**Message ID:** `{message.id}`",
-        )
-
-    @app_commands.command(
         name="add_reaction_role", description="Добавить пару эмодзи→роль к сообщению"
     )
     @app_commands.guild_only()

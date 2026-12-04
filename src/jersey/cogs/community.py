@@ -9,7 +9,7 @@ from discord.ext import commands
 from sqlmodel import select
 
 from jersey.database import get_session
-from jersey.models import GameRolePanel, GuildJoinRole
+from jersey.models import GameRolePanel, GuildJoinRole, ReactionRoleMessage
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
@@ -50,39 +50,28 @@ class GameRoleSelect(discord.ui.Select):
         guild = interaction.guild
         member = interaction.user
         if guild is None or not isinstance(member, discord.Member):
-            await interaction.response.send_message(
-                "Эта панель работает только на сервере.",
-                ephemeral=True,
-            )
+            await send_embed(interaction, self.bot, "❌ Это меню работает только на сервере.")
             return
 
         try:
             role_id = int(self.values[0])
         except (ValueError, IndexError):
-            await interaction.response.send_message(
-                "Не удалось определить выбранную роль.",
-                ephemeral=True,
-            )
+            await send_embed(interaction, self.bot, "❌ Не удалось определить выбранную роль.")
             return
 
         role = guild.get_role(role_id)
         bot_member = guild.me
         if role is None:
-            await interaction.response.send_message(
-                "Эта роль больше не существует.",
-                ephemeral=True,
-            )
+            await send_embed(interaction, self.bot, "❌ Эта роль больше не существует.")
             return
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            await interaction.response.send_message(
-                "Боту нужно право Manage Roles.",
-                ephemeral=True,
-            )
+            await send_embed(interaction, self.bot, "❌ Боту нужно право Manage Roles.")
             return
         if role.is_default() or role.managed or role >= bot_member.top_role:
-            await interaction.response.send_message(
-                "Бот не может управлять этой ролью из-за её иерархии.",
-                ephemeral=True,
+            await send_embed(
+                interaction,
+                self.bot,
+                "❌ Бот не может управлять этой ролью из-за её иерархии.",
             )
             return
 
@@ -94,16 +83,21 @@ class GameRoleSelect(discord.ui.Select):
                 await member.add_roles(role, reason="Game role menu toggle")
                 message = f"Роль {role.mention} выдана."
         except discord.Forbidden:
-            message = "Discord запретил изменить эту роль. Проверьте права и иерархию ролей."
+            message = "❌ Discord запретил изменить эту роль. Проверьте права и иерархию ролей."
         except discord.HTTPException:
             log.exception(
                 "Could not toggle game role %s for member %s",
                 role.id,
                 member.id,
             )
-            message = "Не удалось изменить роль. Попробуйте ещё раз."
+            message = "❌ Не удалось изменить роль. Попробуйте ещё раз."
 
-        await interaction.response.send_message(message, ephemeral=True)
+        reset_view = GameRoleView(
+            self.bot,
+            [{"id": int(option.value), "label": option.label} for option in self.options],
+        )
+        await interaction.response.edit_message(view=reset_view)
+        await send_embed(interaction, self.bot, message)
 
 
 class GameRoleView(discord.ui.View):
@@ -247,66 +241,81 @@ class CommunityCog(commands.Cog):
         await send_embed(interaction, self.bot, "Автоматическая роль отключена.")
 
     @app_commands.command(
-        name="create_game_roles",
-        description="Создать панель выбора игровых ролей",
+        name="create_role_panel",
+        description="Создать панель выдачи ролей",
+    )
+    @app_commands.choices(
+        panel_type=[
+            app_commands.Choice(name="Выпадающее меню", value="menu"),
+            app_commands.Choice(name="Реакции", value="reactions"),
+        ]
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    async def create_game_roles(
+    async def create_role_panel(
         self,
         interaction: discord.Interaction,
         channel: discord.TextChannel,
-        title: str = "Выбери свои игры",
-        description: str = (
-            "Выбери игру в меню ниже. Повторный выбор снимает роль."
-        ),
+        panel_type: app_commands.Choice[str],
+        title: str = "Выбери свои роли",
+        description: str = "Выбери нужную игру или роль в меню сообщения.",
     ) -> None:
         guild = interaction.guild
         if guild is None or channel.guild.id != guild.id:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Выберите текстовый канал этого сервера.",
-            )
+            await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
             return
 
         await interaction.response.defer(ephemeral=True)
-        embed = create_embed(
-            title=title,
-            description=description,
-            guild=guild,
-            bot=self.bot,
-        )
-        embed.add_field(
-            name="Как это работает",
-            value="Выбор игры выдаёт роль. Если роль уже есть — она снимается.",
-            inline=False,
-        )
+        embed = create_embed(title=title, description=description, guild=guild, bot=self.bot)
+        if panel_type.value == "menu":
+            embed.add_field(
+                name="Как это работает",
+                value="Выбор выдаёт роль. Повторный выбор снимает её.",
+                inline=False,
+            )
+        else:
+            embed.add_field(
+                name="Как это работает",
+                value="Добавьте эмодзи и роли командами управления реакциями.",
+                inline=False,
+            )
+
         message = await channel.send(
             embed=embed,
             allowed_mentions=discord.AllowedMentions.none(),
         )
         try:
             async with get_session() as session:
-                session.add(
-                    GameRolePanel(
-                        guild_id=guild.id,
-                        channel_id=channel.id,
-                        message_id=message.id,
+                if panel_type.value == "menu":
+                    session.add(
+                        GameRolePanel(
+                            guild_id=guild.id,
+                            channel_id=channel.id,
+                            message_id=message.id,
+                        )
                     )
-                )
+                else:
+                    session.add(
+                        ReactionRoleMessage(
+                            guild_id=guild.id,
+                            channel_id=channel.id,
+                            message_id=message.id,
+                            emoji_role_map="{}",
+                        )
+                    )
                 await session.commit()
         except Exception:
             await message.delete()
             raise
 
+        next_step = "/add_game_role" if panel_type.value == "menu" else "/add_reaction_role"
         await send_embed(
             interaction,
             self.bot,
-            f"Панель создана: {message.jump_url}\n"
-            f"Message ID: `{message.id}`\n"
-            "Добавь игры командой /add_game_role.",
+            f"Панель создана: {message.jump_url}\\n"
+            f"Message ID: `{message.id}`\\n"
+            f"Следующий шаг: {next_step}.",
         )
 
     async def _get_panel(
@@ -369,7 +378,7 @@ class CommunityCog(commands.Cog):
             await send_embed(
                 interaction,
                 self.bot,
-                "Панель не найдена. Создайте её через /create_game_roles.",
+                "Панель не найдена. Создайте её через /create_role_panel с типом «Выпадающее меню».",
             )
             return
 

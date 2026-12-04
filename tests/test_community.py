@@ -18,15 +18,8 @@ def test_role_options_reject_invalid_json_and_shapes() -> None:
     assert community._role_options(json.dumps([{"id": "1", "label": "Dota"}])) == []
 
 
-def test_community_commands_are_registered() -> None:
-    names = {command.name for command in community.CommunityCog.__cog_app_commands__}
-    assert names == {
-        "set_join_role",
-        "remove_join_role",
-        "create_role_panel",
-        "add_game_role",
-        "remove_game_role",
-    }
+def test_community_cog_only_registers_events_and_persistent_views() -> None:
+    assert community.CommunityCog.__cog_app_commands__ == []
 
 
 def test_game_role_view_is_persistent_and_uses_role_ids_as_values() -> None:

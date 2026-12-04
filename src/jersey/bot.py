@@ -17,11 +17,14 @@ EXTENSIONS = (
     "jersey.cogs.reddit",
     "jersey.cogs.reaction_roles",
     "jersey.cogs.community",
+    "jersey.cogs.commands.reddit",
+    "jersey.cogs.commands.roles",
+    "jersey.cogs.commands.channels",
+    "jersey.cogs.commands.owner",
     "jersey.cogs.polls",
     "jersey.cogs.reminders",
     "jersey.cogs.temporary_voice",
-    "jersey.cogs.slash_commands",
-    "jersey.cogs.admin",
+
 )
 
 

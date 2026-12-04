@@ -2,29 +2,21 @@ from __future__ import annotations
 
 import json
 
-from jersey.cogs.community import (
-    CommunityCog,
-    GameRoleSelect,
-    GameRoleView,
-    _member_role_lock,
-    _panel_creation_message,
-    _role_options,
-    _selected_role_id,
-)
+from jersey.cogs import community
 
 def test_role_options_validate_and_limit_stored_data() -> None:
     roles = [{"id": index, "label": f"Game {index}"} for index in range(30)]
-    parsed = _role_options(json.dumps(roles))
+    parsed = community._role_options(json.dumps(roles))
     assert len(parsed) == 25
     assert parsed[0] == {"id": 0, "label": "Game 0"}
 
 def test_role_options_reject_invalid_json_and_shapes() -> None:
-    assert _role_options("{") == []
-    assert _role_options(json.dumps({"id": 1, "label": "Dota"})) == []
-    assert _role_options(json.dumps([{"id": "1", "label": "Dota"}])) == []
+    assert community._role_options("{") == []
+    assert community._role_options(json.dumps({"id": 1, "label": "Dota"})) == []
+    assert community._role_options(json.dumps([{"id": "1", "label": "Dota"}])) == []
 
 def test_community_commands_are_registered() -> None:
-    names = {command.name for command in CommunityCog.__cog_app_commands__}
+    names = {command.name for command in community.CommunityCog.__cog_app_commands__}
     assert names == {
         "set_join_role",
         "remove_join_role",
@@ -35,21 +27,21 @@ def test_community_commands_are_registered() -> None:
 
 def test_game_role_view_is_persistent_and_uses_role_ids_as_values() -> None:
     roles = [{"id": 123, "label": "Dota 2"}, {"id": 456, "label": "Deadlock"}]
-    view = GameRoleView(None, roles)  # type: ignore[arg-type]
+    view = community.GameRoleView(None, roles)  # type: ignore[arg-type]
     select = view.children[0]
-    assert isinstance(select, GameRoleSelect)
+    assert isinstance(select, community.GameRoleSelect)
     assert view.timeout is None
     assert select.custom_id == "jersey:game_roles"
     assert [option.value for option in select.options] == ["123", "456"]
 
 def test_member_role_lock_is_shared_per_member_but_isolated_between_members() -> None:
-    first = _member_role_lock(100, 200)
-    assert first is _member_role_lock(100, 200)
-    assert first is not _member_role_lock(100, 201)
-    assert first is not _member_role_lock(101, 200)
+    first = community._member_role_lock(100, 200)
+    assert first is community._member_role_lock(100, 200)
+    assert first is not community._member_role_lock(100, 201)
+    assert first is not community._member_role_lock(101, 200)
 
 def test_panel_creation_summary_uses_real_line_breaks_and_clear_message_id() -> None:
-    message = _panel_creation_message(
+    message = community._panel_creation_message(
         "https://discord.com/channels/1/2/3",
         123,
         "/add_game_role",
@@ -64,8 +56,8 @@ def test_panel_creation_summary_uses_real_line_breaks_and_clear_message_id() -> 
 def test_selected_role_id_uses_each_interaction_payload() -> None:
     first_interaction = {"values": ["123"]}
     second_interaction = {"values": ["456"]}
-    assert _selected_role_id(first_interaction) == 123
-    assert _selected_role_id(second_interaction) == 456
-    assert _selected_role_id({}) is None
-    assert _selected_role_id({"values": []}) is None
-    assert _selected_role_id({"values": ["not-a-role"]}) is None
+    assert community._selected_role_id(first_interaction) == 123
+    assert community._selected_role_id(second_interaction) == 456
+    assert community._selected_role_id({}) is None
+    assert community._selected_role_id({"values": []}) is None
+    assert community._selected_role_id({"values": ["not-a-role"]}) is None

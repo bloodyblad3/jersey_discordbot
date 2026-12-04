@@ -371,7 +371,9 @@ class TemporaryVoiceCog(commands.Cog):
             ).first()
         if room is None:
             return
-        remaining = [voice_member for voice_member in channel.members if voice_member.id != member.id]
+        remaining = [
+            voice_member for voice_member in channel.members if voice_member.id != member.id
+        ]
         if not remaining:
             await self._delete_room(channel)
             return

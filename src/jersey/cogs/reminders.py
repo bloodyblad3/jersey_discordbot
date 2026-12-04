@@ -205,9 +205,7 @@ class RemindersCog(commands.Cog):
     async def dispatch_due_reminders(self) -> None:
         now = datetime.now(UTC).replace(tzinfo=None)
         async with get_session() as session:
-            due = (
-                await session.exec(select(Reminder).where(Reminder.remind_at <= now))
-            ).all()
+            due = (await session.exec(select(Reminder).where(Reminder.remind_at <= now))).all()
             due = sorted(due, key=lambda reminder: reminder.remind_at)[:50]
             reminder_ids = [reminder.id for reminder in due if reminder.id is not None]
         for reminder_id in reminder_ids:

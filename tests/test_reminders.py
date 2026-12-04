@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from discord import app_commands
 import pytest
 
 import jersey.cogs.reminders
@@ -45,12 +46,10 @@ def test_yearly_reminder_handles_february_29() -> None:
 
 
 def test_reminder_group_exposes_create_list_and_cancel() -> None:
-    groups = {
-        command.name: command for command in jersey.cogs.reminders.RemindersCog.__cog_app_commands__
-    }
-    assert "remind" in groups
-    assert {command.name for command in groups["remind"].commands} == {
-        "create",
-        "list",
-        "cancel",
-    }
+    group = next(
+        command
+        for command in jersey.cogs.reminders.RemindersCog.__cog_app_commands__
+        if command.name == "remind"
+    )
+    assert isinstance(group, app_commands.Group)
+    assert {command.name for command in group.commands} == {"create", "list", "cancel"}

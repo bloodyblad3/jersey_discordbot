@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 
 import discord
@@ -75,7 +75,7 @@ def build_poll_embed(
     return embed
 
 
-def _vote_counts(options: list[str], votes: list[PollVote]) -> list[int]:
+def _vote_counts(options: list[str], votes: Sequence[PollVote]) -> list[int]:
     counts = [0 for _ in options]
     for vote in votes:
         try:
@@ -229,7 +229,8 @@ class PollsCog(commands.Cog):
 
     async def cog_load(self) -> None:
         async with get_session() as session:
-            active = (await session.exec(select(Poll).where(Poll.is_closed.is_(False)))).all()
+            polls = (await session.exec(select(Poll))).all()
+        active = [poll for poll in polls if not poll.is_closed]
         for poll in active:
             if poll.id is None or poll.message_id is None:
                 continue
@@ -388,16 +389,13 @@ class PollsCog(commands.Cog):
     async def expire_due_polls(self) -> None:
         now = datetime.now(UTC).replace(tzinfo=None)
         async with get_session() as session:
-            due = (
-                await session.exec(
-                    select(Poll).where(
-                        Poll.is_closed.is_(False),
-                        Poll.ends_at.is_not(None),
-                        Poll.ends_at <= now,
-                    )
-                )
-            ).all()
-            poll_ids = [poll.id for poll in due if poll.id is not None]
+            polls = (await session.exec(select(Poll))).all()
+        due = [
+            poll
+            for poll in polls
+            if not poll.is_closed and poll.ends_at is not None and poll.ends_at <= now
+        ]
+        poll_ids = [poll.id for poll in due if poll.id is not None]
         for poll_id in poll_ids:
             async with _poll_lock(poll_id):
                 async with get_session() as session:

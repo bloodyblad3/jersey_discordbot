@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from discord import app_commands
 import pytest
 
 import jersey.cogs.polls
@@ -17,9 +18,13 @@ def test_poll_options_require_two_to_ten_distinct_choices() -> None:
 
 
 def test_poll_group_exposes_creation_and_close_commands() -> None:
-    groups = {command.name: command for command in jersey.cogs.polls.PollsCog.__cog_app_commands__}
-    assert "poll" in groups
-    assert {command.name for command in groups["poll"].commands} == {"create", "close"}
+    group = next(
+        command
+        for command in jersey.cogs.polls.PollsCog.__cog_app_commands__
+        if command.name == "poll"
+    )
+    assert isinstance(group, app_commands.Group)
+    assert {command.name for command in group.commands} == {"create", "close"}
 
 
 def test_poll_view_is_persistent_and_respects_multiple_choice_setting() -> None:

@@ -128,6 +128,9 @@ class VoicePreferences(SQLModel, table=True):
     """Persistent per-owner defaults for temporary voice rooms."""
 
     __tablename__: ClassVar[str] = "voice_preferences"
+    __table_args__ = (
+        UniqueConstraint("guild_id", "owner_id", name="uq_voice_preferences_owner"),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     guild_id: int = Field(index=True)

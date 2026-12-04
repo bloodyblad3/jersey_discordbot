@@ -659,6 +659,17 @@ class TemporaryVoiceCog(commands.Cog):
                 join_enabled=interaction.user.voice is not None
                 and interaction.user.voice.channel is not None,
             )
+            room_channel = interaction.guild.get_channel(room.channel_id) if interaction.guild else None
+            if isinstance(room_channel, discord.VoiceChannel):
+                view.is_locked = room_channel.overwrites_for(room_channel.guild.default_role).connect is False
+                view.allow_member.disabled = view.is_locked
+                view.deny_member.disabled = view.is_locked
+                view.allowed_user_ids = {
+                    target.id for target, overwrite in room_channel.overwrites.items()
+                    if isinstance(target, discord.Member)
+                    and overwrite.connect is True and target.id != interaction.user.id
+                }
+                view.list_allowed.disabled = not view.allowed_user_ids
             embed = _voice_embed(
                 "Твоя голосовая комната",
                 "У тебя уже есть временная комната. Настрой её кнопками ниже.",

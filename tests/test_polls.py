@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import jersey.cogs.polls
+import pytest
+
+
+def test_poll_options_require_two_to_ten_distinct_choices() -> None:
+    assert jersey.cogs.polls.parse_poll_options("Dota | Deadlock") == ["Dota", "Deadlock"]
+    assert len(jersey.cogs.polls.parse_poll_options(" | ".join(str(i) for i in range(10)))) == 10
+    with pytest.raises(ValueError):
+        jersey.cogs.polls.parse_poll_options("Only one")
+    with pytest.raises(ValueError):
+        jersey.cogs.polls.parse_poll_options("Same | same")
+    with pytest.raises(ValueError):
+        jersey.cogs.polls.parse_poll_options("x" * 101 + " | Other")
+
+
+def test_poll_group_exposes_creation_and_close_commands() -> None:
+    groups = {
+        command.name: command
+        for command in jersey.cogs.polls.PollsCog.__cog_app_commands__
+    }
+    assert "poll" in groups
+    assert {command.name for command in groups["poll"].commands} == {"create", "close"}
+
+
+def test_poll_view_is_persistent_and_respects_multiple_choice_setting() -> None:
+    single = jersey.cogs.polls.PollView(None, 7, ["A", "B", "C"], False)  # type: ignore[arg-type]
+    multi = jersey.cogs.polls.PollView(None, 8, ["A", "B", "C"], True)  # type: ignore[arg-type]
+    single_select = single.children[0]
+    multi_select = multi.children[0]
+    assert isinstance(single_select, jersey.cogs.polls.PollSelect)
+    assert isinstance(multi_select, jersey.cogs.polls.PollSelect)
+    assert single.timeout is None
+    assert multi.timeout is None
+    assert single_select.custom_id == "jersey:poll:7"
+    assert single_select.max_values == 1
+    assert multi_select.max_values == 3
+
+
+def test_poll_embed_contains_current_results_and_status() -> None:
+    embed = jersey.cogs.polls.build_poll_embed(
+        "Что играем?",
+        ["Dota", "Deadlock"],
+        [3, 1],
+        ends_at=None,
+        closed=False,
+    )
+    assert embed.title == "Что играем?"
+    assert "75%" in (embed.description or "")
+    assert "25%" in (embed.description or "")
+    assert embed.fields[0].name == "Голосов"

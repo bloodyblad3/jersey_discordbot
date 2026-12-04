@@ -24,6 +24,9 @@ def test_expected_extensions_are_registered() -> None:
         "jersey.cogs.reddit",
         "jersey.cogs.reaction_roles",
         "jersey.cogs.community",
+        "jersey.cogs.polls",
+        "jersey.cogs.reminders",
+        "jersey.cogs.temporary_voice",
         "jersey.cogs.slash_commands",
         "jersey.cogs.admin",
     }

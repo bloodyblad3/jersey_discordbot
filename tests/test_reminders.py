@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+
+import jersey.cogs.reminders
+
+
+def test_reminder_time_parses_timezone_to_utc() -> None:
+    due, local = jersey.cogs.reminders.parse_reminder_time(
+        "2026-12-05 18:00",
+        "Europe/Moscow",
+        now=datetime(2026, 12, 4, 0, 0),
+    )
+    assert local == datetime(2026, 12, 5, 18, 0)
+    assert due == datetime(2026, 12, 5, 15, 0)
+
+
+def test_yearly_reminder_moves_a_past_birthday_to_next_year() -> None:
+    due, local = jersey.cogs.reminders.parse_reminder_time(
+        "2026-05-10 09:30",
+        "UTC",
+        yearly=True,
+        now=datetime(2026, 12, 4, 0, 0),
+    )
+    assert local == datetime(2027, 5, 10, 9, 30)
+    assert due == datetime(2027, 5, 10, 9, 30)
+
+
+def test_reminder_rejects_invalid_date_and_timezone() -> None:
+    with pytest.raises(ValueError):
+        jersey.cogs.reminders.parse_reminder_time("not-a-date", "UTC")
+    with pytest.raises(ValueError):
+        jersey.cogs.reminders.parse_reminder_time("2026-12-05 18:00", "Mars/Olympus")
+
+
+def test_yearly_reminder_handles_february_29() -> None:
+    due, local = jersey.cogs.reminders.next_yearly_occurrence(
+        datetime(2028, 2, 29, 12, 0),
+        "UTC",
+    )
+    assert local == datetime(2029, 2, 28, 12, 0)
+    assert due == datetime(2029, 2, 28, 12, 0)
+
+
+def test_reminder_group_exposes_create_list_and_cancel() -> None:
+    groups = {
+        command.name: command
+        for command in jersey.cogs.reminders.RemindersCog.__cog_app_commands__
+    }
+    assert "remind" in groups
+    assert {command.name for command in groups["remind"].commands} == {
+        "create",
+        "list",
+        "cancel",
+    }

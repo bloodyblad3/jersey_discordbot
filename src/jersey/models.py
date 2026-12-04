@@ -62,3 +62,66 @@ class GameRolePanel(SQLModel, table=True):
     channel_id: int
     message_id: int = Field(unique=True, index=True)
     roles_json: str = Field(default="[]")
+
+
+
+class Poll(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "polls"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    channel_id: int
+    message_id: int | None = Field(default=None, unique=True, index=True)
+    creator_id: int
+    title: str
+    options_json: str
+    allow_multiple: bool = Field(default=False)
+    ends_at: datetime | None = Field(default=None, index=True)
+    is_closed: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+
+class PollVote(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "poll_votes"
+    __table_args__ = (
+        UniqueConstraint("poll_id", "user_id", name="uq_poll_vote_user"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    poll_id: int = Field(index=True)
+    user_id: int = Field(index=True)
+    choices_json: str
+
+
+class Reminder(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "reminders"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    channel_id: int
+    user_id: int = Field(index=True)
+    title: str
+    # All scheduled timestamps are stored as naive UTC datetimes for SQLite consistency.
+    remind_at: datetime = Field(index=True)
+    timezone: str = Field(default="UTC")
+    local_datetime: str
+    repeat_yearly: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+
+class GuildVoiceConfig(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "guild_voice_configs"
+
+    guild_id: int = Field(primary_key=True)
+    lobby_channel_id: int
+    category_id: int
+    default_user_limit: int = Field(default=0)
+
+
+class TemporaryVoiceRoom(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "temporary_voice_rooms"
+
+    channel_id: int = Field(primary_key=True)
+    guild_id: int = Field(index=True)
+    owner_id: int
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))

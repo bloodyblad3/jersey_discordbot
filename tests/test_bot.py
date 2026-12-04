@@ -10,7 +10,7 @@ def test_bot_requests_only_required_gateway_intents() -> None:
     assert bot.intents.guilds
     assert bot.intents.guild_reactions
     assert not bot.intents.message_content
-    assert not bot.intents.members
+    assert bot.intents.members
     assert bot.tree.on_error == bot.on_app_command_error
 
 
@@ -23,6 +23,7 @@ def test_expected_extensions_are_registered() -> None:
     assert set(EXTENSIONS) == {
         "jersey.cogs.reddit",
         "jersey.cogs.reaction_roles",
+        "jersey.cogs.community",
         "jersey.cogs.slash_commands",
         "jersey.cogs.admin",
     }

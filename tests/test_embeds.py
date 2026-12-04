@@ -49,7 +49,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
     assert embed.author.name == "u/poster"
     assert embed.image.url == "https://example.com/image.png"
     assert embed.footer.text == f"{NEWS_FOOTER} • r/example • post-1"
-    assert embed.thumbnail.url == "https://cdn.example.com/bot.png"
+    assert embed.thumbnail.url == "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg"
 
 
 def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
@@ -66,6 +66,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert embed.description == ("x" * 397) + "..."
     assert len(embed.description) == 400
     assert embed.footer.text == NEWS_FOOTER
+    assert embed.thumbnail.url == "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg"
 
 
 @pytest.mark.asyncio

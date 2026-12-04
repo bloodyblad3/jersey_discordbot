@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 EXTENSIONS = (
     "jersey.cogs.reddit",
     "jersey.cogs.reaction_roles",
+    "jersey.cogs.community",
     "jersey.cogs.slash_commands",
     "jersey.cogs.admin",
 )
@@ -28,6 +29,7 @@ class JerseyBot(commands.Bot):
         intents = discord.Intents.none()
         intents.guilds = True
         intents.guild_reactions = True
+        intents.members = True
         super().__init__(
             command_prefix=commands.when_mentioned,
             intents=intents,

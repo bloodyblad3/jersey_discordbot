@@ -45,3 +45,21 @@ class RedditDelivery(SQLModel, table=True):
     channel_id: int
     message_id: int
     delivered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+
+class GuildJoinRole(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "guild_join_roles"
+
+    guild_id: int = Field(primary_key=True)
+    role_id: int
+
+
+class GameRolePanel(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "game_role_panels"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    channel_id: int
+    message_id: int = Field(unique=True, index=True)
+    roles_json: str = Field(default="[]")

@@ -21,6 +21,8 @@ def create_embed(
     *,
     bot: Bot | None = None,
     footer_text: str = SYSTEMS_FOOTER,
+    thumbnail_url: str | None = None,
+    include_bot_thumbnail: bool = True,
 ) -> discord.Embed:
     """Create a consistently branded Jersey embed using live Discord assets."""
     embed = discord.Embed(title=title, description=description, color=color, url=url)
@@ -28,7 +30,9 @@ def create_embed(
     if guild is not None:
         embed.set_author(name=guild.name, icon_url=guild_icon)
     bot_avatar = bot.user.display_avatar.url if bot is not None and bot.user is not None else None
-    if bot_avatar:
+    if thumbnail_url:
+        embed.set_thumbnail(url=thumbnail_url)
+    elif include_bot_thumbnail and bot_avatar:
         embed.set_thumbnail(url=bot_avatar)
     embed.set_footer(text=footer_text, icon_url=guild_icon)
     return embed
@@ -67,6 +71,19 @@ async def send_embed(
         await interaction.response.send_message(embed=embed, ephemeral=ephemeral)
 
 
+
+_GAME_THUMBNAILS = {
+    "dota2": "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg",
+    "wutheringwaves": "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg",
+    "wutheringwavesleaks": "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg",
+    "deadlockthegame": "https://cdn.cloudflare.steamstatic.com/steam/apps/1422450/header.jpg",
+}
+
+
+def _game_thumbnail(subreddit: str) -> str | None:
+    return _GAME_THUMBNAILS.get(subreddit.casefold())
+
+
 def create_reddit_embed(
     post: dict[str, object],
     guild: discord.Guild | None,
@@ -84,6 +101,8 @@ def create_reddit_embed(
         url=str(post.get("url") or "") or None,
         bot=bot,
         footer_text=NEWS_FOOTER,
+        include_bot_thumbnail=False,
+        thumbnail_url=_game_thumbnail(str(post.get("subreddit") or "")),
     )
     author = str(post.get("author") or "Неизвестный").removeprefix("/u/")
     embed.set_author(

@@ -652,8 +652,10 @@ class VoiceSettingsView(discord.ui.View):
         channel = await self.owned_channel(interaction)
         if channel is not None or self.channel_id is None:
             preferences = await self.load_preferences(interaction)
-            current_limit = channel.user_limit if channel is not None else (
-                preferences.user_limit if preferences is not None else 0
+            current_limit = (
+                channel.user_limit
+                if channel is not None
+                else (preferences.user_limit if preferences is not None else 0)
             )
             if interaction.message is not None:
                 self.set_panel_message(interaction.message)

@@ -31,9 +31,29 @@ def test_voice_home_and_settings_views_are_button_driven() -> None:
     assert "Назад" in settings_labels
     assert "Переименовать" in settings_labels
     assert "Лимит" in settings_labels
+    member_picker = temporary_voice.VoiceMemberSelectView(settings, allow=True)
+    picker_labels = {
+        item.label for item in member_picker.children if isinstance(item, discord.ui.Button)
+    }
+    assert "Назад" in picker_labels
 
 
 def test_temporary_voice_model_defaults_to_timezone_aware_created_at() -> None:
     room = TemporaryVoiceRoom(channel_id=1, guild_id=2, owner_id=3)
     assert room.created_at.tzinfo is not None
     assert room.created_at.utcoffset() is not None
+
+
+def test_voice_settings_do_not_fetch_original_response_for_modal() -> None:
+    import inspect
+
+    source = inspect.getsource(temporary_voice.VoiceSettingsView)
+    assert "interaction.original_response()" not in source
+    assert "interaction.message" in source
+
+
+def test_voice_cleanup_grants_new_empty_rooms_a_join_grace_period() -> None:
+    import inspect
+
+    source = inspect.getsource(temporary_voice.TemporaryVoiceCog.cleanup_rooms.coro)
+    assert "timedelta(minutes=3)" in source

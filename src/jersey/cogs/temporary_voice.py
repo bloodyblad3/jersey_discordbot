@@ -165,9 +165,10 @@ class VoiceHomeView(discord.ui.View):
             category = guild.get_channel(config.category_id) if config else None
             bot_member = guild.me
             if config is None or not isinstance(category, discord.CategoryChannel):
-                await interaction.response.send_message(
-                    "Создание временных комнат ещё не настроено. Обратись к администратору.",
-                    ephemeral=True,
+                await interaction.edit_original_response(
+                    content="Создание временных комнат ещё не настроено. Обратись к администратору.",
+                    embed=None,
+                    view=self,
                 )
                 return
             if (
@@ -175,11 +176,14 @@ class VoiceHomeView(discord.ui.View):
                 or not bot_member.guild_permissions.manage_channels
                 or not bot_member.guild_permissions.move_members
             ):
-                await interaction.response.send_message(
-                    "Боту нужны права Manage Channels и Move Members.", ephemeral=True
+                await interaction.edit_original_response(
+                    content="Боту нужны права Manage Channels и Move Members.",
+                    embed=None,
+                    view=self,
                 )
                 return
             channel = None
+            moved = False
             try:
                 overwrites = {
                     guild.default_role: discord.PermissionOverwrite(
@@ -211,6 +215,7 @@ class VoiceHomeView(discord.ui.View):
                         await member.move_to(
                             channel, reason="Member created a temporary voice room"
                         )
+                        moved = True
                     except discord.HTTPException as exc:
                         if exc.code != 40032:
                             raise
@@ -234,17 +239,18 @@ class VoiceHomeView(discord.ui.View):
                         if stored is not None:
                             await session.delete(stored)
                             await session.commit()
-                await interaction.response.send_message(
-                    "Не удалось создать комнату. Проверь права бота.", ephemeral=True
+                await interaction.edit_original_response(
+                    content="Не удалось создать комнату. Проверь права бота.",
+                    embed=None,
+                    view=self,
                 )
                 return
         settings_view = VoiceSettingsView(self.bot, member.id, channel.id)
         settings_view.message = interaction.message
-        joined = member.voice is not None and member.voice.channel is not None and member.voice.channel.id == channel.id
         await interaction.edit_original_response(
             embed=settings_view.embed(
                 f"Комната создана: {channel.mention}. "
-                + ("Ты перемещён в неё." if joined else "Зайди в неё вручную из списка голосовых каналов.")
+                + ("Ты перемещён в неё." if moved else "Зайди в неё вручную из списка голосовых каналов.")
             ),
             view=settings_view,
         )

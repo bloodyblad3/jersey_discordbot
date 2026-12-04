@@ -371,7 +371,9 @@ class VoiceSettingsView(discord.ui.View):
             view=view,
         )
 
-    @discord.ui.button(label="Присоединиться", style=discord.ButtonStyle.success, emoji="🎧", row=0)
+    @discord.ui.button(
+        label="Присоединиться", style=discord.ButtonStyle.success, emoji="🎧", row=0
+    )
     async def join_room(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:

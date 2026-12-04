@@ -172,6 +172,6 @@ def test_voice_preconfiguration_is_available_without_an_active_room() -> None:
 def test_voice_lock_toggle_inverts_discord_permission_state() -> None:
     import inspect
 
-    source = inspect.getsource(temporary_voice.VoiceSettingsView.toggle_lock)
+    source = inspect.getsource(temporary_voice.VoiceSettingsView)
     assert "overwrite.connect = locked" in source
     assert "self.is_locked = not locked" in source

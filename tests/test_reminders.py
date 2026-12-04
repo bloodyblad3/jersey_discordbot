@@ -105,7 +105,6 @@ def test_reminder_accepts_iso_date_only_with_nine_am_default() -> None:
     assert due == datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
 
 
-
 def test_reminder_design_uses_jersey_systems_branding() -> None:
     from pathlib import Path
 

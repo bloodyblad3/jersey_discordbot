@@ -269,7 +269,6 @@ class PollBrowserView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
 
-
 class PollsCog(commands.Cog):
     poll = app_commands.Group(name="poll", description="Создать голосование или посмотреть его")
 

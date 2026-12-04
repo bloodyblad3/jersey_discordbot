@@ -246,7 +246,9 @@ class VoiceSettingsView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Эта панель принадлежит другому участнику.", ephemeral=True)
+            await interaction.response.send_message(
+                "Эта панель принадлежит другому участнику.", ephemeral=True
+            )
             return False
         return True
 

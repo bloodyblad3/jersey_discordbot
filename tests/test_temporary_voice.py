@@ -85,7 +85,7 @@ def test_voice_controls_reflect_room_and_voice_state_availability() -> None:
         for item in home_without_room.children
         if isinstance(item, discord.ui.Button) and item.label == "Настроить войс"
     )
-    assert settings_button.disabled
+    assert not settings_button.disabled
 
     home_with_room = temporary_voice.VoiceHomeView(None, 100, has_room=True)  # type: ignore[arg-type]
     settings_button = next(

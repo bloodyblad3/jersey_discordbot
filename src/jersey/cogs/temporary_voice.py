@@ -99,9 +99,7 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         await channel.set_permissions(
             target, overwrite=overwrite, reason="Temporary room owner access settings"
         )
-        await self.voice_view.save_preferences(
-            interaction, access_json=json.dumps(access_map)
-        )
+        await self.voice_view.save_preferences(interaction, access_json=json.dumps(access_map))
         if self.allow:
             self.voice_view.allowed_user_ids.add(target.id)
         else:
@@ -165,10 +163,14 @@ class VoiceHomeView(discord.ui.View):
         await interaction.response.defer()
         async with _create_lock(guild.id, member.id):
             async with get_session() as session:
-                preferences = (await session.exec(select(VoicePreferences).where(
-                    VoicePreferences.guild_id == guild.id,
-                    VoicePreferences.owner_id == member.id,
-                ))).first()
+                preferences = (
+                    await session.exec(
+                        select(VoicePreferences).where(
+                            VoicePreferences.guild_id == guild.id,
+                            VoicePreferences.owner_id == member.id,
+                        )
+                    )
+                ).first()
                 existing_room = (
                     await session.exec(
                         select(TemporaryVoiceRoom).where(
@@ -258,7 +260,8 @@ class VoiceHomeView(discord.ui.View):
                     category=category,
                     overwrites=overwrites,
                     user_limit=(
-                        preferences.user_limit if preferences is not None
+                        preferences.user_limit
+                        if preferences is not None
                         else config.default_user_limit
                     ),
                     reason=f"Temporary voice room for {member.id}",
@@ -352,9 +355,11 @@ class VoiceHomeView(discord.ui.View):
             view.allow_member.disabled = view.is_locked
             view.deny_member.disabled = view.is_locked
             view.allowed_user_ids = {
-                target.id for target, overwrite in channel.overwrites.items()
+                target.id
+                for target, overwrite in channel.overwrites.items()
                 if isinstance(target, discord.Member)
-                and overwrite.connect is True and target.id != self.owner_id
+                and overwrite.connect is True
+                and target.id != self.owner_id
             }
             view.list_allowed.disabled = not view.allowed_user_ids
         if interaction.message is not None:
@@ -392,10 +397,14 @@ class VoiceSettingsView(discord.ui.View):
         if interaction.guild_id is None:
             return {}
         async with get_session() as session:
-            prefs = (await session.exec(select(VoicePreferences).where(
-                VoicePreferences.guild_id == interaction.guild_id,
-                VoicePreferences.owner_id == self.owner_id,
-            ))).first()
+            prefs = (
+                await session.exec(
+                    select(VoicePreferences).where(
+                        VoicePreferences.guild_id == interaction.guild_id,
+                        VoicePreferences.owner_id == self.owner_id,
+                    )
+                )
+            ).first()
         if prefs is None:
             return {}
         try:
@@ -575,7 +584,9 @@ class VoiceSettingsView(discord.ui.View):
         await self.save_preferences(interaction, is_locked=self.is_locked)
         await interaction.edit_original_response(
             embed=self.embed(
-                "Комната открыта для всех." if locked else "Комната закрыта для всех, кроме владельца и пользователей из списка разрешённых."
+                "Комната открыта для всех."
+                if locked
+                else "Комната закрыта для всех, кроме владельца и пользователей из списка разрешённых."
             ),
             view=self,
         )
@@ -659,15 +670,19 @@ class TemporaryVoiceCog(commands.Cog):
                 join_enabled=interaction.user.voice is not None
                 and interaction.user.voice.channel is not None,
             )
-            room_channel = interaction.guild.get_channel(room.channel_id) if interaction.guild else None
+            room_channel = (
+                interaction.guild.get_channel(room.channel_id) if interaction.guild else None
+            )
             if isinstance(room_channel, discord.VoiceChannel):
                 view.is_locked = room_channel.overwrites_for(room_channel.guild.default_role).connect is False
                 view.allow_member.disabled = view.is_locked
                 view.deny_member.disabled = view.is_locked
                 view.allowed_user_ids = {
-                    target.id for target, overwrite in room_channel.overwrites.items()
+                    target.id
+                    for target, overwrite in room_channel.overwrites.items()
                     if isinstance(target, discord.Member)
-                    and overwrite.connect is True and target.id != interaction.user.id
+                    and overwrite.connect is True
+                    and target.id != interaction.user.id
                 }
                 view.list_allowed.disabled = not view.allowed_user_ids
             embed = _voice_embed(

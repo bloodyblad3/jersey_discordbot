@@ -53,6 +53,7 @@ def test_poll_embed_contains_current_results_and_status() -> None:
     assert "75%" in (embed.description or "")
     assert "25%" in (embed.description or "")
     assert embed.fields[0].name == "Всего голосов"
+    assert embed.footer.text is not None
     assert embed.footer.text.startswith("Jersey • Systems")
     assert "▰" in (embed.description or "")
 

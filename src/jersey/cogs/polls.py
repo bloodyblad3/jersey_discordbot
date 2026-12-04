@@ -330,7 +330,7 @@ class PollsCog(commands.Cog):
             await send_embed(
                 interaction,
                 self.bot,
-                f"✅ Голосование опубликовано: {message.jump_url}",
+                f"✅ Голосование `#{poll_id}` опубликовано: {message.jump_url}",
             )
 
     @poll.command(name="close", description="Завершить своё голосование досрочно")

@@ -557,8 +557,16 @@ class SlashCommandsCog(commands.Cog):
             inline=False,
         )
         embed.add_field(
-            name="Reaction Roles",
-            value="`/reaction_roles` — все сообщения\n`/create_reaction_roles` — создать\n`/add_reaction_role`, `/remove_reaction_role` — изменить пары\n`/remove_reaction_role_message` — удалить конфигурацию",
+            name="Роли и панели",
+            value=(
+                "`/create_role_panel` — создать меню или панель реакций\n"
+                "`/add_game_role`, `/remove_game_role` — роли в меню игр\n"
+                "`/add_reaction_role`, `/edit_reaction_role`, "
+                "`/remove_reaction_role` — настройка ролей за реакции\n"
+                "`/reaction_roles`, `/list_reaction_roles` — просмотр панелей\n"
+                "`/remove_reaction_role_message` — удалить панель реакций\n"
+                "`/set_join_role`, `/remove_join_role` — автоматическая роль новичкам"
+            ),
             inline=False,
         )
         embed.add_field(

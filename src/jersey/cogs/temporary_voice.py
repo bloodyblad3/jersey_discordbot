@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import discord
@@ -9,14 +10,220 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom
-from jersey.utils.embeds import send_embed
+from jersey.utils.embeds import JERSEY_RED, send_embed
 
 log = logging.getLogger(__name__)
+_CREATE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
+
+
+def _create_lock(guild_id: int, member_id: int) -> asyncio.Lock:
+    return _CREATE_LOCKS.setdefault((guild_id, member_id), asyncio.Lock())
+
+
+def _voice_embed(title: str, description: str) -> discord.Embed:
+    return discord.Embed(title=title, description=description, color=JERSEY_RED)
+
+
+class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"):
+    name = discord.ui.TextInput(label="Новое название", max_length=100, min_length=1)
+
+    def __init__(self, view: VoiceSettingsView) -> None:
+        super().__init__()
+        self.voice_view = view
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        channel = await self.voice_view.owned_channel(interaction)
+        if channel is None:
+            return
+        await channel.edit(name=str(self.name).strip(), reason="Room owner renamed temporary voice")
+        await interaction.response.edit_message(embed=self.voice_view.embed("Название комнаты обновлено."), view=self.voice_view)
+
+
+class VoiceLimitModal(discord.ui.Modal, title="Лимит участников"):
+    limit = discord.ui.TextInput(label="Количество (0 — без лимита)", max_length=2, min_length=1, default="0")
+
+    def __init__(self, view: VoiceSettingsView) -> None:
+        super().__init__()
+        self.voice_view = view
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        channel = await self.voice_view.owned_channel(interaction)
+        if channel is None:
+            return
+        try:
+            limit = int(str(self.limit))
+        except ValueError:
+            await interaction.response.send_message("Укажи число от 0 до 99.", ephemeral=True)
+            return
+        if not 0 <= limit <= 99:
+            await interaction.response.send_message("Укажи число от 0 до 99.", ephemeral=True)
+            return
+        await channel.edit(user_limit=limit, reason="Room owner changed user limit")
+        await interaction.response.edit_message(embed=self.voice_view.embed("Лимит обновлён."), view=self.voice_view)
+
+
+class VoiceMemberSelect(discord.ui.UserSelect):
+    def __init__(self, view: VoiceSettingsView, *, allow: bool) -> None:
+        self.voice_view = view
+        self.allow = allow
+        super().__init__(placeholder="Выбери участника", min_values=1, max_values=1)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        channel = await self.voice_view.owned_channel(interaction)
+        if channel is None:
+            return
+        target = self.values[0]
+        if target.id == self.voice_view.owner_id:
+            await interaction.response.send_message("Ты уже владелец этой комнаты.", ephemeral=True)
+            return
+        overwrite = channel.overwrites_for(target)
+        overwrite.view_channel = self.allow
+        overwrite.connect = self.allow
+        await channel.set_permissions(target, overwrite=overwrite, reason="Temporary room owner access settings")
+        if not self.allow and isinstance(target, discord.Member) and target.voice and target.voice.channel.id == channel.id:
+            await target.move_to(None, reason="Room owner revoked access")
+        message = f"Доступ для {target.mention}: " + ("разрешён." if self.allow else "запрещён.")
+        await interaction.response.edit_message(embed=self.voice_view.embed(message), view=self.voice_view)
+
+
+class VoiceHomeView(discord.ui.View):
+    def __init__(self, bot: commands.Bot, owner_id: int) -> None:
+        super().__init__(timeout=600)
+        self.bot = bot
+        self.owner_id = owner_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Эта панель принадлежит другому участнику.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Создать временный войс", style=discord.ButtonStyle.success, emoji="🎧")
+    async def create_room(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        guild, member = interaction.guild, interaction.user
+        if guild is None or not isinstance(member, discord.Member):
+            await interaction.response.send_message("Команда доступна только на сервере.", ephemeral=True)
+            return
+        if member.voice is not None:
+            await interaction.response.send_message("Сначала выйди из текущего голосового канала.", ephemeral=True)
+            return
+        async with _create_lock(guild.id, member.id):
+            async with get_session() as session:
+                config = (await session.exec(select(GuildVoiceConfig).where(GuildVoiceConfig.guild_id == guild.id))).first()
+            category = guild.get_channel(config.category_id) if config else None
+            bot_member = guild.me
+            if config is None or not isinstance(category, discord.CategoryChannel):
+                await interaction.response.send_message("Создание временных комнат ещё не настроено. Обратись к администратору.", ephemeral=True)
+                return
+            if bot_member is None or not bot_member.guild_permissions.manage_channels or not bot_member.guild_permissions.move_members:
+                await interaction.response.send_message("Боту нужны права Manage Channels и Move Members.", ephemeral=True)
+                return
+            channel = None
+            try:
+                overwrites = {guild.default_role: discord.PermissionOverwrite(view_channel=True, connect=True), member: discord.PermissionOverwrite(view_channel=True, connect=True, manage_channels=True, move_members=True)}
+                channel = await guild.create_voice_channel(name=f"{member.display_name[:85]} · комната", category=category, overwrites=overwrites, user_limit=config.default_user_limit, reason=f"Temporary voice room for {member.id}")
+                async with get_session() as session:
+                    session.add(TemporaryVoiceRoom(channel_id=channel.id, guild_id=guild.id, owner_id=member.id))
+                    await session.commit()
+                await member.move_to(channel, reason="Member created a temporary voice room")
+            except discord.HTTPException:
+                log.exception("Could not create temporary voice room for member %s", member.id)
+                if channel is not None:
+                    await channel.delete(reason="Temporary voice room creation failed")
+                    async with get_session() as session:
+                        stored = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.channel_id == channel.id))).first()
+                        if stored is not None:
+                            await session.delete(stored)
+                            await session.commit()
+                await interaction.response.send_message("Не удалось создать комнату. Проверь права бота.", ephemeral=True)
+                return
+        settings_view = VoiceSettingsView(self.bot, member.id, channel.id)
+        await interaction.response.edit_message(embed=settings_view.embed(f"Комната создана: {channel.mention}. Ты уже перемещён в неё."), view=settings_view)
+
+    @discord.ui.button(label="Настроить войс", style=discord.ButtonStyle.primary, emoji="⚙️")
+    async def settings(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        async with get_session() as session:
+            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.owner_id == self.owner_id))).first()
+        if room is None:
+            await interaction.response.edit_message(embed=_voice_embed("Настройки временной комнаты", "У тебя пока нет активной комнаты. Сначала создай её."), view=self)
+            return
+        view = VoiceSettingsView(self.bot, self.owner_id, room.channel_id)
+        await interaction.response.edit_message(embed=view.embed("Выбери, что хочешь изменить."), view=view)
+
+
+class VoiceSettingsView(discord.ui.View):
+    def __init__(self, bot: commands.Bot, owner_id: int, channel_id: int | None = None) -> None:
+        super().__init__(timeout=600)
+        self.bot, self.owner_id, self.channel_id = bot, owner_id, channel_id
+
+    def embed(self, message: str) -> discord.Embed:
+        return _voice_embed("Настройки временной комнаты", message + "\n\nИзменения применяются сразу.")
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Эта панель принадлежит другому участнику.", ephemeral=True)
+            return False
+        return True
+
+    async def owned_channel(self, interaction: discord.Interaction) -> discord.VoiceChannel | None:
+        if interaction.guild is None:
+            return None
+        async with get_session() as session:
+            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.owner_id == self.owner_id, TemporaryVoiceRoom.guild_id == interaction.guild.id))).first()
+        if room is None:
+            await interaction.response.send_message("У тебя пока нет активной временной комнаты.", ephemeral=True)
+            return None
+        channel = interaction.guild.get_channel(room.channel_id)
+        if not isinstance(channel, discord.VoiceChannel):
+            await interaction.response.send_message("Комната уже удалена.", ephemeral=True)
+            return None
+        self.channel_id = channel.id
+        return channel
+
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=0)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        view = VoiceHomeView(self.bot, self.owner_id)
+        await interaction.response.edit_message(embed=_voice_embed("Твоя голосовая комната", "Создай новую комнату или открой настройки существующей."), view=view)
+
+    @discord.ui.button(label="Переименовать", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
+    async def rename(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if await self.owned_channel(interaction) is not None:
+            await interaction.response.send_modal(VoiceRenameModal(self))
+
+    @discord.ui.button(label="Лимит", style=discord.ButtonStyle.primary, emoji="👥", row=1)
+    async def limit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if await self.owned_channel(interaction) is not None:
+            await interaction.response.send_modal(VoiceLimitModal(self))
+
+    @discord.ui.button(label="Закрыть / открыть", style=discord.ButtonStyle.secondary, emoji="🔒", row=1)
+    async def toggle_lock(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        channel = await self.owned_channel(interaction)
+        if channel is None:
+            return
+        overwrite = channel.overwrites_for(channel.guild.default_role)
+        locked = overwrite.connect is False
+        overwrite.view_channel, overwrite.connect = not locked, not locked
+        await channel.set_permissions(channel.guild.default_role, overwrite=overwrite, reason="Room owner toggled access")
+        await interaction.response.edit_message(embed=self.embed("Комната открыта." if locked else "Комната закрыта для новых участников."), view=self)
+
+    @discord.ui.button(label="Разрешить участнику", style=discord.ButtonStyle.success, row=2)
+    async def allow_member(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if await self.owned_channel(interaction) is None:
+            return
+        view = discord.ui.View(timeout=120)
+        view.add_item(VoiceMemberSelect(self, allow=True))
+        await interaction.response.edit_message(embed=self.embed("Выбери участника, которому разрешить вход."), view=view)
+
+    @discord.ui.button(label="Запретить участнику", style=discord.ButtonStyle.danger, row=2)
+    async def deny_member(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if await self.owned_channel(interaction) is None:
+            return
+        view = discord.ui.View(timeout=120)
+        view.add_item(VoiceMemberSelect(self, allow=False))
+        await interaction.response.edit_message(embed=self.embed("Выбери участника, которому запретить вход."), view=view)
 
 
 class TemporaryVoiceCog(commands.Cog):
-    voice = app_commands.Group(name="voice", description="Настроить временную голосовую комнату")
-
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
@@ -26,405 +233,76 @@ class TemporaryVoiceCog(commands.Cog):
     async def cog_unload(self) -> None:
         self.cleanup_rooms.cancel()
 
-    @voice.command(name="setup", description="Настроить lobby для создания временных комнат")
+    @app_commands.command(name="voice", description="Создать или настроить свою временную комнату")
+    @app_commands.guild_only()
+    async def voice_panel(self, interaction: discord.Interaction) -> None:
+        if not isinstance(interaction.user, discord.Member):
+            return
+        async with get_session() as session:
+            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.guild_id == interaction.guild_id, TemporaryVoiceRoom.owner_id == interaction.user.id))).first()
+        if room is not None:
+            view = VoiceSettingsView(self.bot, interaction.user.id, room.channel_id)
+            embed = _voice_embed("Твоя голосовая комната", "У тебя уже есть временная комната. Настрой её кнопками ниже.")
+        else:
+            view = VoiceHomeView(self.bot, interaction.user.id)
+            embed = _voice_embed("Твоя голосовая комната", "Создай личную комнату или открой настройки, если она уже существует.")
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    @app_commands.command(name="voice_setup", description="Настроить категорию временных комнат (администратор)")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    async def setup_voice(
-        self,
-        interaction: discord.Interaction,
-        lobby: discord.VoiceChannel,
-        category: discord.CategoryChannel,
-        default_limit: app_commands.Range[int, 0, 99] = 0,
-    ) -> None:
+    async def setup_voice(self, interaction: discord.Interaction, category: discord.CategoryChannel, default_limit: app_commands.Range[int, 0, 99] = 0) -> None:
         guild = interaction.guild
-        if guild is None or lobby.guild.id != guild.id or category.guild.id != guild.id:
-            await send_embed(interaction, self.bot, "Выбери lobby и категорию этого сервера.")
-            return
-        bot_member = guild.me
-        if (
-            bot_member is None
-            or not bot_member.guild_permissions.manage_channels
-            or not bot_member.guild_permissions.move_members
-        ):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Боту нужны разрешения Manage Channels и Move Members.",
-            )
+        if guild is None or category.guild.id != guild.id:
+            await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
             return
         async with get_session() as session:
-            config = (
-                await session.exec(
-                    select(GuildVoiceConfig).where(GuildVoiceConfig.guild_id == guild.id)
-                )
-            ).first()
+            config = (await session.exec(select(GuildVoiceConfig).where(GuildVoiceConfig.guild_id == guild.id))).first()
             if config is None:
-                config = GuildVoiceConfig(
-                    guild_id=guild.id,
-                    lobby_channel_id=lobby.id,
-                    category_id=category.id,
-                    default_user_limit=default_limit,
-                )
+                config = GuildVoiceConfig(guild_id=guild.id, lobby_channel_id=category.id, category_id=category.id, default_user_limit=default_limit)
             else:
-                config.lobby_channel_id = lobby.id
-                config.category_id = category.id
-                config.default_user_limit = default_limit
+                config.category_id, config.default_user_limit = category.id, default_limit
             session.add(config)
             await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Создание временных комнат включено. Заходи в {lobby.mention}, "
-            "и Jersey создаст отдельный приватный канал.",
-        )
-
-    @voice.command(name="disable", description="Отключить создание новых временных комнат")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def disable_voice(self, interaction: discord.Interaction) -> None:
-        guild = interaction.guild
-        if guild is None:
-            return
-        async with get_session() as session:
-            config = (
-                await session.exec(
-                    select(GuildVoiceConfig).where(GuildVoiceConfig.guild_id == guild.id)
-                )
-            ).first()
-            if config is not None:
-                await session.delete(config)
-                await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            "Создание новых временных комнат отключено. Уже созданные комнаты продолжат работать.",
-        )
-
-    async def _owned_room(
-        self,
-        interaction: discord.Interaction,
-    ) -> tuple[discord.VoiceChannel, TemporaryVoiceRoom] | None:
-        guild = interaction.guild
-        member = interaction.user
-        if guild is None or not isinstance(member, discord.Member) or member.voice is None:
-            await send_embed(
-                interaction, self.bot, "Сначала зайди в свою временную голосовую комнату."
-            )
-            return None
-        channel = member.voice.channel
-        if not isinstance(channel, discord.VoiceChannel):
-            await send_embed(
-                interaction, self.bot, "Эта команда работает только в обычной голосовой комнате."
-            )
-            return None
-        async with get_session() as session:
-            room = (
-                await session.exec(
-                    select(TemporaryVoiceRoom).where(
-                        TemporaryVoiceRoom.channel_id == channel.id,
-                        TemporaryVoiceRoom.guild_id == guild.id,
-                    )
-                )
-            ).first()
-        if room is None:
-            await send_embed(
-                interaction, self.bot, "Этот канал не является временной комнатой Jersey."
-            )
-            return None
-        if room.owner_id != member.id:
-            await send_embed(
-                interaction, self.bot, "Настраивать эту комнату может только её владелец."
-            )
-            return None
-        return channel, room
-
-    @voice.command(name="limit", description="Изменить лимит участников своей комнаты")
-    @app_commands.guild_only()
-    async def set_limit(
-        self,
-        interaction: discord.Interaction,
-        limit: app_commands.Range[int, 0, 99],
-    ) -> None:
-        owned = await self._owned_room(interaction)
-        if owned is None:
-            return
-        channel, _ = owned
-        await channel.edit(user_limit=limit, reason="Temporary voice room owner changed user limit")
-        text = "без лимита" if limit == 0 else str(limit)
-        await send_embed(interaction, self.bot, f"✅ Лимит участников: **{text}**.")
-
-    @voice.command(name="rename", description="Переименовать свою временную комнату")
-    @app_commands.guild_only()
-    async def rename_room(self, interaction: discord.Interaction, name: str) -> None:
-        owned = await self._owned_room(interaction)
-        if owned is None:
-            return
-        clean_name = name.strip()
-        if not clean_name or len(clean_name) > 100:
-            await send_embed(
-                interaction, self.bot, "Название должно содержать от 1 до 100 символов."
-            )
-            return
-        channel, _ = owned
-        await channel.edit(name=clean_name, reason="Temporary voice room owner renamed channel")
-        await send_embed(interaction, self.bot, f"✅ Комната переименована в **{clean_name}**.")
-
-    @voice.command(name="lock", description="Закрыть комнату для остальных участников")
-    @app_commands.guild_only()
-    async def lock_room(self, interaction: discord.Interaction) -> None:
-        owned = await self._owned_room(interaction)
-        if owned is None:
-            return
-        channel, _ = owned
-        overwrite = channel.overwrites_for(channel.guild.default_role)
-        overwrite.view_channel = False
-        overwrite.connect = False
-        await channel.set_permissions(
-            channel.guild.default_role,
-            overwrite=overwrite,
-            reason="Temporary voice room owner locked channel",
-        )
-        await send_embed(
-            interaction, self.bot, "🔒 Комната закрыта. Разрешённые участники сохраняют доступ."
-        )
-
-    @voice.command(name="unlock", description="Открыть комнату всем участникам сервера")
-    @app_commands.guild_only()
-    async def unlock_room(self, interaction: discord.Interaction) -> None:
-        owned = await self._owned_room(interaction)
-        if owned is None:
-            return
-        channel, _ = owned
-        overwrite = channel.overwrites_for(channel.guild.default_role)
-        overwrite.view_channel = True
-        overwrite.connect = True
-        await channel.set_permissions(
-            channel.guild.default_role,
-            overwrite=overwrite,
-            reason="Temporary voice room owner unlocked channel",
-        )
-        await send_embed(interaction, self.bot, "🔓 Комната открыта для всех участников сервера.")
-
-    @voice.command(name="allow", description="Разрешить участнику вход в свою комнату")
-    @app_commands.guild_only()
-    async def allow_member(self, interaction: discord.Interaction, member: discord.Member) -> None:
-        owned = await self._owned_room(interaction)
-        if owned is None:
-            return
-        channel, room = owned
-        if member.id == room.owner_id:
-            await send_embed(interaction, self.bot, "Ты уже владелец этой комнаты.")
-            return
-        overwrite = channel.overwrites_for(member)
-        overwrite.view_channel = True
-        overwrite.connect = True
-        await channel.set_permissions(
-            member,
-            overwrite=overwrite,
-            reason="Temporary voice room owner allowed member",
-        )
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ {member.mention} теперь может видеть комнату и входить в неё.",
-        )
-
-    @voice.command(name="deny", description="Запретить участнику вход в свою комнату")
-    @app_commands.guild_only()
-    async def deny_member(self, interaction: discord.Interaction, member: discord.Member) -> None:
-        owned = await self._owned_room(interaction)
-        if owned is None:
-            return
-        channel, room = owned
-        if member.id == room.owner_id:
-            await send_embed(interaction, self.bot, "Нельзя закрыть доступ самому себе.")
-            return
-        overwrite = channel.overwrites_for(member)
-        overwrite.view_channel = False
-        overwrite.connect = False
-        await channel.set_permissions(
-            member,
-            overwrite=overwrite,
-            reason="Temporary voice room owner denied member",
-        )
-        if (
-            member.voice is not None
-            and member.voice.channel
-            and member.voice.channel.id == channel.id
-        ):
-            await member.move_to(None, reason="Temporary voice room owner denied access")
-        await send_embed(
-            interaction,
-            self.bot,
-            f"🚫 {member.mention} больше не может входить в комнату.",
-        )
+        await send_embed(interaction, self.bot, f"✅ Временные комнаты настроены в категории {category.name}. Теперь участники могут использовать /voice.")
 
     @commands.Cog.listener()
-    async def on_voice_state_update(
-        self,
-        member: discord.Member,
-        before: discord.VoiceState,
-        after: discord.VoiceState,
-    ) -> None:
-        if after.channel is not None and (
-            before.channel is None or before.channel.id != after.channel.id
-        ):
-            await self._handle_lobby_join(member, after.channel.id)
-        if before.channel is not None and (
-            after.channel is None or before.channel.id != after.channel.id
-        ):
-            if isinstance(before.channel, discord.VoiceChannel):
-                await self._handle_room_leave(member, before.channel)
+    async def on_voice_state_update(self, member: discord.Member, before: discord.VoiceState, after: discord.VoiceState) -> None:
+        if before.channel is not None and before.channel != after.channel and isinstance(before.channel, discord.VoiceChannel):
+            await self._handle_room_leave(member, before.channel)
 
-    async def _handle_lobby_join(self, member: discord.Member, channel_id: int) -> None:
+    async def _handle_room_leave(self, member: discord.Member, channel: discord.VoiceChannel) -> None:
         async with get_session() as session:
-            config = (
-                await session.exec(
-                    select(GuildVoiceConfig).where(
-                        GuildVoiceConfig.guild_id == member.guild.id,
-                        GuildVoiceConfig.lobby_channel_id == channel_id,
-                    )
-                )
-            ).first()
-        if config is None:
-            return
-        guild = member.guild
-        category = guild.get_channel(config.category_id)
-        bot_member = guild.me
-        if not isinstance(category, discord.CategoryChannel):
-            log.warning(
-                "Temporary voice category %s is missing in guild %s",
-                config.category_id,
-                guild.id,
-            )
-            return
-        if (
-            bot_member is None
-            or not bot_member.guild_permissions.manage_channels
-            or not bot_member.guild_permissions.move_members
-        ):
-            log.warning(
-                "Bot needs Manage Channels and Move Members to create temporary voice rooms"
-            )
-            return
-
-        overwrites = {
-            guild.default_role: discord.PermissionOverwrite(
-                view_channel=False,
-                connect=False,
-            ),
-            member: discord.PermissionOverwrite(
-                view_channel=True,
-                connect=True,
-                manage_channels=True,
-                move_members=True,
-            ),
-        }
-        name = f"{member.display_name[:75]}'s room"
-        channel: discord.VoiceChannel | None = None
-        try:
-            channel = await guild.create_voice_channel(
-                name=name,
-                category=category,
-                overwrites=overwrites,
-                user_limit=config.default_user_limit,
-                reason=f"Temporary voice room for {member} ({member.id})",
-            )
-            async with get_session() as session:
-                session.add(
-                    TemporaryVoiceRoom(
-                        channel_id=channel.id,
-                        guild_id=guild.id,
-                        owner_id=member.id,
-                    )
-                )
-                await session.commit()
-            await member.move_to(channel, reason="Joined temporary voice lobby")
-            log.info(
-                "Created temporary voice room %s for member %s in guild %s",
-                channel.id,
-                member.id,
-                guild.id,
-            )
-        except discord.HTTPException:
-            log.exception("Could not create or move member into temporary voice room")
-            if channel is not None:
-                await self._delete_room_record(channel.id)
-                try:
-                    await channel.delete(reason="Failed to initialize temporary voice room")
-                except discord.HTTPException:
-                    log.exception("Could not remove incomplete voice room %s", channel.id)
-
-    async def _handle_room_leave(
-        self, member: discord.Member, channel: discord.VoiceChannel
-    ) -> None:
-        async with get_session() as session:
-            room = (
-                await session.exec(
-                    select(TemporaryVoiceRoom).where(
-                        TemporaryVoiceRoom.channel_id == channel.id,
-                        TemporaryVoiceRoom.guild_id == member.guild.id,
-                    )
-                )
-            ).first()
+            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.channel_id == channel.id, TemporaryVoiceRoom.guild_id == member.guild.id))).first()
         if room is None:
             return
-        remaining = [
-            voice_member for voice_member in channel.members if voice_member.id != member.id
-        ]
+        remaining = [voice_member for voice_member in channel.members if voice_member.id != member.id]
         if not remaining:
             await self._delete_room(channel)
-            return
-        if room.owner_id == member.id:
+        elif room.owner_id == member.id:
             await self._transfer_owner(channel, room, remaining[0])
 
-    async def _transfer_owner(
-        self,
-        channel: discord.VoiceChannel,
-        room: TemporaryVoiceRoom,
-        new_owner: discord.Member,
-    ) -> None:
+    async def _transfer_owner(self, channel: discord.VoiceChannel, room: TemporaryVoiceRoom, new_owner: discord.Member) -> None:
         try:
             old_owner = channel.guild.get_member(room.owner_id)
             if old_owner is not None:
-                old_overwrite = channel.overwrites_for(old_owner)
-                old_overwrite.manage_channels = False
-                old_overwrite.move_members = False
-                await channel.set_permissions(old_owner, overwrite=old_overwrite)
-            new_overwrite = channel.overwrites_for(new_owner)
-            new_overwrite.view_channel = True
-            new_overwrite.connect = True
-            new_overwrite.manage_channels = True
-            new_overwrite.move_members = True
-            await channel.set_permissions(new_owner, overwrite=new_overwrite)
+                overwrite = channel.overwrites_for(old_owner)
+                overwrite.manage_channels = False
+                overwrite.move_members = False
+                await channel.set_permissions(old_owner, overwrite=overwrite)
+            overwrite = channel.overwrites_for(new_owner)
+            overwrite.view_channel, overwrite.connect = True, True
+            overwrite.manage_channels, overwrite.move_members = True, True
+            await channel.set_permissions(new_owner, overwrite=overwrite)
             async with get_session() as session:
-                stored = (
-                    await session.exec(
-                        select(TemporaryVoiceRoom).where(
-                            TemporaryVoiceRoom.channel_id == channel.id
-                        )
-                    )
-                ).first()
+                stored = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.channel_id == channel.id))).first()
                 if stored is not None:
                     stored.owner_id = new_owner.id
                     session.add(stored)
                     await session.commit()
-            log.info("Transferred temporary room %s to member %s", channel.id, new_owner.id)
         except discord.HTTPException:
-            log.exception("Could not transfer ownership of temporary room %s", channel.id)
-
-    async def _delete_room_record(self, channel_id: int) -> None:
-        async with get_session() as session:
-            room = (
-                await session.exec(
-                    select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.channel_id == channel_id)
-                )
-            ).first()
-            if room is not None:
-                await session.delete(room)
-                await session.commit()
+            log.exception("Could not transfer temporary room ownership for channel %s", channel.id)
 
     async def _delete_room(self, channel: discord.VoiceChannel) -> None:
         try:
@@ -434,7 +312,11 @@ class TemporaryVoiceCog(commands.Cog):
         except discord.HTTPException:
             log.exception("Could not delete empty temporary voice room %s", channel.id)
             return
-        await self._delete_room_record(channel.id)
+        async with get_session() as session:
+            room = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.channel_id == channel.id))).first()
+            if room is not None:
+                await session.delete(room)
+                await session.commit()
 
     @tasks.loop(seconds=60)
     async def cleanup_rooms(self) -> None:
@@ -446,12 +328,14 @@ class TemporaryVoiceCog(commands.Cog):
                 continue
             channel = guild.get_channel(room.channel_id)
             if not isinstance(channel, discord.VoiceChannel):
-                await self._delete_room_record(room.channel_id)
-                continue
-            if not channel.members:
+                async with get_session() as session:
+                    stored = (await session.exec(select(TemporaryVoiceRoom).where(TemporaryVoiceRoom.channel_id == room.channel_id))).first()
+                    if stored is not None:
+                        await session.delete(stored)
+                        await session.commit()
+            elif not channel.members:
                 await self._delete_room(channel)
-                continue
-            if room.owner_id not in {member.id for member in channel.members}:
+            elif room.owner_id not in {member.id for member in channel.members}:
                 await self._transfer_owner(channel, room, channel.members[0])
 
     @cleanup_rooms.before_loop

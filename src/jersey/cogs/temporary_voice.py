@@ -417,10 +417,14 @@ class VoiceSettingsView(discord.ui.View):
         if interaction.guild_id is None:
             return
         async with get_session() as session:
-            prefs = (await session.exec(select(VoicePreferences).where(
-                VoicePreferences.guild_id == interaction.guild_id,
-                VoicePreferences.owner_id == self.owner_id,
-            ))).first()
+            prefs = (
+                await session.exec(
+                    select(VoicePreferences).where(
+                        VoicePreferences.guild_id == interaction.guild_id,
+                        VoicePreferences.owner_id == self.owner_id,
+                    )
+                )
+            ).first()
             if prefs is None:
                 prefs = VoicePreferences(guild_id=interaction.guild_id, owner_id=self.owner_id)
             for key, value in changes.items():
@@ -674,7 +678,9 @@ class TemporaryVoiceCog(commands.Cog):
                 interaction.guild.get_channel(room.channel_id) if interaction.guild else None
             )
             if isinstance(room_channel, discord.VoiceChannel):
-                view.is_locked = room_channel.overwrites_for(room_channel.guild.default_role).connect is False
+                view.is_locked = (
+                    room_channel.overwrites_for(room_channel.guild.default_role).connect is False
+                )
                 view.allow_member.disabled = view.is_locked
                 view.deny_member.disabled = view.is_locked
                 view.allowed_user_ids = {

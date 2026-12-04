@@ -450,6 +450,35 @@ class VoiceSettingsView(discord.ui.View):
                 )
             ).first()
 
+    async def check_state(self, interaction: discord.Interaction) -> bool:
+        """Refresh lock state from Discord, or saved preferences before room creation."""
+        guild = interaction.guild
+        channel = guild.get_channel(self.channel_id) if guild and self.channel_id else None
+        if isinstance(channel, discord.VoiceChannel):
+            self.is_locked = channel.overwrites_for(guild.default_role).connect is False
+            self.allowed_user_ids = {
+                target.id
+                for target, overwrite in channel.overwrites.items()
+                if isinstance(target, discord.Member)
+                and overwrite.connect is True
+                and target.id != self.owner_id
+            }
+        elif self.channel_id is None:
+            preferences = await self.load_preferences(interaction)
+            self.is_locked = preferences.is_locked if preferences is not None else False
+            try:
+                access_map = json.loads(preferences.access_json) if preferences else {}
+                self.allowed_user_ids = {
+                    int(user_id) for user_id, allowed in access_map.items() if allowed
+                }
+            except (TypeError, ValueError):
+                self.allowed_user_ids = set()
+        else:
+            return False
+        self.sync_access_buttons()
+        self.list_allowed.disabled = not self.allowed_user_ids
+        return self.is_locked
+
     def set_panel_message(self, message: discord.Message) -> None:
         self.panel_channel_id = message.channel.id
         self.panel_message_id = message.id
@@ -670,7 +699,7 @@ class VoiceSettingsView(discord.ui.View):
         channel = await self.owned_channel(interaction)
         if channel is None and self.channel_id is not None:
             return
-        if not self.is_locked:
+        if not await self.check_state(interaction):
             await interaction.response.send_message(
                 "Сначала закрой комнату, чтобы управлять индивидуальным доступом.",
                 ephemeral=True,
@@ -725,7 +754,7 @@ class VoiceSettingsView(discord.ui.View):
         channel = await self.owned_channel(interaction)
         if channel is None and self.channel_id is not None:
             return
-        if not self.is_locked:
+        if not await self.check_state(interaction):
             await interaction.response.send_message(
                 "Сначала закрой комнату, чтобы управлять индивидуальным доступом.",
                 ephemeral=True,

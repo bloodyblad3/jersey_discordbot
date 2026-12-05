@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlmodel import SQLModel
 
-from jersey.database import _migrate_connection
+from jersey.database import _matches_initial_schema, _migrate_connection
 
 
 def test_empty_database_receives_initial_alembic_schema() -> None:
@@ -16,6 +16,7 @@ def test_empty_database_receives_initial_alembic_schema() -> None:
             tables = set(inspect(connection).get_table_names())
             assert "alembic_version" in tables
             assert set(SQLModel.metadata.tables).issubset(tables)
+            assert _matches_initial_schema(connection)
     finally:
         engine.dispose()
 

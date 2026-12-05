@@ -16,8 +16,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-    init: true
-    stop_grace_period: 30s
     env_file:
       - .env
     environment:

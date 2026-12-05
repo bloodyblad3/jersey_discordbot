@@ -135,7 +135,7 @@ def test_empty_legacy_reaction_role_table_is_removed_by_migration() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
-            SQLModel.metadata.create_all(connection)
+            _create_legacy_baseline(connection)
             assert _matches_initial_schema(connection)
             _migrate_connection(connection)
             assert "reaction_role_messages" not in inspect(connection).get_table_names()
@@ -147,7 +147,7 @@ def test_nonempty_legacy_reaction_role_table_blocks_baseline_stamp() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
-            SQLModel.metadata.create_all(connection)
+            _create_legacy_baseline(connection)
             connection.execute(text("INSERT INTO reaction_role_messages VALUES (1, 2, 3, 4, '{}')"))
             with pytest.raises(RuntimeError, match="not a recognized Jersey baseline"):
                 _migrate_connection(connection)
@@ -178,7 +178,7 @@ def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
-            SQLModel.metadata.create_all(connection)
+            _create_legacy_baseline(connection)
             connection.execute(
                 text(
                     "INSERT INTO reddit_feeds "

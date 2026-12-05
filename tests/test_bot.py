@@ -147,7 +147,7 @@ def test_poll_and_voice_administration_use_explicit_guild_policy() -> None:
 
     from jersey.cogs.polls import PollsCog
     from jersey.cogs.temporary_voice import TemporaryVoiceCog
-    from jersey.permissions import is_guild_admin, is_guild_owner
+    from jersey.permissions import is_guild_admin
 
     poll = _group(PollsCog.__cog_app_commands__, "poll")
     poll_list = next(command for command in poll.commands if command.name == "list")

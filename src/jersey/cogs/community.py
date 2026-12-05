@@ -44,8 +44,11 @@ def _role_options(raw: str) -> list[dict[str, str | int]]:
         item
         for item in value
         if isinstance(item, dict)
-        and isinstance(item.get("id"), int)
+        and type(item.get("id")) is int
+        and item["id"] > 0
         and isinstance(item.get("label"), str)
+        and bool(item["label"].strip())
+        and len(item["label"]) <= 100
     ][:25]
 
 

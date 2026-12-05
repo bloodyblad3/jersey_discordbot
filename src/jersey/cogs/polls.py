@@ -15,6 +15,7 @@ from sqlmodel import select
 from jersey.database import get_session
 from jersey.models import Poll, PollVote
 from jersey.utils.embeds import create_embed, send_embed
+from jersey.utils.json_data import load_json_int_list, load_json_string_list
 
 log = logging.getLogger(__name__)
 _POLL_LOCKS: dict[int, asyncio.Lock] = {}
@@ -94,15 +95,15 @@ def build_poll_embed(
 def _vote_counts(options: list[str], votes: Sequence[PollVote]) -> list[int]:
     counts = [0 for _ in options]
     for vote in votes:
-        try:
-            selected = json.loads(vote.choices_json)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(selected, list):
-            continue
+        selected = load_json_int_list(
+            vote.choices_json,
+            min_items=1,
+            max_items=len(counts),
+            max_value=len(counts) - 1,
+            unique=True,
+        )
         for value in selected:
-            if isinstance(value, int) and 0 <= value < len(counts):
-                counts[value] += 1
+            counts[value] += 1
     return counts
 
 
@@ -159,6 +160,21 @@ class PollSelect(discord.ui.Select):
                     await send_embed(interaction, self.bot, "Это голосование больше не найдено.")
                     return
 
+                options = load_json_string_list(
+                    poll.options_json,
+                    min_items=2,
+                    max_items=10,
+                    max_item_length=100,
+                    unique=True,
+                )
+                if not options:
+                    log.error("Invalid options for poll %s", poll.id)
+                    await send_embed(
+                        interaction,
+                        self.bot,
+                        "Конфигурация голосования повреждена. Обратитесь к администратору.",
+                    )
+                    return
                 now = datetime.now(UTC)
                 if poll.is_closed or (poll.ends_at is not None and poll.ends_at <= now):
                     if not poll.is_closed:
@@ -168,7 +184,6 @@ class PollSelect(discord.ui.Select):
                     votes = (
                         await session.exec(select(PollVote).where(PollVote.poll_id == self.poll_id))
                     ).all()
-                    options = json.loads(poll.options_json)
                     embed = build_poll_embed(
                         poll.title,
                         options,
@@ -196,7 +211,6 @@ class PollSelect(discord.ui.Select):
                 votes = (
                     await session.exec(select(PollVote).where(PollVote.poll_id == self.poll_id))
                 ).all()
-                options = json.loads(poll.options_json)
                 counts = _vote_counts(options, votes)
                 embed = build_poll_embed(
                     poll.title,
@@ -291,14 +305,20 @@ class PollsCog(commands.Cog):
             if poll.id is None or poll.message_id is None:
                 continue
             try:
-                options = json.loads(poll.options_json)
-                if isinstance(options, list) and options:
+                options = load_json_string_list(
+                    poll.options_json,
+                    min_items=2,
+                    max_items=10,
+                    max_item_length=100,
+                    unique=True,
+                )
+                if options:
                     self.bot.add_view(
                         PollView(self.bot, poll.id, options, poll.allow_multiple),
                         message_id=poll.message_id,
                     )
-            except (TypeError, json.JSONDecodeError):
-                log.exception("Invalid options for poll %s", poll.id)
+                else:
+                    log.error("Invalid options for poll %s", poll.id)
         self.expire_due_polls.start()
 
     async def cog_unload(self) -> None:
@@ -472,7 +492,16 @@ class PollsCog(commands.Cog):
                 await session.commit()
                 channel_id = poll.channel_id
                 message_id = poll.message_id
-                options = json.loads(poll.options_json)
+                options = load_json_string_list(
+                    poll.options_json,
+                    min_items=2,
+                    max_items=10,
+                    max_item_length=100,
+                    unique=True,
+                )
+                if not options:
+                    log.error("Invalid options for poll %s", poll.id)
+                    options = []
                 votes = (
                     await session.exec(select(PollVote).where(PollVote.poll_id == poll_id))
                 ).all()
@@ -515,7 +544,15 @@ class PollsCog(commands.Cog):
                     votes = (
                         await session.exec(select(PollVote).where(PollVote.poll_id == poll_id))
                     ).all()
-                    options = json.loads(poll.options_json)
+                    options = load_json_string_list(
+                        poll.options_json,
+                        min_items=2,
+                        max_items=10,
+                        max_item_length=100,
+                        unique=True,
+                    )
+                    if not options:
+                        log.error("Invalid options for poll %s", poll.id)
                     embed = build_poll_embed(
                         poll.title,
                         options,

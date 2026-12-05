@@ -238,3 +238,25 @@ async def test_voice_member_select_rejects_non_owner_callback() -> None:
         call.kwargs.get("ephemeral") is True
         for call in interaction.response.send_message.await_args_list
     )
+
+
+@pytest.mark.asyncio
+async def test_voice_settings_and_modals_reject_non_owner() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from jersey.cogs.temporary_voice import (
+        VoiceLimitModal,
+        VoiceRenameModal,
+        VoiceSettingsView,
+    )
+
+    settings = VoiceSettingsView(bot=None, owner_id=100)
+    interaction = SimpleNamespace(
+        user=SimpleNamespace(id=400),
+        response=SimpleNamespace(send_message=AsyncMock()),
+    )
+    assert not await settings.interaction_check(interaction)
+    await VoiceRenameModal(settings, "room").on_submit(interaction)
+    await VoiceLimitModal(settings, 2).on_submit(interaction)
+    assert interaction.response.send_message.await_count == 3

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, UniqueConstraint, event, inspect, text
+from sqlalchemy import CheckConstraint, Connection, UniqueConstraint, event, inspect, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -59,16 +59,39 @@ def _matches_initial_schema(connection: Connection) -> bool:
 
     for table in SQLModel.metadata.sorted_tables:
         actual_columns = {column["name"]: column for column in inspector.get_columns(table.name)}
-        if set(actual_columns) != set(table.columns.keys()):
+        expected_column_names = set(table.columns.keys())
+        actual_column_names = set(actual_columns)
+        additive_columns = {
+            "delivery_lease_token",
+            "delivery_lease_until",
+            "next_attempt_at",
+            "delivery_attempts",
+            "delivery_failed",
+        } if table.name == "reminders" else set()
+        if actual_column_names not in (
+            {expected_column_names},
+            {expected_column_names - additive_columns},
+        ):
             return False
 
         for expected in table.columns:
+            if expected.name not in actual_columns:
+                continue
             actual = actual_columns[expected.name]
             expected_type = expected.type.compile(dialect=connection.dialect).upper()
             actual_type = actual["type"].compile(dialect=connection.dialect).upper()
             if expected_type != actual_type:
                 return False
             if bool(actual["nullable"]) != bool(expected.nullable):
+                return False
+            expected_default = (
+                str(expected.server_default.arg) if expected.server_default is not None else None
+            )
+            actual_default = actual.get("default")
+            if expected_default is not None:
+                if actual_default is None or str(actual_default).strip("()'\\"") != expected_default.strip("()'\\""):
+                    return False
+            elif actual_default is not None:
                 return False
 
         expected_pk = tuple(column.name for column in table.primary_key.columns)
@@ -79,6 +102,10 @@ def _matches_initial_schema(connection: Connection) -> bool:
         expected_indexes = {
             (tuple(column.name for column in index.columns), bool(index.unique))
             for index in table.indexes
+            if not (
+                additive_columns
+                and any(column.name in additive_columns for column in index.columns)
+            )
         }
         expected_indexes.update(
             (
@@ -116,6 +143,18 @@ def _matches_initial_schema(connection: Connection) -> bool:
             for fk in inspector.get_foreign_keys(table.name)
         }
         if expected_fks != actual_fks:
+            return False
+
+        expected_checks = {
+            str(constraint.sqltext).strip()
+            for constraint in table.constraints
+            if isinstance(constraint, CheckConstraint)
+        }
+        actual_checks = {
+            str(constraint.get("sqltext", "")).strip()
+            for constraint in inspector.get_check_constraints(table.name)
+        }
+        if expected_checks != actual_checks:
             return False
 
     return True

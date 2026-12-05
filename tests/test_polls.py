@@ -102,3 +102,33 @@ def test_poll_close_command_reports_already_closed_before_success_path() -> None
 
     source = inspect.getsource(jersey.cogs.polls.PollsCog.close_poll.callback)
     assert source.index("if poll.is_closed") < source.index("poll.is_closed = True")
+
+
+@pytest.mark.asyncio
+async def test_poll_vote_upsert_updates_existing_vote_without_duplicate() -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlmodel import SQLModel, select
+
+    from jersey.models import PollVote
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(SQLModel.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            await session.execute(jersey.cogs.polls._poll_vote_upsert(7, 42, [0]))
+            await session.commit()
+            await session.execute(jersey.cogs.polls._poll_vote_upsert(7, 42, [1, 2]))
+            await session.commit()
+            result = await session.execute(
+                select(PollVote).where(
+                    PollVote.poll_id == 7,
+                    PollVote.user_id == 42,
+                )
+            )
+            votes = result.scalars().all()
+        assert len(votes) == 1
+        assert votes[0].choices_json == "[1, 2]"
+    finally:
+        await engine.dispose()

@@ -1,0 +1,228 @@
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import SQLModel
+
+from jersey.database import _matches_initial_schema, _migrate_connection
+
+
+def test_empty_database_receives_initial_alembic_schema() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            _migrate_connection(connection)
+        with engine.connect() as connection:
+            connection.execute(text("PRAGMA foreign_keys=ON"))
+            tables = set(inspect(connection).get_table_names())
+            assert "alembic_version" in tables
+            assert set(SQLModel.metadata.tables).issubset(tables)
+            assert "reaction_role_messages" not in tables
+            assert {
+                fk["referred_table"] for fk in inspect(connection).get_foreign_keys("poll_votes")
+            } == {"polls"}
+            index_names = {
+                row[0]
+                for row in connection.execute(
+                    text("SELECT name FROM sqlite_master WHERE type='index'")
+                )
+            }
+            assert "uq_reddit_feed_guild_subreddit_norm" in index_names
+            assert "uq_reddit_delivery_normalized" in index_names
+            assert "uq_temporary_voice_room_owner" in index_names
+            assert "ix_reminders_guild_user_due" in index_names
+            plan = connection.execute(
+                text(
+                    "EXPLAIN QUERY PLAN SELECT * FROM reminders "
+                    "WHERE guild_id=1 AND user_id=2 ORDER BY remind_at LIMIT 20"
+                )
+            ).all()
+            assert any("ix_reminders_guild_user_due" in str(row[3]) for row in plan)
+            with pytest.raises(IntegrityError):
+                with connection.begin_nested():
+                    connection.execute(
+                        text(
+                            "INSERT INTO reddit_feeds "
+                            "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                            "VALUES (7, 'Example', 10, '[]', '2026-01-01 00:00:00')"
+                        )
+                    )
+                    connection.execute(
+                        text(
+                            "INSERT INTO reddit_feeds "
+                            "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                            "VALUES (7, 'https://www.reddit.com/r/example/', 11, '[]', "
+                            "'2026-01-01 00:00:00')"
+                        )
+                    )
+            with pytest.raises(IntegrityError):
+                with connection.begin_nested():
+                    connection.execute(
+                        text(
+                            "INSERT INTO temporary_voice_rooms "
+                            "(channel_id, guild_id, owner_id, created_at) "
+                            "VALUES (101, 7, 9, '2026-01-01 00:00:00')"
+                        )
+                    )
+                    connection.execute(
+                        text(
+                            "INSERT INTO temporary_voice_rooms "
+                            "(channel_id, guild_id, owner_id, created_at) "
+                            "VALUES (102, 7, 9, '2026-01-01 00:00:00')"
+                        )
+                    )
+            connection.execute(
+                text(
+                    "INSERT INTO polls "
+                    "(guild_id, channel_id, creator_id, title, options_json, "
+                    "allow_multiple, is_closed, created_at) "
+                    "VALUES (1, 2, 3, 'question', '[\"a\", \"b\"]', 0, 0, "
+                    "'2026-01-01 00:00:00')"
+                )
+            )
+            poll_id = connection.execute(text("SELECT id FROM polls")).scalar_one()
+            connection.execute(
+                text(
+                    "INSERT INTO poll_votes (poll_id, user_id, choices_json) "
+                    "VALUES (:poll_id, 4, '[0]')"
+                ),
+                {"poll_id": poll_id},
+            )
+            connection.execute(text("DELETE FROM polls WHERE id=:poll_id"), {"poll_id": poll_id})
+            assert connection.execute(text("SELECT COUNT(*) FROM poll_votes")).scalar_one() == 0
+    finally:
+        engine.dispose()
+
+
+def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            SQLModel.metadata.create_all(connection)
+            assert _matches_initial_schema(connection)
+            connection.execute(
+                text(
+                    "INSERT INTO game_role_panels "
+                    "(guild_id, channel_id, message_id, roles_json) "
+                    "VALUES (10, 20, 30, '[123, 456]')"
+                )
+            )
+            _migrate_connection(connection)
+        with engine.connect() as connection:
+            row = connection.execute(
+                text("SELECT guild_id, message_id, roles_json FROM game_role_panels")
+            ).one()
+            assert tuple(row) == (10, 30, "[123, 456]")
+            assert (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0003_remove_reaction_roles"
+            )
+    finally:
+        engine.dispose()
+
+
+def test_empty_legacy_reaction_role_table_is_removed_by_migration() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            SQLModel.metadata.create_all(connection)
+            connection.execute(
+                text(
+                    "CREATE TABLE reaction_role_messages ("
+                    "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
+                    "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
+                    "emoji_role_map VARCHAR NOT NULL)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE INDEX ix_reaction_role_messages_guild_id "
+                    "ON reaction_role_messages (guild_id)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE UNIQUE INDEX ix_reaction_role_messages_message_id "
+                    "ON reaction_role_messages (message_id)"
+                )
+            )
+            assert _matches_initial_schema(connection)
+            _migrate_connection(connection)
+            assert "reaction_role_messages" not in inspect(connection).get_table_names()
+    finally:
+        engine.dispose()
+
+
+def test_nonempty_legacy_reaction_role_table_blocks_baseline_stamp() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            SQLModel.metadata.create_all(connection)
+            connection.execute(
+                text(
+                    "CREATE TABLE reaction_role_messages ("
+                    "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
+                    "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
+                    "emoji_role_map VARCHAR NOT NULL)"
+                )
+            )
+            connection.execute(text("INSERT INTO reaction_role_messages VALUES (1, 2, 3, 4, '{}')"))
+            with pytest.raises(RuntimeError, match="not a recognized Jersey baseline"):
+                _migrate_connection(connection)
+            assert (
+                connection.execute(text("SELECT COUNT(*) FROM reaction_role_messages")).scalar_one()
+                == 1
+            )
+    finally:
+        engine.dispose()
+
+
+def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE reminders (id INTEGER PRIMARY KEY, title TEXT)"))
+            connection.execute(text("INSERT INTO reminders (title) VALUES ('keep me')"))
+            with pytest.raises(RuntimeError, match="not a recognized Jersey baseline"):
+                _migrate_connection(connection)
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT title FROM reminders")).scalar_one() == "keep me"
+            assert "alembic_version" not in inspect(connection).get_table_names()
+    finally:
+        engine.dispose()
+
+
+def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            SQLModel.metadata.create_all(connection)
+            connection.execute(
+                text(
+                    "INSERT INTO reddit_feeds "
+                    "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                    "VALUES (1, 'Example', 10, '[]', '2026-01-01 00:00:00')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO reddit_feeds "
+                    "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                    "VALUES (1, 'https://www.reddit.com/r/Example/', 11, '[]', '2026-01-01 00:00:00')"
+                )
+            )
+        with pytest.raises(RuntimeError, match="duplicate Reddit feed keys"):
+            with engine.begin() as connection:
+                _migrate_connection(connection)
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT COUNT(*) FROM reddit_feeds")).scalar_one() == 2
+            assert "alembic_version" in inspect(connection).get_table_names()
+            assert (
+                connection.execute(text("SELECT COUNT(*) FROM alembic_version")).scalar_one() == 0
+            )
+        with pytest.raises(RuntimeError, match="duplicate Reddit feed keys"):
+            with engine.begin() as connection:
+                _migrate_connection(connection)
+    finally:
+        engine.dispose()

@@ -8,11 +8,13 @@ from datetime import UTC, datetime, timedelta
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom, VoicePreferences
 from jersey.utils.embeds import create_embed, send_embed
+from jersey.utils.json_data import load_json_bool_map
 
 log = logging.getLogger(__name__)
 _CREATE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
@@ -284,10 +286,7 @@ class VoiceHomeView(discord.ui.View):
                     ),
                 }
                 if preferences is not None:
-                    try:
-                        saved_access = json.loads(preferences.access_json)
-                    except (TypeError, ValueError):
-                        saved_access = {}
+                    saved_access = load_json_bool_map(preferences.access_json)
                     for saved_user_id, can_connect in saved_access.items():
                         saved_member = guild.get_member(int(saved_user_id))
                         if saved_member is not None and saved_member.id != member.id:
@@ -319,10 +318,57 @@ class VoiceHomeView(discord.ui.View):
                 # Room creation is independent of the member's current voice state.
                 # Discord cannot connect a disconnected member through move_to; joining
                 # is exposed as a separate action in the room controls.
+            except IntegrityError:
+                log.info(
+                    "Temporary voice room already exists for guild %s and owner %s",
+                    guild.id,
+                    member.id,
+                )
+                if channel is not None:
+                    try:
+                        await channel.delete(reason="Concurrent temporary room creation")
+                    except discord.HTTPException:
+                        log.exception("Could not remove duplicate temporary room %s", channel.id)
+                await interaction.edit_original_response(
+                    content=(
+                        "Комната уже создана другим запросом. Открой панель ещё раз, "
+                        "чтобы перейти к существующей комнате."
+                    ),
+                    embed=None,
+                    view=self,
+                )
+                return
+            except SQLAlchemyError:
+                log.exception("Could not persist temporary voice room for member %s", member.id)
+                if channel is not None:
+                    try:
+                        await channel.delete(reason="Temporary voice room persistence failed")
+                    except discord.HTTPException:
+                        log.exception("Could not remove unpersisted temporary room %s", channel.id)
+                    async with get_session() as session:
+                        stored = (
+                            await session.exec(
+                                select(TemporaryVoiceRoom).where(
+                                    TemporaryVoiceRoom.channel_id == channel.id
+                                )
+                            )
+                        ).first()
+                        if stored is not None:
+                            await session.delete(stored)
+                            await session.commit()
+                await interaction.edit_original_response(
+                    content="Не удалось сохранить комнату. Попробуй ещё раз позже.",
+                    embed=None,
+                    view=self,
+                )
+                return
             except discord.HTTPException:
                 log.exception("Could not create temporary voice room for member %s", member.id)
                 if channel is not None:
-                    await channel.delete(reason="Temporary voice room creation failed")
+                    try:
+                        await channel.delete(reason="Temporary voice room creation failed")
+                    except discord.HTTPException:
+                        log.exception("Could not remove failed temporary room %s", channel.id)
                     async with get_session() as session:
                         stored = (
                             await session.exec(
@@ -349,14 +395,11 @@ class VoiceHomeView(discord.ui.View):
         if preferences is not None:
             settings_view.is_locked = preferences.is_locked
             settings_view.sync_access_buttons()
-            try:
-                settings_view.allowed_user_ids = {
-                    int(user_id)
-                    for user_id, allowed in json.loads(preferences.access_json).items()
-                    if allowed
-                }
-            except (TypeError, ValueError):
-                settings_view.allowed_user_ids = set()
+            settings_view.allowed_user_ids = {
+                int(user_id)
+                for user_id, allowed in load_json_bool_map(preferences.access_json).items()
+                if allowed
+            }
             settings_view.list_allowed.disabled = not settings_view.allowed_user_ids
         if interaction.message is not None:
             settings_view.set_panel_message(interaction.message)
@@ -399,13 +442,12 @@ class VoiceHomeView(discord.ui.View):
         else:
             preferences = await view.load_preferences(interaction)
             view.is_locked = preferences.is_locked if preferences is not None else False
-            try:
-                saved_access = json.loads(preferences.access_json) if preferences else {}
-                view.allowed_user_ids = {
-                    int(user_id) for user_id, allowed in saved_access.items() if allowed
-                }
-            except (TypeError, ValueError):
-                view.allowed_user_ids = set()
+            saved_access = (
+                load_json_bool_map(preferences.access_json) if preferences is not None else {}
+            )
+            view.allowed_user_ids = {
+                int(user_id) for user_id, allowed in saved_access.items() if allowed
+            }
         view.sync_access_buttons()
         view.list_allowed.disabled = not view.allowed_user_ids
         if interaction.message is not None:
@@ -468,13 +510,12 @@ class VoiceSettingsView(discord.ui.View):
         elif self.channel_id is None:
             preferences = await self.load_preferences(interaction)
             self.is_locked = preferences.is_locked if preferences is not None else False
-            try:
-                access_map = json.loads(preferences.access_json) if preferences else {}
-                self.allowed_user_ids = {
-                    int(user_id) for user_id, allowed in access_map.items() if allowed
-                }
-            except (TypeError, ValueError):
-                self.allowed_user_ids = set()
+            access_map = (
+                load_json_bool_map(preferences.access_json) if preferences is not None else {}
+            )
+            self.allowed_user_ids = {
+                int(user_id) for user_id, allowed in access_map.items() if allowed
+            }
         else:
             return False
         self.sync_access_buttons()
@@ -499,11 +540,7 @@ class VoiceSettingsView(discord.ui.View):
             ).first()
         if prefs is None:
             return {}
-        try:
-            data = json.loads(prefs.access_json)
-        except (TypeError, ValueError):
-            return {}
-        return {str(key): bool(value) for key, value in data.items()}
+        return load_json_bool_map(prefs.access_json)
 
     async def save_preferences(self, interaction: discord.Interaction, **changes: object) -> None:
         if interaction.guild_id is None:

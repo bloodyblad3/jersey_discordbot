@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from collections.abc import Mapping
 
@@ -12,6 +11,7 @@ from sqlmodel import select
 from jersey.database import get_session
 from jersey.models import GameRolePanel, GuildJoinRole
 from jersey.utils.embeds import send_embed
+from jersey.utils.json_data import load_json_list
 
 log = logging.getLogger(__name__)
 _MEMBER_ROLE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
@@ -39,18 +39,16 @@ def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> s
 
 
 def _role_options(raw: str) -> list[dict[str, str | int]]:
-    try:
-        value = json.loads(raw)
-    except (TypeError, json.JSONDecodeError):
-        return []
-    if not isinstance(value, list):
-        return []
+    value = load_json_list(raw)
     return [
         item
         for item in value
         if isinstance(item, dict)
-        and isinstance(item.get("id"), int)
+        and type(item.get("id")) is int
+        and item["id"] > 0
         and isinstance(item.get("label"), str)
+        and bool(item["label"].strip())
+        and len(item["label"]) <= 100
     ][:25]
 
 

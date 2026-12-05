@@ -20,16 +20,6 @@ class RedditFeed(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class ReactionRoleMessage(SQLModel, table=True):
-    __tablename__: ClassVar[str] = "reaction_role_messages"
-
-    id: int | None = Field(default=None, primary_key=True)
-    guild_id: int = Field(index=True)
-    message_id: int = Field(unique=True, index=True)
-    channel_id: int
-    emoji_role_map: str = Field(default="{}")
-
-
 class RedditDelivery(SQLModel, table=True):
     """Discord-side delivery ledger; protects retries after parser acknowledgements fail."""
 

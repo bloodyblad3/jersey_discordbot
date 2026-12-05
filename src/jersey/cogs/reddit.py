@@ -8,6 +8,7 @@ from typing import Any, TypeGuard
 
 import discord
 from discord.ext import commands, tasks
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -16,6 +17,7 @@ from jersey.database import get_session
 from jersey.models import RedditDelivery, RedditFeed
 from jersey.services.process import ProcessExecutionError, run_json_process
 from jersey.utils.embeds import create_reddit_embed
+from jersey.utils.subreddit import normalize_subreddit
 
 log = logging.getLogger(__name__)
 
@@ -220,7 +222,8 @@ class RedditCog(commands.Cog):
                 await session.exec(
                     select(RedditDelivery).where(
                         RedditDelivery.guild_id == int(post["guild_id"]),
-                        RedditDelivery.subreddit == str(post["subreddit"]),
+                        func.lower(RedditDelivery.subreddit)
+                        == normalize_subreddit(str(post["subreddit"])),
                         RedditDelivery.post_id == str(post["post_id"]),
                     )
                 )
@@ -253,7 +256,7 @@ class RedditCog(commands.Cog):
             session.add(
                 RedditDelivery(
                     guild_id=int(post["guild_id"]),
-                    subreddit=str(post["subreddit"]),
+                    subreddit=normalize_subreddit(str(post["subreddit"])),
                     post_id=str(post["post_id"]),
                     channel_id=channel_id,
                     message_id=message.id,
@@ -269,7 +272,8 @@ class RedditCog(commands.Cog):
                 await session.exec(
                     select(RedditFeed).where(
                         RedditFeed.guild_id == int(post["guild_id"]),
-                        RedditFeed.subreddit == str(post["subreddit"]),
+                        func.lower(RedditFeed.subreddit)
+                        == normalize_subreddit(str(post["subreddit"])),
                     )
                 )
             ).first()

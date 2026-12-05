@@ -9,23 +9,20 @@ from pathlib import Path
 import discord
 from discord import app_commands
 from discord.ext import commands
+from sqlalchemy import func
 from sqlmodel import select
 
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditFeed
 from jersey.utils.embeds import create_embed, send_embed
+from jersey.utils.subreddit import normalize_subreddit
 
 log = logging.getLogger(__name__)
 
 
 def _clean_subreddit(value: str) -> str:
-    value = value.strip()
-    for prefix in ("https://www.reddit.com/r/", "https://reddit.com/r/", "r/"):
-        if value.startswith(prefix):
-            value = value.removeprefix(prefix)
-            break
-    return value.strip("/")
+    return normalize_subreddit(value)
 
 
 class RedditCommandsCog(commands.Cog):
@@ -61,7 +58,7 @@ class RedditCommandsCog(commands.Cog):
                 await session.exec(
                     select(RedditFeed).where(
                         RedditFeed.guild_id == guild_id,
-                        RedditFeed.subreddit == clean_sub,
+                        func.lower(RedditFeed.subreddit) == clean_sub,
                     )
                 )
             ).first()

@@ -89,8 +89,8 @@ def test_bot_controls_are_server_owner_only() -> None:
     for name in ("restart", "shutdown"):
         assert commands[name].default_permissions is None
         assert not commands[name].guild_only
-    assert "is_guild_owner(interaction)" in inspect.getsource(commands["ping"].callback)
-    assert "is_guild_owner(interaction)" in inspect.getsource(commands["status"].callback)
+    assert "can_manage_bot(interaction)" in inspect.getsource(commands["ping"].callback)
+    assert "can_manage_bot(interaction)" in inspect.getsource(commands["status"].callback)
     for name in ("restart", "shutdown"):
         assert "await self.bot.is_owner(interaction.user)" in inspect.getsource(
             commands[name].callback
@@ -101,13 +101,13 @@ def test_bot_controls_are_server_owner_only() -> None:
 
 
 def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
-    from jersey.permissions import is_guild_admin
+    from jersey.permissions import can_manage_reddit, can_manage_roles
 
     reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
     assert all(
         command.default_permissions is not None
         and command.default_permissions.administrator
-        and is_guild_admin in command.checks
+        and can_manage_reddit in command.checks
         for command in reddit.commands
     )
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
@@ -116,7 +116,7 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
             assert all(
                 command.default_permissions is not None
                 and command.default_permissions.administrator
-                and is_guild_admin in command.checks
+                and can_manage_roles in command.checks
                 for command in group.commands
             )
 
@@ -148,7 +148,7 @@ def test_poll_and_voice_administration_use_explicit_guild_policy() -> None:
 
     from jersey.cogs.polls import PollsCog
     from jersey.cogs.temporary_voice import TemporaryVoiceCog
-    from jersey.permissions import is_guild_admin
+    from jersey.permissions import can_manage_voice, is_guild_admin
 
     poll = _group(PollsCog.__cog_app_commands__, "poll")
     poll_list = next(command for command in poll.commands if command.name == "list")
@@ -156,4 +156,5 @@ def test_poll_and_voice_administration_use_explicit_guild_policy() -> None:
 
     voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
     setup = next(command for command in voice.commands if command.name == "setup")
-    assert "is_guild_owner(interaction)" in inspect.getsource(setup.callback)
+    assert can_manage_voice in setup.checks
+    assert "can_manage_voice(interaction)" in inspect.getsource(setup.callback)

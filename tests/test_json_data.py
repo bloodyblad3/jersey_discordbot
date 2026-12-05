@@ -24,7 +24,6 @@ def test_json_bool_map_only_accepts_decimal_user_ids_and_boolean_values() -> Non
     assert load_json_bool_map("{") == {}
 
 
-
 def test_json_string_list_enforces_shape_bounds_and_casefold_uniqueness() -> None:
     from jersey.utils.json_data import load_json_string_list
 

@@ -87,10 +87,7 @@ def test_bot_controls_are_server_owner_only() -> None:
     import inspect
 
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
-    commands = {
-        name: _command(owner, name)
-        for name in ("ping", "status", "restart", "shutdown")
-    }
+    commands = {name: _command(owner, name) for name in ("ping", "status", "restart", "shutdown")}
     for name in ("ping", "status"):
         assert commands[name].default_permissions is not None
         assert commands[name].default_permissions.administrator

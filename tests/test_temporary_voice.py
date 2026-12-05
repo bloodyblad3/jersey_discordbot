@@ -258,8 +258,8 @@ async def test_voice_settings_and_modals_reject_non_owner() -> None:
     interaction = cast(
         discord.Interaction,
         SimpleNamespace(
-        user=SimpleNamespace(id=400),
-        response=SimpleNamespace(send_message=AsyncMock()),
+            user=SimpleNamespace(id=400),
+            response=SimpleNamespace(send_message=AsyncMock()),
         ),
     )
     assert not await settings.interaction_check(interaction)

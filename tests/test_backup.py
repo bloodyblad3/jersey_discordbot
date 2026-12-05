@@ -26,7 +26,9 @@ def test_backup_api_captures_committed_wal_data_and_verifies_integrity(tmp_path)
     try:
         backup = backup_database(source, tmp_path / "backups")
         with sqlite3.connect(backup) as connection:
-            assert connection.execute("SELECT value FROM records").fetchone()[0] == "committed in WAL"
+            assert (
+                connection.execute("SELECT value FROM records").fetchone()[0] == "committed in WAL"
+            )
             assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert backup.stat().st_mode & 0o077 == 0
     finally:

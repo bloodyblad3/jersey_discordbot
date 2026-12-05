@@ -15,6 +15,7 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditFeed
+from jersey.permissions import can_manage_reddit
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.subreddit import normalize_subreddit
 
@@ -34,7 +35,7 @@ class RedditCommandsCog(commands.Cog):
     @reddit.command(name="add", description="Привязать или изменить канал для сабреддита")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.check(can_manage_reddit)
     @app_commands.describe(
         subreddit="Название сообщества Reddit, например: Dota2",
         channel="Канал, куда публиковать новые записи",
@@ -85,7 +86,7 @@ class RedditCommandsCog(commands.Cog):
     @reddit.command(name="list", description="Показать все активные Reddit-ленты на сервере")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.check(can_manage_reddit)
     async def list_reddit_feeds(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
         guild = interaction.guild
@@ -118,7 +119,7 @@ class RedditCommandsCog(commands.Cog):
     @reddit.command(name="remove", description="Удалить Reddit-ленту с сервера")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.check(can_manage_reddit)
     @app_commands.describe(subreddit="Название сообщества Reddit, например: Dota2")
     async def remove_reddit(self, interaction: discord.Interaction, subreddit: str) -> None:
         clean_sub = _clean_subreddit(subreddit)
@@ -153,7 +154,7 @@ class RedditCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.check(can_manage_reddit)
     async def reddit_status(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
 

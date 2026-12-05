@@ -4,11 +4,17 @@ import io
 import logging
 
 import pytest
+from alembic import command
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel
 
-from jersey.database import _matches_initial_schema, _migrate_connection
+from jersey.database import _matches_initial_schema, _migrate_connection, _migration_config
+
+
+def _create_legacy_baseline(connection) -> None:
+    command.upgrade(_migration_config(connection), "0001_initial")
+    connection.execute(text("DROP TABLE alembic_version"))
 
 
 def test_empty_database_receives_initial_alembic_schema() -> None:
@@ -102,7 +108,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
-            SQLModel.metadata.create_all(connection)
+            _create_legacy_baseline(connection)
             assert _matches_initial_schema(connection)
             connection.execute(
                 text(
@@ -119,7 +125,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
             assert tuple(row) == (10, 30, "[123, 456]")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0003_remove_reaction_roles"
+                == "0004_reminder_delivery"
             )
     finally:
         engine.dispose()
@@ -129,27 +135,7 @@ def test_empty_legacy_reaction_role_table_is_removed_by_migration() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
-            SQLModel.metadata.create_all(connection)
-            connection.execute(
-                text(
-                    "CREATE TABLE reaction_role_messages ("
-                    "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
-                    "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
-                    "emoji_role_map VARCHAR NOT NULL)"
-                )
-            )
-            connection.execute(
-                text(
-                    "CREATE INDEX ix_reaction_role_messages_guild_id "
-                    "ON reaction_role_messages (guild_id)"
-                )
-            )
-            connection.execute(
-                text(
-                    "CREATE UNIQUE INDEX ix_reaction_role_messages_message_id "
-                    "ON reaction_role_messages (message_id)"
-                )
-            )
+            _create_legacy_baseline(connection)
             assert _matches_initial_schema(connection)
             _migrate_connection(connection)
             assert "reaction_role_messages" not in inspect(connection).get_table_names()
@@ -161,15 +147,7 @@ def test_nonempty_legacy_reaction_role_table_blocks_baseline_stamp() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
-            SQLModel.metadata.create_all(connection)
-            connection.execute(
-                text(
-                    "CREATE TABLE reaction_role_messages ("
-                    "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
-                    "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
-                    "emoji_role_map VARCHAR NOT NULL)"
-                )
-            )
+            _create_legacy_baseline(connection)
             connection.execute(text("INSERT INTO reaction_role_messages VALUES (1, 2, 3, 4, '{}')"))
             with pytest.raises(RuntimeError, match="not a recognized Jersey baseline"):
                 _migrate_connection(connection)
@@ -200,7 +178,7 @@ def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
-            SQLModel.metadata.create_all(connection)
+            _create_legacy_baseline(connection)
             connection.execute(
                 text(
                     "INSERT INTO reddit_feeds "
@@ -251,3 +229,61 @@ def test_embedded_migrations_preserve_application_logging() -> None:
     finally:
         root_logger.handlers = original_handlers
         root_logger.setLevel(original_level)
+
+
+def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            command.upgrade(_migration_config(connection), "0003_remove_reaction_roles")
+            connection.execute(
+                text(
+                    "INSERT INTO reminders "
+                    "(guild_id, channel_id, user_id, title, remind_at, timezone, "
+                    "local_datetime, repeat_yearly, created_at) "
+                    "VALUES (1, 2, 3, 'keep reminder', '2027-01-01 09:00:00', "
+                    "'UTC', '2027-01-01T09:00', 0, '2026-12-01 00:00:00')"
+                )
+            )
+            _migrate_connection(connection)
+        with engine.connect() as connection:
+            reminder = connection.execute(
+                text(
+                    "SELECT title, delivery_attempts, delivery_failed, "
+                    "delivery_lease_token, next_attempt_at FROM reminders"
+                )
+            ).one()
+            assert tuple(reminder) == ("keep reminder", 0, 0, None, None)
+            assert (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0004_reminder_delivery"
+            )
+    finally:
+        engine.dispose()
+
+
+def test_partially_added_reminder_columns_are_not_mistaken_for_legacy_baseline() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            command.upgrade(_migration_config(connection), "0001_initial")
+            connection.execute(text("DROP TABLE alembic_version"))
+            connection.execute(
+                text("ALTER TABLE reminders ADD COLUMN delivery_lease_token VARCHAR")
+            )
+            assert not _matches_initial_schema(connection)
+    finally:
+        engine.dispose()
+
+
+def test_unknown_legacy_index_is_not_accepted_as_initial_schema() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            _create_legacy_baseline(connection)
+            connection.execute(
+                text("CREATE INDEX ix_unexpected_reminder_title ON reminders(title)")
+            )
+            assert not _matches_initial_schema(connection)
+    finally:
+        engine.dispose()

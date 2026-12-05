@@ -21,3 +21,12 @@ logs/
 *.log
 .DS_Store
 dev/
+# Local SQLite backups (may contain user data)
+backups/
+# SQLite WAL sidecars
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm

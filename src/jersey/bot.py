@@ -114,6 +114,8 @@ class JerseyBot(commands.Bot):
             message = "❌ У вас недостаточно прав для этой команды."
         elif isinstance(error, discord.app_commands.BotMissingPermissions):
             message = "❌ Боту не хватает прав для выполнения этой команды."
+        elif isinstance(error, discord.app_commands.CheckFailure):
+            message = "❌ У вас нет доступа к этой операции согласно политике сервера."
         else:
             message = "Не удалось выполнить команду. Проверьте права бота и настройки сервера."
         if not interaction.response.is_done():

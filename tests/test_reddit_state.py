@@ -29,11 +29,21 @@ def test_queue_deduplicates_posts_and_acknowledges_delivery(tmp_path) -> None:
     assert RedditStateStore(database).claim_pending() == []
 
 
-def test_failed_delivery_can_be_released_for_retry(tmp_path) -> None:
-    store = RedditStateStore(tmp_path / "reddit.sqlite3")
+def test_failed_delivery_is_retried_after_backoff(tmp_path) -> None:
+    import sqlite3
+
+    database = tmp_path / "reddit.sqlite3"
+    store = RedditStateStore(database)
     store.enqueue("42:example", post())
     claimed = store.claim_pending()
-    assert store.release(claimed) == 1
+    assert store.release(claimed, error="temporary API failure") == 1
+    assert store.claim_pending() == []
+
+    # Move the persisted retry deadline into the past without sleeping.
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE reddit_post_queue SET available_at = '2000-01-01T00:00:00+00:00'"
+        )
     retried = store.claim_pending()
     assert len(retried) == 1
     assert retried[0]["post_id"] == "post-1"
@@ -78,3 +88,67 @@ def test_monthly_request_budget_keeps_reserved_requests(tmp_path) -> None:
     next_month = datetime(2027, 1, 1, tzinfo=UTC)
     assert store.get_monthly_request_count(next_month) == 0
     assert store.reserve_monthly_request(950, next_month)
+
+
+def test_claim_pending_is_bounded(tmp_path) -> None:
+    store = RedditStateStore(tmp_path / "reddit.sqlite3")
+    for index in range(60):
+        assert store.enqueue("42:example", post(f"post-{index}"))
+    claimed = store.claim_pending(batch_size=7)
+    assert len(claimed) == 7
+    assert len(store.claim_pending(batch_size=1000)) == 53
+
+
+def test_expired_lease_can_be_reclaimed_after_worker_crash(tmp_path) -> None:
+    import sqlite3
+
+    database = tmp_path / "reddit.sqlite3"
+    store = RedditStateStore(database)
+    store.enqueue("42:example", post())
+    first_claim = store.claim_pending(lease_seconds=1)
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE reddit_post_queue SET lease_until = '2000-01-01T00:00:00+00:00'")
+    recovered = store.claim_pending()
+    assert len(recovered) == 1
+    assert recovered[0]["claim_token"] != first_claim[0]["claim_token"]
+
+
+def test_concurrent_workers_never_claim_the_same_queue_item(tmp_path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = RedditStateStore(tmp_path / "reddit.sqlite3")
+    for index in range(40):
+        store.enqueue("42:example", post(f"post-{index}"))
+
+    def claim_batch(_: int):
+        return RedditStateStore(store.database_path).claim_pending(batch_size=10)
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        batches = list(executor.map(claim_batch, range(4)))
+    identifiers = [item["post_id"] for batch in batches for item in batch]
+    assert len(identifiers) == 40
+    assert len(set(identifiers)) == 40
+
+
+def test_retry_limit_moves_record_to_failed_without_deleting_payload(tmp_path) -> None:
+    import sqlite3
+
+    database = tmp_path / "reddit.sqlite3"
+    store = RedditStateStore(database)
+    store.enqueue("42:example", post())
+    for attempt in range(8):
+        claimed = store.claim_pending(max_attempts=8)
+        assert len(claimed) == 1
+        assert store.release(claimed, max_attempts=8) == 1
+        if attempt < 7:
+            with sqlite3.connect(database) as connection:
+                connection.execute(
+                    "UPDATE reddit_post_queue SET available_at = '2000-01-01T00:00:00+00:00'"
+                )
+    assert store.claim_pending(max_attempts=8) == []
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT status, payload FROM reddit_post_queue WHERE post_id = 'post-1'"
+        ).fetchone()
+    assert row[0] == "failed"
+    assert '"post_id": "post-1"' in row[1]

@@ -8,6 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from jersey.permissions import can_manage_bot, is_guild_admin, is_guild_owner
 from jersey.utils.embeds import create_embed, send_embed
 
 if TYPE_CHECKING:
@@ -25,10 +26,8 @@ class OwnerCommandsCog(commands.Cog):
     @app_commands.command(name="help", description="Показать справку по командам Jersey")
     async def help(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
-        is_owner = guild is not None and interaction.user.id == guild.owner_id
-        is_admin = isinstance(interaction.user, discord.Member) and (
-            interaction.user.guild_permissions.administrator
-        )
+        is_owner = is_guild_owner(interaction)
+        is_admin = is_guild_admin(interaction)
         embed = create_embed(
             title="Jersey — справка",
             description="Команды, доступные тебе на этом сервере.",
@@ -53,7 +52,6 @@ class OwnerCommandsCog(commands.Cog):
                 value=(
                     "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
                     "`/roles game add`, `/roles game remove` · игровые роли\n"
-                    "`/roles reaction add/list/edit/remove` · роли за реакции\n"
                     "`/roles join set/clear` · роль новичка\n"
                     "`/roles give` · выдать роль участнику\n"
                     "`/create embed` · опубликовать Embed-сообщение"
@@ -65,8 +63,14 @@ class OwnerCommandsCog(commands.Cog):
                 name="Владелец сервера",
                 value=(
                     "`/voice setup` · выбрать категорию временных комнат\n"
-                    "`/bot ping`, `/bot status`, `/bot restart`, `/bot shutdown` · управление ботом"
+                    "`/bot ping`, `/bot status` · состояние бота на этом сервере"
                 ),
+                inline=False,
+            )
+        if await self.bot.is_owner(interaction.user):
+            embed.add_field(
+                name="Владелец Discord-приложения",
+                value="`/bot restart`, `/bot shutdown` · глобальное управление процессом",
                 inline=False,
             )
         embed.set_footer(text="Jersey • Systems  ·  Доступность команд зависит от твоих прав")
@@ -75,8 +79,9 @@ class OwnerCommandsCog(commands.Cog):
     @owner_group.command(name="ping", description="Проверить задержку Discord")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_bot)
     async def ping(self, interaction: discord.Interaction) -> None:
-        if interaction.guild is None or interaction.user.id != interaction.guild.owner_id:
+        if not can_manage_bot(interaction):
             await send_embed(
                 interaction,
                 self.bot,
@@ -91,21 +96,24 @@ class OwnerCommandsCog(commands.Cog):
         )
 
     @owner_group.command(
-        name="status", description="Показать статус бота и системы (только владелец)"
+        name="status", description="Показать статус бота на этом сервере (владелец сервера)"
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_bot)
     async def status(self, interaction: discord.Interaction) -> None:
-        if not await self.bot.is_owner(interaction.user):
-            await send_embed(interaction, self.bot, "Отказано.")
+        # This is a guild-scoped health view, not application-wide process control.
+        guild = interaction.guild
+        if guild is None or not can_manage_bot(interaction):
+            await send_embed(interaction, self.bot, "Эта команда доступна владельцу сервера.")
             return
         latency = round(self.bot.latency * 1000, 2)
-        guilds = len(self.bot.guilds)
-        users = sum(guild.member_count or 0 for guild in self.bot.guilds)
+        guilds = 1
+        users = guild.member_count or 0
         embed = create_embed(
             title="📊 Статус Jersey",
             description="Системная информация и статистика бота.",
-            guild=interaction.guild,
+            guild=guild,
             bot=self.bot,
         )
         embed.add_field(name="Задержка (Ping)", value=f"`{latency} ms`", inline=True)
@@ -120,8 +128,6 @@ class OwnerCommandsCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @owner_group.command(name="restart", description="Перезапустить процесс бота (только владелец)")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
     async def restart(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")
@@ -138,8 +144,6 @@ class OwnerCommandsCog(commands.Cog):
         await self.bot.close()
 
     @owner_group.command(name="shutdown", description="Выключить бота (только владелец)")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
     async def shutdown(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")

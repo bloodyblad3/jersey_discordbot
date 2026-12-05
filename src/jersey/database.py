@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, UniqueConstraint, event, inspect, text
+from sqlalchemy import CheckConstraint, Connection, UniqueConstraint, event, inspect, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -26,6 +26,7 @@ def _enable_sqlite_foreign_keys(dbapi_connection: object, _connection_record: ob
         return
     cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
     cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute("PRAGMA busy_timeout=30000")
     cursor.close()
 
 
@@ -59,16 +60,50 @@ def _matches_initial_schema(connection: Connection) -> bool:
 
     for table in SQLModel.metadata.sorted_tables:
         actual_columns = {column["name"]: column for column in inspector.get_columns(table.name)}
-        if set(actual_columns) != set(table.columns.keys()):
+        expected_column_names = set(table.columns.keys())
+        actual_column_names = set(actual_columns)
+        additive_columns = (
+            {
+                "delivery_lease_token",
+                "delivery_lease_until",
+                "next_attempt_at",
+                "delivery_attempts",
+                "delivery_failed",
+            }
+            if table.name == "reminders"
+            else set()
+        )
+        if actual_column_names not in (
+            expected_column_names,
+            expected_column_names - additive_columns,
+        ):
             return False
 
         for expected in table.columns:
+            if expected.name not in actual_columns:
+                continue
             actual = actual_columns[expected.name]
             expected_type = expected.type.compile(dialect=connection.dialect).upper()
             actual_type = actual["type"].compile(dialect=connection.dialect).upper()
             if expected_type != actual_type:
                 return False
             if bool(actual["nullable"]) != bool(expected.nullable):
+                return False
+            default_arg = (
+                getattr(expected.server_default, "arg", None)
+                if expected.server_default is not None
+                else None
+            )
+            expected_default = str(default_arg) if default_arg is not None else None
+            actual_default = actual.get("default")
+            if expected_default is not None:
+                if actual_default is None:
+                    return False
+                actual_default_value = str(actual_default).strip("()").strip("'").strip('"')
+                expected_default_value = expected_default.strip("()").strip("'").strip('"')
+                if actual_default_value != expected_default_value:
+                    return False
+            elif actual_default is not None:
                 return False
 
         expected_pk = tuple(column.name for column in table.primary_key.columns)
@@ -79,6 +114,10 @@ def _matches_initial_schema(connection: Connection) -> bool:
         expected_indexes = {
             (tuple(column.name for column in index.columns), bool(index.unique))
             for index in table.indexes
+            if not (
+                additive_columns
+                and any(column.name in additive_columns for column in index.columns)
+            )
         }
         expected_indexes.update(
             (
@@ -96,7 +135,7 @@ def _matches_initial_schema(connection: Connection) -> bool:
             (tuple(item.get("column_names") or ()), True)
             for item in inspector.get_unique_constraints(table.name)
         )
-        if not expected_indexes.issubset(actual_indexes):
+        if expected_indexes != actual_indexes:
             return False
 
         expected_fks = {
@@ -116,6 +155,18 @@ def _matches_initial_schema(connection: Connection) -> bool:
             for fk in inspector.get_foreign_keys(table.name)
         }
         if expected_fks != actual_fks:
+            return False
+
+        expected_checks = {
+            str(constraint.sqltext).strip()
+            for constraint in table.constraints
+            if isinstance(constraint, CheckConstraint)
+        }
+        actual_checks = {
+            str(constraint.get("sqltext", "")).strip()
+            for constraint in inspector.get_check_constraints(table.name)
+        }
+        if expected_checks != actual_checks:
             return False
 
     return True
@@ -155,6 +206,13 @@ async def init_db() -> None:
     """Run Alembic migrations; never mutate an unrecognized legacy schema."""
     async with engine.begin() as connection:
         await connection.run_sync(_migrate_connection)
+    if engine.dialect.name == "sqlite" and engine.url.database not in (None, ":memory:"):
+        async with engine.connect() as connection:
+            result = await connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+            journal_mode = str(result.scalar_one()).lower()
+            await connection.commit()
+        if journal_mode != "wal":
+            raise RuntimeError(f"Could not enable SQLite WAL mode (got {journal_mode!r}).")
 
 
 @asynccontextmanager

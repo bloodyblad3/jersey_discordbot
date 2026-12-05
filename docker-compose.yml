@@ -2,11 +2,29 @@ services:
   bot:
     build: .
     container_name: jersey-bot
-    restart: unless-stopped
+    user: "10001:10001"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "on-failure:5"
     init: true
     stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-m", "jersey.healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     env_file:
       - .env
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////app/data/jersey.db
     volumes:
-      - ./jersey.db:/app/jersey.db
       - ./data:/app/data
+      - ./backups:/app/backups
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

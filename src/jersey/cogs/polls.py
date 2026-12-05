@@ -14,6 +14,7 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import Poll, PollVote
+from jersey.permissions import is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_int_list, load_json_string_list
 
@@ -416,7 +417,7 @@ class PollsCog(commands.Cog):
     @poll.command(name="list", description="Просмотреть голосования по страницам (администратор)")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.check(is_guild_admin)
     @app_commands.choices(
         status=[
             app_commands.Choice(name="Активные", value="active"),
@@ -474,7 +475,7 @@ class PollsCog(commands.Cog):
                     await send_embed(interaction, self.bot, "Голосование не найдено.")
                     return
                 is_admin = isinstance(interaction.user, discord.Member) and (
-                    interaction.user.guild_permissions.manage_guild
+                    is_guild_admin(interaction)
                 )
                 if poll.creator_id != interaction.user.id and not is_admin:
                     await send_embed(

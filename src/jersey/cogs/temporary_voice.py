@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import discord
@@ -13,19 +15,55 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom, VoicePreferences
+from jersey.permissions import can_manage_voice
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_bool_map
 
 log = logging.getLogger(__name__)
-_CREATE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
 
 
-def _create_lock(guild_id: int, member_id: int) -> asyncio.Lock:
-    return _CREATE_LOCKS.setdefault((guild_id, member_id), asyncio.Lock())
+class _CreateLockEntry:
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.users = 0
+
+
+_CREATE_LOCKS: dict[tuple[int, int], _CreateLockEntry] = {}
+
+
+@asynccontextmanager
+async def _create_lock(guild_id: int, member_id: int) -> AsyncIterator[None]:
+    """Serialize room creation and discard idle keyed locks without racing waiters."""
+    key = (guild_id, member_id)
+    entry = _CREATE_LOCKS.get(key)
+    if entry is None:
+        entry = _CreateLockEntry()
+        _CREATE_LOCKS[key] = entry
+    entry.users += 1
+    acquired = False
+    try:
+        await entry.lock.acquire()
+        acquired = True
+        yield
+    finally:
+        if acquired:
+            entry.lock.release()
+        entry.users -= 1
+        if entry.users == 0 and _CREATE_LOCKS.get(key) is entry:
+            _CREATE_LOCKS.pop(key, None)
 
 
 def _voice_embed(title: str, description: str) -> discord.Embed:
     return create_embed(title=title, description=description)
+
+
+async def _require_view_owner(interaction: discord.Interaction, owner_id: int) -> bool:
+    if interaction.user.id != owner_id:
+        await interaction.response.send_message(
+            "Эта панель принадлежит другому участнику.", ephemeral=True
+        )
+        return False
+    return True
 
 
 class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"):
@@ -37,6 +75,8 @@ class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"
         self.name.default = current_name[:100]
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        if not await _require_view_owner(interaction, self.voice_view.owner_id):
+            return
         channel = await self.voice_view.owned_channel(interaction)
         room_name = str(self.name).strip()
         if channel is not None:
@@ -66,6 +106,8 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
         self.limit.default = str(current_limit)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        if not await _require_view_owner(interaction, self.voice_view.owner_id):
+            return
         channel = await self.voice_view.owned_channel(interaction)
         try:
             limit = int(str(self.limit))
@@ -96,6 +138,8 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         super().__init__(placeholder="Выбери участника", min_values=1, max_values=1)
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        if not await _require_view_owner(interaction, self.voice_view.owner_id):
+            return
         channel = await self.voice_view.owned_channel(interaction)
         if channel is None and self.voice_view.channel_id is not None:
             return
@@ -158,6 +202,9 @@ class VoiceMemberSelectView(discord.ui.View):
         self.settings_view = settings_view
         self.add_item(VoiceMemberSelect(settings_view, allow=allow))
 
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await _require_view_owner(interaction, self.settings_view.owner_id)
+
     @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️")
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.edit_message(
@@ -174,12 +221,7 @@ class VoiceHomeView(discord.ui.View):
         self.settings.disabled = False
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.owner_id:
-            await interaction.response.send_message(
-                "Эта панель принадлежит другому участнику.", ephemeral=True
-            )
-            return False
-        return True
+        return await _require_view_owner(interaction, self.owner_id)
 
     @discord.ui.button(
         label="Создать временный войс", style=discord.ButtonStyle.success, emoji="🎧"
@@ -589,14 +631,11 @@ class VoiceSettingsView(discord.ui.View):
         )
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.owner_id:
-            await interaction.response.send_message(
-                "Эта панель принадлежит другому участнику.", ephemeral=True
-            )
-            return False
-        return True
+        return await _require_view_owner(interaction, self.owner_id)
 
     async def owned_channel(self, interaction: discord.Interaction) -> discord.VoiceChannel | None:
+        if not await _require_view_owner(interaction, self.owner_id):
+            return None
         if interaction.guild is None:
             return None
         if self.channel_id is None:
@@ -893,6 +932,7 @@ class TemporaryVoiceCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_voice)
     @app_commands.describe(
         category="Категория, в которой бот будет создавать временные голосовые комнаты",
         default_limit="Лимит участников для новых комнат; 0 — без ограничения",
@@ -904,7 +944,7 @@ class TemporaryVoiceCog(commands.Cog):
         default_limit: app_commands.Range[int, 0, 99] = 0,
     ) -> None:
         guild = interaction.guild
-        if guild is None or interaction.user.id != guild.owner_id:
+        if guild is None or not can_manage_voice(interaction):
             await send_embed(
                 interaction,
                 self.bot,

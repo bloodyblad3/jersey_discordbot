@@ -93,6 +93,11 @@ class Reminder(SQLModel, table=True):
     timezone: str = Field(default="UTC")
     local_datetime: str
     repeat_yearly: bool = Field(default=False)
+    delivery_lease_token: str | None = Field(default=None)
+    delivery_lease_until: datetime | None = Field(default=None, index=True)
+    next_attempt_at: datetime | None = Field(default=None, index=True)
+    delivery_attempts: int = Field(default=0)
+    delivery_failed: bool = Field(default=False)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

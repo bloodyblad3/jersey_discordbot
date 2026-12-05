@@ -2,21 +2,28 @@ name: CI
 
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
-    name: Quality and tests
+    name: Quality, tests and security
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Check out source
+      - name: Check out source and history
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Install uv and Python
         uses: astral-sh/setup-uv@v10.4.0
@@ -36,7 +43,7 @@ jobs:
       - name: Static type analysis
         run: uv run basedpyright
 
-      - name: Tests and coverage
+      - name: Unit and database tests (no external credentials)
         run: uv run pytest --cov=jersey --cov-report=term-missing
 
       - name: Dependency vulnerability audit
@@ -44,3 +51,16 @@ jobs:
 
       - name: Bandit security scan
         run: uv run bandit -r src/jersey -q
+
+      - name: Gitleaks secret scan (current tree and history)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.2 \
+            detect --source=/repo --no-banner --redact --exit-code=1
+
+      - name: Docker build
+        run: docker build --pull --tag jersey-discordbot:ci .
+      - name: Validate Docker Compose
+        run: |
+          cp .env.example .env
+          trap 'rm -f .env' EXIT
+          docker compose config --quiet

@@ -1,6 +1,13 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+from typing import cast
+from unittest.mock import AsyncMock
+
+import discord
+import pytest
 from discord import app_commands
+from discord.ext import commands
 
 import jersey.cogs.temporary_voice as temporary_voice
 from jersey.models import TemporaryVoiceRoom
@@ -186,3 +193,75 @@ def test_voice_modals_prefill_current_values() -> None:
 def test_voice_embed_restores_jersey_systems_footer() -> None:
     embed = temporary_voice._voice_embed("Voice", "Description")
     assert embed.footer.text == "Jersey • Systems"
+
+
+@pytest.mark.asyncio
+async def test_temporary_voice_creation_locks_serialize_and_release_registry() -> None:
+    import asyncio
+
+    from jersey.cogs.temporary_voice import _CREATE_LOCKS, _create_lock
+
+    _CREATE_LOCKS.clear()
+    active = 0
+    maximum_active = 0
+
+    async def worker() -> None:
+        nonlocal active, maximum_active
+        async with _create_lock(10, 100):
+            active += 1
+            maximum_active = max(maximum_active, active)
+            await asyncio.sleep(0)
+            active -= 1
+
+    await asyncio.gather(*(worker() for _ in range(8)))
+    assert maximum_active == 1
+    assert _CREATE_LOCKS == {}
+
+
+@pytest.mark.asyncio
+async def test_voice_member_select_rejects_non_owner_callback() -> None:
+    from jersey.cogs.temporary_voice import (
+        VoiceMemberSelect,
+        VoiceMemberSelectView,
+        VoiceSettingsView,
+    )
+
+    settings = VoiceSettingsView(bot=cast(commands.Bot, None), owner_id=100)
+    view = VoiceMemberSelectView(settings, allow=True)
+    send_message = AsyncMock()
+    interaction = cast(
+        discord.Interaction,
+        SimpleNamespace(
+            user=SimpleNamespace(id=400),
+            response=SimpleNamespace(send_message=send_message),
+        ),
+    )
+
+    assert not await view.interaction_check(interaction)
+    select = next(item for item in view.children if isinstance(item, VoiceMemberSelect))
+    await select.callback(interaction)
+    assert send_message.await_count == 2
+    assert all(call.kwargs.get("ephemeral") is True for call in send_message.await_args_list)
+
+
+@pytest.mark.asyncio
+async def test_voice_settings_and_modals_reject_non_owner() -> None:
+    from jersey.cogs.temporary_voice import (
+        VoiceLimitModal,
+        VoiceRenameModal,
+        VoiceSettingsView,
+    )
+
+    settings = VoiceSettingsView(bot=cast(commands.Bot, None), owner_id=100)
+    send_message = AsyncMock()
+    interaction = cast(
+        discord.Interaction,
+        SimpleNamespace(
+            user=SimpleNamespace(id=400),
+            response=SimpleNamespace(send_message=send_message),
+        ),
+    )
+    assert not await settings.interaction_check(interaction)
+    await VoiceRenameModal(settings, "room").on_submit(interaction)
+    await VoiceLimitModal(settings, 2).on_submit(interaction)
+    assert send_message.await_count == 3

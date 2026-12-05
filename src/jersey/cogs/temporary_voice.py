@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from jersey.database import get_session
@@ -317,10 +318,33 @@ class VoiceHomeView(discord.ui.View):
                 # Room creation is independent of the member's current voice state.
                 # Discord cannot connect a disconnected member through move_to; joining
                 # is exposed as a separate action in the room controls.
+            except IntegrityError:
+                log.info(
+                    "Temporary voice room already exists for guild %s and owner %s",
+                    guild.id,
+                    member.id,
+                )
+                if channel is not None:
+                    try:
+                        await channel.delete(reason="Concurrent temporary room creation")
+                    except discord.HTTPException:
+                        log.exception("Could not remove duplicate temporary room %s", channel.id)
+                await interaction.edit_original_response(
+                    content=(
+                        "Комната уже создана другим запросом. Открой панель ещё раз, "
+                        "чтобы перейти к существующей комнате."
+                    ),
+                    embed=None,
+                    view=self,
+                )
+                return
             except discord.HTTPException:
                 log.exception("Could not create temporary voice room for member %s", member.id)
                 if channel is not None:
-                    await channel.delete(reason="Temporary voice room creation failed")
+                    try:
+                        await channel.delete(reason="Temporary voice room creation failed")
+                    except discord.HTTPException:
+                        log.exception("Could not remove failed temporary room %s", channel.id)
                     async with get_session() as session:
                         stored = (
                             await session.exec(

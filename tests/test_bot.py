@@ -17,6 +17,12 @@ def _group(
     return command
 
 
+def _command(group: app_commands.Group, name: str) -> app_commands.Command:
+    command = next(item for item in group.commands if item.name == name)
+    assert isinstance(command, app_commands.Command)
+    return command
+
+
 def test_bot_requests_only_required_gateway_intents() -> None:
     bot = JerseyBot()
     assert bot.intents.guilds
@@ -81,7 +87,10 @@ def test_bot_controls_are_server_owner_only() -> None:
     import inspect
 
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
-    commands = {command.name: command for command in owner.commands}
+    commands = {
+        name: _command(owner, name)
+        for name in ("ping", "status", "restart", "shutdown")
+    }
     for name in ("ping", "status"):
         assert commands[name].default_permissions is not None
         assert commands[name].default_permissions.administrator
@@ -105,7 +114,8 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
 
     reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
     assert all(
-        command.default_permissions is not None
+        isinstance(command, app_commands.Command)
+        and command.default_permissions is not None
         and command.default_permissions.administrator
         and can_manage_reddit in command.checks
         for command in reddit.commands
@@ -114,7 +124,8 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
     for group in roles.commands:
         if isinstance(group, app_commands.Group):
             assert all(
-                command.default_permissions is not None
+                isinstance(command, app_commands.Command)
+                and command.default_permissions is not None
                 and command.default_permissions.administrator
                 and can_manage_roles in command.checks
                 for command in group.commands
@@ -151,10 +162,10 @@ def test_poll_and_voice_administration_use_explicit_guild_policy() -> None:
     from jersey.permissions import can_manage_voice, is_guild_admin
 
     poll = _group(PollsCog.__cog_app_commands__, "poll")
-    poll_list = next(command for command in poll.commands if command.name == "list")
+    poll_list = _command(poll, "list")
     assert is_guild_admin in poll_list.checks
 
     voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
-    setup = next(command for command in voice.commands if command.name == "setup")
+    setup = _command(voice, "setup")
     assert can_manage_voice in setup.checks
     assert "can_manage_voice(interaction)" in inspect.getsource(setup.callback)

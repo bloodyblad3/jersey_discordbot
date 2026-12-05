@@ -45,6 +45,19 @@ When the target exists, restore first creates and verifies a pre-restore backup.
 
 ## Deployment upgrade procedure
 
+Before the first run with the non-root container, prepare the existing host bind mounts without deleting or replacing their contents. Confirm `jersey.db` is a regular file, then grant the container UID/GID 10001 access:
+
+```bash
+mkdir -p data backups
+test -f jersey.db || touch jersey.db
+sudo chown 10001:10001 jersey.db
+sudo chown -R 10001:10001 data backups
+chmod 600 jersey.db
+chmod 700 data backups
+```
+
+Apply ownership changes only to the dedicated Jersey data paths; do not recursively change ownership of the repository. If the database file is elsewhere, adapt the Compose bind mount and commands consistently.
+
 1. Take verified backups of both `jersey.db` and `data/reddit_state.sqlite3`.
 2. Pull the intended revision and inspect the release notes.
 3. Rebuild and restart: `docker compose up -d --build bot`.

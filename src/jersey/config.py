@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     discord_token: str = ""
     discord_guild_id: int | None = None
     redlisten_key: str = ""
-    database_url: str = "sqlite+aiosqlite:///./jersey.db"
+    database_url: str = "sqlite+aiosqlite:///./data/jersey.db"
     reddit_state_db: Path = Path("data/reddit_state.sqlite3")
     sentry_dsn: str | None = None
     log_level: str = "INFO"

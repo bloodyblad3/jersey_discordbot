@@ -59,3 +59,8 @@ jobs:
 
       - name: Docker build
         run: docker build --pull --tag jersey-discordbot:ci .
+      - name: Validate Docker Compose
+        run: |
+          cp .env.example .env
+          trap 'rm -f .env' EXIT
+          docker compose config --quiet

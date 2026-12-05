@@ -784,7 +784,9 @@ class VoiceSettingsView(discord.ui.View):
 
 
 class TemporaryVoiceCog(commands.Cog):
-    voice = app_commands.Group(name="voice", description="Создать и настроить личную временную комнату")
+    voice = app_commands.Group(
+        name="voice", description="Создать и настроить личную временную комнату"
+    )
 
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot

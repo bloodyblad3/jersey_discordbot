@@ -231,8 +231,8 @@ async def test_voice_member_select_rejects_non_owner_callback() -> None:
     interaction = cast(
         discord.Interaction,
         SimpleNamespace(
-        user=SimpleNamespace(id=400),
-        response=SimpleNamespace(send_message=AsyncMock()),
+            user=SimpleNamespace(id=400),
+            response=SimpleNamespace(send_message=AsyncMock()),
         ),
     )
 

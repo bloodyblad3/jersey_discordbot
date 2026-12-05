@@ -27,7 +27,6 @@ def _enable_sqlite_foreign_keys(dbapi_connection: object, _connection_record: ob
     cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA busy_timeout=30000")
-    cursor.execute("PRAGMA journal_mode=WAL")
     cursor.close()
 
 
@@ -205,6 +204,13 @@ async def init_db() -> None:
     """Run Alembic migrations; never mutate an unrecognized legacy schema."""
     async with engine.begin() as connection:
         await connection.run_sync(_migrate_connection)
+    if engine.dialect.name == "sqlite" and engine.url.database not in (None, ":memory:"):
+        async with engine.connect() as connection:
+            result = await connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+            journal_mode = str(result.scalar_one()).lower()
+            await connection.commit()
+        if journal_mode != "wal":
+            raise RuntimeError(f"Could not enable SQLite WAL mode (got {journal_mode!r}).")
 
 
 @asynccontextmanager

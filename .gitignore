@@ -20,4 +20,6 @@ data/
 logs/
 *.log
 .DS_Store
-dev/\n# Local SQLite backups (may contain user data)\nbackups/\n
+dev/
+# Local SQLite backups (may contain user data)
+backups/

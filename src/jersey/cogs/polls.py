@@ -388,8 +388,10 @@ class PollsCog(commands.Cog):
                 f"✅ Голосование `#{poll_id}` опубликовано: {message.jump_url}",
             )
 
-    @poll.command(name="list", description="Просмотреть голосования по страницам")
+    @poll.command(name="list", description="Просмотреть голосования по страницам (администратор)")
     @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     @app_commands.choices(
         status=[
             app_commands.Choice(name="Активные", value="active"),

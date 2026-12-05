@@ -18,7 +18,6 @@ EXTENSIONS = (
     "jersey.cogs.community",
     "jersey.cogs.commands.reddit",
     "jersey.cogs.commands.roles",
-    "jersey.cogs.commands.channels",
     "jersey.cogs.commands.owner",
     "jersey.cogs.polls",
     "jersey.cogs.reminders",

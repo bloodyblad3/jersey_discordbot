@@ -4,8 +4,8 @@ import argparse
 import asyncio
 import os
 import sys
-from tempfile import TemporaryDirectory
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import discord
 

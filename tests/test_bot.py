@@ -113,6 +113,7 @@ def test_reminder_and_poll_parameters_have_plain_language_hints() -> None:
 
     remind = _group(RemindersCog.__cog_app_commands__, "remind")
     reminder_create = next(command for command in remind.commands if command.name == "create")
+    assert isinstance(reminder_create, app_commands.Command)
     reminder_parameters = {
         parameter.name: parameter.description for parameter in reminder_create.parameters
     }
@@ -121,6 +122,7 @@ def test_reminder_and_poll_parameters_have_plain_language_hints() -> None:
 
     poll = _group(PollsCog.__cog_app_commands__, "poll")
     poll_create = next(command for command in poll.commands if command.name == "create")
+    assert isinstance(poll_create, app_commands.Command)
     poll_parameters = {
         parameter.name: parameter.description for parameter in poll_create.parameters
     }

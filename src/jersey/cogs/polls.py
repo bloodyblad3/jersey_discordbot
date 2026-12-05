@@ -36,6 +36,18 @@ def parse_poll_options(raw: str) -> list[str]:
     return options
 
 
+def _poll_vote_upsert(poll_id: int, user_id: int, selected: list[int]):
+    statement = sqlite_insert(PollVote).values(
+        poll_id=poll_id,
+        user_id=user_id,
+        choices_json=json.dumps(selected),
+    )
+    return statement.on_conflict_do_update(
+        index_elements=["poll_id", "user_id"],
+        set_={"choices_json": statement.excluded.choices_json},
+    )
+
+
 def _interaction_values(data: Mapping[str, object] | None) -> list[str] | None:
     raw = data.get("values") if data is not None else None
     if not isinstance(raw, list) or not raw or not all(isinstance(item, str) for item in raw):
@@ -176,16 +188,8 @@ class PollSelect(discord.ui.Select):
                     )
                     return
 
-                vote_statement = sqlite_insert(PollVote).values(
-                    poll_id=self.poll_id,
-                    user_id=interaction.user.id,
-                    choices_json=json.dumps(selected),
-                )
                 await session.execute(
-                    vote_statement.on_conflict_do_update(
-                        index_elements=["poll_id", "user_id"],
-                        set_={"choices_json": vote_statement.excluded.choices_json},
-                    )
+                    _poll_vote_upsert(self.poll_id, interaction.user.id, selected)
                 )
                 await session.commit()
 

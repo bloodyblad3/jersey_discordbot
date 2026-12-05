@@ -92,8 +92,9 @@ def test_bot_controls_are_server_owner_only() -> None:
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
     commands = {name: _command(owner, name) for name in ("ping", "status", "restart", "shutdown")}
     for name in ("ping", "status"):
-        assert commands[name].default_permissions is not None
-        assert commands[name].default_permissions.administrator
+        permissions = commands[name].default_permissions
+        assert permissions is not None
+        assert permissions.administrator
         assert commands[name].guild_only
     for name in ("restart", "shutdown"):
         assert commands[name].default_permissions is None
@@ -208,4 +209,6 @@ async def test_custom_permission_failure_returns_safe_user_message(monkeypatch) 
         ),
     )
     await instance.on_app_command_error(interaction, app_commands.CheckFailure())
-    assert "нет доступа" in send.await_args.args[2]
+    sent_args = send.await_args
+    assert sent_args is not None
+    assert "нет доступа" in sent_args.args[2]

@@ -3,7 +3,6 @@ from __future__ import annotations
 from discord import app_commands
 
 from jersey.bot import EXTENSIONS, JerseyBot
-from jersey.cogs.commands.channels import ChannelsCommandsCog
 from jersey.cogs.commands.owner import OwnerCommandsCog
 from jersey.cogs.commands.reddit import RedditCommandsCog
 from jersey.cogs.commands.roles import RolesCommandsCog
@@ -37,7 +36,6 @@ def test_expected_extensions_are_registered() -> None:
         "jersey.cogs.community",
         "jersey.cogs.commands.reddit",
         "jersey.cogs.commands.roles",
-        "jersey.cogs.commands.channels",
         "jersey.cogs.commands.owner",
         "jersey.cogs.polls",
         "jersey.cogs.reminders",
@@ -48,7 +46,6 @@ def test_expected_extensions_are_registered() -> None:
 def test_slash_commands_are_grouped_by_purpose() -> None:
     reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
-    channels = _group(ChannelsCommandsCog.__cog_app_commands__, "channels")
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
 
     assert {command.name for command in reddit.commands} == {
@@ -62,17 +59,11 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
         for command in roles.commands
         if isinstance(command, app_commands.Group)
     }
-    assert set(role_groups) == {"panel", "game", "join"}
-    assert {command.name for command in role_groups["panel"].commands} == {"create"}
+    assert set(role_groups) == {"game", "join"}
+    create = _group(RolesCommandsCog.__cog_app_commands__, "create")
+    assert {command.name for command in create.commands} == {"embed"}
     assert {command.name for command in role_groups["game"].commands} == {"add", "remove"}
     assert {command.name for command in role_groups["join"].commands} == {"set", "clear"}
-    channel_groups = {
-        command.name: command
-        for command in channels.commands
-        if isinstance(command, app_commands.Group)
-    }
-    assert set(channel_groups) == {"private"}
-    assert {command.name for command in channel_groups["private"].commands} == {"create"}
     assert {command.name for command in owner.commands} == {
         "ping",
         "status",

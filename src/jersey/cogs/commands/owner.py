@@ -24,51 +24,59 @@ class OwnerCommandsCog(commands.Cog):
 
     @app_commands.command(name="help", description="Показать справку по командам Jersey")
     async def help(self, interaction: discord.Interaction) -> None:
+        guild = interaction.guild
+        is_owner = guild is not None and interaction.user.id == guild.owner_id
+        is_admin = isinstance(interaction.user, discord.Member) and (
+            interaction.user.guild_permissions.administrator
+        )
         embed = create_embed(
             title="Jersey — справка",
-            description="Основные команды сервера сгруппированы по назначению.",
-            guild=interaction.guild,
+            description="Команды, доступные тебе на этом сервере.",
+            guild=guild,
             bot=self.bot,
         )
         embed.add_field(
-            name="Reddit · администрация",
-            value="`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status`",
-            inline=False,
-        )
-        embed.add_field(
-            name="Роли · администрация",
+            name="Для всех участников",
             value=(
-                "`/roles panel create` · создать панель\n"
-                "`/roles game add` / `/roles game remove` · игровые роли\n"
-                "`/roles reaction add` / `list` / `edit` / `remove` · реакции\n"
-                "`/roles join set` / `/roles join clear` · роль новичка"
+                "`/voice` · открыть меню своей временной комнаты\n"
+                "`/poll create` · создать голосование\n"
+                "`/poll close` · завершить своё голосование\n"
+                "`/remind create` · создать напоминание\n"
+                "`/remind list` · посмотреть свои напоминания\n"
+                "`/remind cancel` · отменить своё напоминание"
             ),
             inline=False,
         )
-        embed.add_field(
-            name="Каналы · администрация",
-            value="`/channels private create` · приватный текстовый канал",
-            inline=False,
-        )
-        embed.add_field(
-            name="Участникам",
-            value=(
-                "`/poll create` · голосование\n"
-                "`/remind create` · напоминание или событие\n"
-                "`/voice limit`, `rename`, `lock`, `unlock`, `allow`, `deny` · своя временная комната"
-            ),
-            inline=False,
-        )
-        embed.add_field(
-            name="Владелец бота",
-            value="`/bot ping`, `/bot status`, `/bot restart`, `/bot shutdown`",
-            inline=False,
-        )
+        if is_admin or is_owner:
+            embed.add_field(
+                name="Администрирование",
+                value=(
+                    "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
+                    "`/roles game add`, `/roles game remove` · игровые роли\n"
+                    "`/roles reaction add/list/edit/remove` · роли за реакции\n"
+                    "`/roles join set/clear` · роль новичка\n"
+                    "`/roles give` · выдать роль участнику\n"
+                    "`/create embed` · опубликовать Embed-сообщение"
+                ),
+                inline=False,
+            )
+        if is_owner:
+            embed.add_field(
+                name="Владелец сервера",
+                value=(
+                    "`/voice_setup` · выбрать категорию временных комнат\n"
+                    "`/bot ping`, `/bot status`, `/bot restart`, `/bot shutdown` · управление ботом"
+                ),
+                inline=False,
+            )
+        embed.set_footer(text="Jersey • Systems  ·  Доступность команд зависит от твоих прав")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @owner_group.command(name="ping", description="Проверить задержку Discord")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def ping(self, interaction: discord.Interaction) -> None:
-        if not await self.bot.is_owner(interaction.user):
+        if interaction.guild is None or interaction.user.id != interaction.guild.owner_id:
             await send_embed(
                 interaction,
                 self.bot,
@@ -85,6 +93,8 @@ class OwnerCommandsCog(commands.Cog):
     @owner_group.command(
         name="status", description="Показать статус бота и системы (только владелец)"
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def status(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")
@@ -110,6 +120,8 @@ class OwnerCommandsCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @owner_group.command(name="restart", description="Перезапустить процесс бота (только владелец)")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def restart(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")
@@ -126,6 +138,8 @@ class OwnerCommandsCog(commands.Cog):
         await self.bot.close()
 
     @owner_group.command(name="shutdown", description="Выключить бота (только владелец)")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def shutdown(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")

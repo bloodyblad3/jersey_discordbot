@@ -255,3 +255,8 @@ Jersey хранит настройки сервера, конфигурацию 
 ---
 
 **Jersey** — меньше шума, больше важных игровых новостей.
+
+
+## Эксплуатация и резервное копирование
+
+Перед обновлением создавайте и проверяйте резервные копии основной SQLite-базы и `data/reddit_state.sqlite3`. Процедура backup/restore и безопасного deployment описана в [`docs/backup-restore.md`](docs/backup-restore.md). Настройка защищённых GitHub credentials и read-only integration smoke tests: [`docs/github-secrets.md`](docs/github-secrets.md).

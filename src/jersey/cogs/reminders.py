@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from sqlmodel import select
+from sqlmodel import col, select
 
 from jersey.database import get_session
 from jersey.models import Reminder
@@ -192,7 +192,7 @@ class RemindersCog(commands.Cog):
                         Reminder.guild_id == guild.id,
                         Reminder.user_id == interaction.user.id,
                     )
-                    .order_by(Reminder.__table__.c.remind_at)
+                    .order_by(col(Reminder.remind_at))
                     .limit(20)
                 )
             ).all()

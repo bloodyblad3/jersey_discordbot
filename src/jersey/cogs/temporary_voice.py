@@ -57,6 +57,15 @@ def _voice_embed(title: str, description: str) -> discord.Embed:
     return create_embed(title=title, description=description)
 
 
+async def _require_view_owner(interaction: discord.Interaction, owner_id: int) -> bool:
+    if interaction.user.id != owner_id:
+        await interaction.response.send_message(
+            "Эта панель принадлежит другому участнику.", ephemeral=True
+        )
+        return False
+    return True
+
+
 class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"):
     name = discord.ui.TextInput(label="Новое название", max_length=100, min_length=1)
 
@@ -66,6 +75,8 @@ class VoiceRenameModal(discord.ui.Modal, title="Название комнаты"
         self.name.default = current_name[:100]
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        if not await _require_view_owner(interaction, self.voice_view.owner_id):
+            return
         channel = await self.voice_view.owned_channel(interaction)
         room_name = str(self.name).strip()
         if channel is not None:
@@ -95,6 +106,8 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
         self.limit.default = str(current_limit)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        if not await _require_view_owner(interaction, self.voice_view.owner_id):
+            return
         channel = await self.voice_view.owned_channel(interaction)
         try:
             limit = int(str(self.limit))
@@ -125,6 +138,8 @@ class VoiceMemberSelect(discord.ui.UserSelect):
         super().__init__(placeholder="Выбери участника", min_values=1, max_values=1)
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        if not await _require_view_owner(interaction, self.voice_view.owner_id):
+            return
         channel = await self.voice_view.owned_channel(interaction)
         if channel is None and self.voice_view.channel_id is not None:
             return
@@ -187,6 +202,9 @@ class VoiceMemberSelectView(discord.ui.View):
         self.settings_view = settings_view
         self.add_item(VoiceMemberSelect(settings_view, allow=allow))
 
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await _require_view_owner(interaction, self.settings_view.owner_id)
+
     @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️")
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.edit_message(
@@ -203,12 +221,7 @@ class VoiceHomeView(discord.ui.View):
         self.settings.disabled = False
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.owner_id:
-            await interaction.response.send_message(
-                "Эта панель принадлежит другому участнику.", ephemeral=True
-            )
-            return False
-        return True
+        return await _require_view_owner(interaction, self.owner_id)
 
     @discord.ui.button(
         label="Создать временный войс", style=discord.ButtonStyle.success, emoji="🎧"
@@ -626,6 +639,8 @@ class VoiceSettingsView(discord.ui.View):
         return True
 
     async def owned_channel(self, interaction: discord.Interaction) -> discord.VoiceChannel | None:
+        if not await _require_view_owner(interaction, self.owner_id):
+            return None
         if interaction.guild is None:
             return None
         if self.channel_id is None:

@@ -38,7 +38,10 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
                 text("SELECT guild_id, message_id, roles_json FROM game_role_panels")
             ).one()
             assert tuple(row) == (10, 30, "[123, 456]")
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0001_initial"
+            assert (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0001_initial"
+            )
     finally:
         engine.dispose()
 
@@ -52,9 +55,7 @@ def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
             with pytest.raises(RuntimeError, match="not a recognized Jersey baseline"):
                 _migrate_connection(connection)
         with engine.connect() as connection:
-            assert connection.execute(
-                text("SELECT title FROM reminders")
-            ).scalar_one() == "keep me"
+            assert connection.execute(text("SELECT title FROM reminders")).scalar_one() == "keep me"
             assert "alembic_version" not in inspect(connection).get_table_names()
     finally:
         engine.dispose()

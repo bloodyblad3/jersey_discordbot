@@ -36,9 +36,7 @@ def _matches_initial_schema(connection: Connection) -> bool:
         return False
 
     for table in SQLModel.metadata.sorted_tables:
-        actual_columns = {
-            column["name"]: column for column in inspector.get_columns(table.name)
-        }
+        actual_columns = {column["name"]: column for column in inspector.get_columns(table.name)}
         if set(actual_columns) != set(table.columns.keys()):
             return False
 

@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from sqlmodel import col, select, update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from jersey.database import get_session
 from jersey.models import Reminder
@@ -103,7 +104,7 @@ def next_yearly_occurrence(local_value: datetime, timezone_name: str) -> tuple[d
 
 
 async def _claim_due_reminder_ids(
-    session,
+    session: AsyncSession,
     *,
     now: datetime,
     lease_token: str,

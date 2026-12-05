@@ -33,3 +33,8 @@ def can_manage_reddit(interaction: discord.Interaction) -> bool:
 
 def can_manage_voice(interaction: discord.Interaction) -> bool:
     return is_guild_admin(interaction)
+
+
+def can_manage_bot(interaction: discord.Interaction) -> bool:
+    """Guild-scoped bot settings are controlled by this server's owner."""
+    return is_guild_owner(interaction)

@@ -88,13 +88,20 @@ def test_bot_controls_are_server_owner_only() -> None:
         for command in owner.commands
     )
     source = inspect.getsource(OwnerCommandsCog)
-    assert "interaction.user.id != interaction.guild.owner_id" in source
+    assert "is_guild_owner(interaction)" in source
+    assert "await self.bot.is_owner(interaction.user)" in source
+    assert "guilds = 1" in source
+    assert "sum(guild.member_count or 0 for guild in self.bot.guilds)" not in source
 
 
-def test_reddit_and_role_management_require_administrator() -> None:
+def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
+    from jersey.permissions import is_guild_admin
+
     reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
     assert all(
-        command.default_permissions is not None and command.default_permissions.administrator
+        command.default_permissions is not None
+        and command.default_permissions.administrator
+        and is_guild_admin in command.checks
         for command in reddit.commands
     )
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
@@ -103,6 +110,7 @@ def test_reddit_and_role_management_require_administrator() -> None:
             assert all(
                 command.default_permissions is not None
                 and command.default_permissions.administrator
+                and is_guild_admin in command.checks
                 for command in group.commands
             )
 

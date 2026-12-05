@@ -192,3 +192,28 @@ async def test_enqueue_failure_does_not_advance_cursor(tmp_path, monkeypatch) ->
 
 def test_combined_feed_entry_subreddit_is_extracted_from_permalink() -> None:
     assert client._entry_subreddit(_entry("post-1")) == "example"
+
+
+@pytest.mark.asyncio
+async def test_redlisten_provider_error_text_is_never_logged_or_persisted(
+    tmp_path, monkeypatch, caplog
+) -> None:
+    import logging
+
+    from jersey.parsers.rss import RSSFetchError
+    from jersey.reddit_parser import client
+    from jersey.reddit_parser.state import RedditStateStore
+
+    async def fail_fetch(*args, **kwargs):
+        raise RSSFetchError("request failed for https://provider.invalid/?key=private-test-key")
+
+    monkeypatch.setattr(client, "fetch_feed", fail_fetch)
+    store = RedditStateStore(tmp_path / "reddit.sqlite3")
+    with caplog.at_level(logging.WARNING):
+        await client.fetch_reddit_posts(
+            [{"guild_id": 1, "subreddit": "example", "channel_id": 2}],
+            "private-test-key",
+            store,
+        )
+    assert "private-test-key" not in caplog.text
+    assert "private-test-key" not in (store.get_fetch_status()["last_error"] or "")

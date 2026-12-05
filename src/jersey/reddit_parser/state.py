@@ -71,11 +71,32 @@ class RedditStateStore:
                     claim_token TEXT,
                     lease_until TEXT,
                     delivered_at TEXT,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    available_at TEXT,
+                    last_error TEXT,
                     UNIQUE(feed_key, post_id)
                 );
                 CREATE INDEX IF NOT EXISTS ix_reddit_queue_status
-                    ON reddit_post_queue(status, lease_until, sequence);
+                    ON reddit_post_queue(status, available_at, lease_until, sequence);
                 """
+            )
+            # Add-only upgrades preserve existing queued payloads and leases.
+            columns = {
+                str(row["name"])
+                for row in connection.execute("PRAGMA table_info(reddit_post_queue)")
+            }
+            for name, definition in (
+                ("attempts", "INTEGER NOT NULL DEFAULT 0"),
+                ("available_at", "TEXT"),
+                ("last_error", "TEXT"),
+            ):
+                if name not in columns:
+                    connection.execute(
+                        f"ALTER TABLE reddit_post_queue ADD COLUMN {name} {definition}"
+                    )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS ix_reddit_queue_available "
+                "ON reddit_post_queue(status, available_at, lease_until, sequence)"
             )
 
     def seed_cursor(self, feed_key: str, post_id: str | None) -> None:
@@ -204,35 +225,59 @@ class RedditStateStore:
             )
             return cursor.rowcount == 1
 
-    def claim_pending(self, lease_seconds: int = 720) -> list[dict[str, Any]]:
-        """Atomically lease pending rows so two bot instances cannot claim the same batch."""
+    def claim_pending(
+        self,
+        lease_seconds: int = 720,
+        *,
+        batch_size: int = 25,
+        max_attempts: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Atomically lease a bounded batch, recovering expired leases safely."""
+        if lease_seconds <= 0 or batch_size <= 0 or max_attempts <= 0:
+            raise ValueError("lease_seconds, batch_size and max_attempts must be positive")
+        batch_size = min(batch_size, 100)
         now = datetime.now(UTC)
+        cutoff = now.isoformat()
         lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
         token = uuid.uuid4().hex
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            cutoff = now.isoformat()
-            rows = connection.execute(
-                """
-                SELECT payload FROM reddit_post_queue
-                WHERE status = 'pending'
-                   OR (status = 'leased' AND lease_until < ?)
-                ORDER BY sequence ASC
-                """,
-                (cutoff,),
-            ).fetchall()
-            if not rows:
-                return []
-            # BEGIN IMMEDIATE holds SQLite's writer lock between selection and update.
-            # Reusing the predicate makes the lease update static and parameterized.
             connection.execute(
                 """
                 UPDATE reddit_post_queue
-                SET status = 'leased', claim_token = ?, lease_until = ?
-                WHERE status = 'pending'
-                   OR (status = 'leased' AND lease_until < ?)
+                SET status = 'failed', claim_token = NULL, lease_until = NULL,
+                    last_error = COALESCE(last_error, 'Maximum delivery attempts exceeded')
+                WHERE attempts >= ? AND (
+                    status = 'pending'
+                    OR (status = 'leased' AND lease_until <= ?)
+                )
                 """,
-                (token, lease_until, cutoff),
+                (max_attempts, cutoff),
+            )
+            rows = connection.execute(
+                """
+                SELECT sequence, payload FROM reddit_post_queue
+                WHERE attempts < ? AND (
+                    (status = 'pending' AND (available_at IS NULL OR available_at <= ?))
+                    OR (status = 'leased' AND lease_until <= ?)
+                )
+                ORDER BY sequence ASC
+                LIMIT ?
+                """,
+                (max_attempts, cutoff, cutoff, batch_size),
+            ).fetchall()
+            if not rows:
+                return []
+            sequences = [int(row["sequence"]) for row in rows]
+            placeholders = ",".join("?" for _ in sequences)
+            connection.execute(
+                f"""
+                UPDATE reddit_post_queue
+                SET status = 'leased', claim_token = ?, lease_until = ?,
+                    attempts = attempts + 1, available_at = NULL
+                WHERE sequence IN ({placeholders})
+                """,
+                (token, lease_until, *sequences),
             )
             claimed: list[dict[str, Any]] = []
             for row in rows:
@@ -262,14 +307,22 @@ class RedditStateStore:
                 updated += cursor.rowcount
         return updated
 
-    def release(self, items: list[dict[str, Any]]) -> int:
+    def release(
+        self,
+        items: list[dict[str, Any]],
+        *,
+        error: str | None = None,
+        max_attempts: int = 8,
+    ) -> int:
+        """Return failed deliveries to the queue with bounded exponential backoff."""
         updated = 0
+        now = datetime.now(UTC)
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             for item in items:
-                cursor = connection.execute(
+                row = connection.execute(
                     """
-                    UPDATE reddit_post_queue
-                    SET status = 'pending', claim_token = NULL, lease_until = NULL
+                    SELECT attempts FROM reddit_post_queue
                     WHERE feed_key = ? AND post_id = ? AND claim_token = ? AND status = 'leased'
                     """,
                     (
@@ -277,6 +330,31 @@ class RedditStateStore:
                         str(item["post_id"]),
                         str(item["claim_token"]),
                     ),
+                ).fetchone()
+                if row is None:
+                    continue
+                attempts = int(row["attempts"])
+                exhausted = attempts >= max_attempts
+                delay = min(30 * (2 ** max(attempts - 1, 0)), 3600)
+                available_at = None if exhausted else (
+                    now + timedelta(seconds=delay)
+                ).isoformat()
+                cursor = connection.execute(
+                    """
+                    UPDATE reddit_post_queue
+                    SET status = ?, claim_token = NULL, lease_until = NULL,
+                        available_at = ?, last_error = ?
+                    WHERE feed_key = ? AND post_id = ? AND claim_token = ? AND status = 'leased'
+                    """,
+                    (
+                        "failed" if exhausted else "pending",
+                        available_at,
+                        (error or "Delivery failed; scheduled for retry")[:500],
+                        str(item["feed_key"]),
+                        str(item["post_id"]),
+                        str(item["claim_token"]),
+                    ),
                 )
                 updated += cursor.rowcount
         return updated
+

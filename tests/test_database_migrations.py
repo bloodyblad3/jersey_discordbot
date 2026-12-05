@@ -90,10 +90,7 @@ def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
                 _migrate_connection(connection)
         with engine.connect() as connection:
             assert connection.execute(text("SELECT title FROM reminders")).scalar_one() == "keep me"
-            assert (
-                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0001_initial"
-            )
+            assert "alembic_version" not in inspect(connection).get_table_names()
     finally:
         engine.dispose()
 
@@ -122,6 +119,9 @@ def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
                 _migrate_connection(connection)
         with engine.connect() as connection:
             assert connection.execute(text("SELECT COUNT(*) FROM reddit_feeds")).scalar_one() == 2
-            assert "alembic_version" not in inspect(connection).get_table_names()
+            assert (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0001_initial"
+            )
     finally:
         engine.dispose()

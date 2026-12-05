@@ -116,9 +116,13 @@ def _migrate_connection(connection: Connection) -> None:
     tables = set(inspect(connection).get_table_names())
 
     if "alembic_version" in tables:
-        versions = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+        versions = (
+            connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+        )
         if len(versions) > 1:
-            raise RuntimeError("Database has multiple Alembic heads; manual reconciliation is required.")
+            raise RuntimeError(
+                "Database has multiple Alembic heads; manual reconciliation is required."
+            )
         if versions:
             command.upgrade(config, "head")
             return

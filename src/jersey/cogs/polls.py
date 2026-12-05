@@ -304,21 +304,20 @@ class PollsCog(commands.Cog):
         for poll in active:
             if poll.id is None or poll.message_id is None:
                 continue
-            try:
-                options = load_json_string_list(
-                    poll.options_json,
-                    min_items=2,
-                    max_items=10,
-                    max_item_length=100,
-                    unique=True,
-                )
-                if options:
-                    self.bot.add_view(
-                        PollView(self.bot, poll.id, options, poll.allow_multiple),
-                        message_id=poll.message_id,
-                    )
-                else:
-                    log.error("Invalid options for poll %s", poll.id)
+            options = load_json_string_list(
+                poll.options_json,
+                min_items=2,
+                max_items=10,
+                max_item_length=100,
+                unique=True,
+            )
+            if not options:
+                log.error("Invalid options for poll %s", poll.id)
+                continue
+            self.bot.add_view(
+                PollView(self.bot, poll.id, options, poll.allow_multiple),
+                message_id=poll.message_id,
+            )
         self.expire_due_polls.start()
 
     async def cog_unload(self) -> None:

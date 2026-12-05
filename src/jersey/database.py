@@ -103,7 +103,6 @@ def _matches_initial_schema(connection: Connection) -> bool:
                 expected_default_value = expected_default.strip("()").strip("'").strip('"')
                 if actual_default_value != expected_default_value:
                     return False
-                    return False
             elif actual_default is not None:
                 return False
 

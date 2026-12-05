@@ -122,7 +122,6 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
         engine.dispose()
 
 
-
 def test_empty_legacy_reaction_role_table_is_removed_by_migration() -> None:
     engine = create_engine("sqlite://")
     try:

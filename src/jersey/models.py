@@ -21,7 +21,6 @@ class RedditFeed(SQLModel, table=True):
 
 
 
-
 class RedditDelivery(SQLModel, table=True):
     """Discord-side delivery ledger; protects retries after parser acknowledgements fail."""
 

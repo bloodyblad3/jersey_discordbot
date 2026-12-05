@@ -89,7 +89,12 @@ def _matches_initial_schema(connection: Connection) -> bool:
             )
             actual_default = actual.get("default")
             if expected_default is not None:
-                if actual_default is None or str(actual_default).strip("()'\\"") != expected_default.strip("()'\\""):
+                if actual_default is None:
+                    return False
+                actual_default_value = str(actual_default).strip("()").strip("'").strip('"')
+                expected_default_value = expected_default.strip("()").strip("'").strip('"')
+                if actual_default_value != expected_default_value:
+                    return False
                     return False
             elif actual_default is not None:
                 return False

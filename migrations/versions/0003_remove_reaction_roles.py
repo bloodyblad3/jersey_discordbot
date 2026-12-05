@@ -18,13 +18,14 @@ depends_on = None
 def upgrade() -> None:
     inspector = sa.inspect(op.get_bind())
     if "reaction_role_messages" in inspector.get_table_names():
-        count = op.get_bind().execute(
-            sa.text("SELECT COUNT(*) FROM reaction_role_messages")
-        ).scalar_one()
+        count = (
+            op.get_bind()
+            .execute(sa.text("SELECT COUNT(*) FROM reaction_role_messages"))
+            .scalar_one()
+        )
         if count:
             raise RuntimeError(
-                "Migration 0003 aborted: reaction_role_messages is not empty. "
-                "No rows were deleted."
+                "Migration 0003 aborted: reaction_role_messages is not empty. No rows were deleted."
             )
         op.drop_table("reaction_role_messages")
 

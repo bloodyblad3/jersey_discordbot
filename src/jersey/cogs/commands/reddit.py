@@ -14,18 +14,14 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditFeed
+from jersey.utils.subreddit import normalize_subreddit
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
 
 
 def _clean_subreddit(value: str) -> str:
-    value = value.strip()
-    for prefix in ("https://www.reddit.com/r/", "https://reddit.com/r/", "r/"):
-        if value.startswith(prefix):
-            value = value.removeprefix(prefix)
-            break
-    return value.strip("/")
+    return normalize_subreddit(value)
 
 
 class RedditCommandsCog(commands.Cog):

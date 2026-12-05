@@ -187,13 +187,15 @@ class RemindersCog(commands.Cog):
         async with get_session() as session:
             reminders = (
                 await session.exec(
-                    select(Reminder).where(
+                    select(Reminder)
+                    .where(
                         Reminder.guild_id == guild.id,
                         Reminder.user_id == interaction.user.id,
                     )
+                    .order_by(Reminder.remind_at)
+                    .limit(20)
                 )
             ).all()
-        reminders = sorted(reminders, key=lambda reminder: reminder.remind_at)[:20]
         if not reminders:
             await send_embed(interaction, self.bot, "У тебя пока нет активных напоминаний.")
             return
@@ -249,8 +251,14 @@ class RemindersCog(commands.Cog):
     async def dispatch_due_reminders(self) -> None:
         now = datetime.now(UTC)
         async with get_session() as session:
-            due = (await session.exec(select(Reminder).where(Reminder.remind_at <= now))).all()
-            due = sorted(due, key=lambda reminder: reminder.remind_at)[:50]
+            due = (
+                await session.exec(
+                    select(Reminder)
+                    .where(Reminder.remind_at <= now)
+                    .order_by(Reminder.remind_at)
+                    .limit(50)
+                )
+            ).all()
             reminder_ids = [reminder.id for reminder in due if reminder.id is not None]
         for reminder_id in reminder_ids:
             await self._dispatch_one(reminder_id)

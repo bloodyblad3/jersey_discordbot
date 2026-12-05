@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import select
 
 from jersey.database import get_session
@@ -134,7 +135,14 @@ class PollSelect(discord.ui.Select):
 
         async with _poll_lock(self.poll_id):
             async with get_session() as session:
-                poll = (await session.exec(select(Poll).where(Poll.id == self.poll_id))).first()
+                poll = (
+                    await session.exec(
+                        select(Poll).where(
+                            Poll.id == self.poll_id,
+                            Poll.guild_id == interaction.guild_id,
+                        )
+                    )
+                ).first()
                 if poll is None:
                     await send_embed(interaction, self.bot, "Это голосование больше не найдено.")
                     return
@@ -168,23 +176,17 @@ class PollSelect(discord.ui.Select):
                     )
                     return
 
-                vote = (
-                    await session.exec(
-                        select(PollVote).where(
-                            PollVote.poll_id == self.poll_id,
-                            PollVote.user_id == interaction.user.id,
-                        )
+                vote_statement = sqlite_insert(PollVote).values(
+                    poll_id=self.poll_id,
+                    user_id=interaction.user.id,
+                    choices_json=json.dumps(selected),
+                )
+                await session.execute(
+                    vote_statement.on_conflict_do_update(
+                        index_elements=[PollVote.poll_id, PollVote.user_id],
+                        set_={"choices_json": vote_statement.excluded.choices_json},
                     )
-                ).first()
-                if vote is None:
-                    vote = PollVote(
-                        poll_id=self.poll_id,
-                        user_id=interaction.user.id,
-                        choices_json=json.dumps(selected),
-                    )
-                else:
-                    vote.choices_json = json.dumps(selected)
-                session.add(vote)
+                )
                 await session.commit()
 
                 votes = (

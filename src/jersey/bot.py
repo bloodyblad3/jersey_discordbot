@@ -9,6 +9,7 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import close_db, get_session, init_db
 from jersey.models import RedditFeed
+from jersey.utils.subreddit import normalize_subreddit
 from jersey.utils.embeds import send_embed
 
 log = logging.getLogger(__name__)
@@ -73,11 +74,15 @@ class JerseyBot(commands.Bot):
         async with get_session() as session:
             added = 0
             for configured in settings.feeds:
+                subreddit = normalize_subreddit(configured.subreddit)
+                if not subreddit:
+                    log.warning("Пропущена Reddit-лента с пустым subreddit")
+                    continue
                 existing = (
                     await session.exec(
                         select(RedditFeed).where(
                             RedditFeed.guild_id == settings.discord_guild_id,
-                            RedditFeed.subreddit == configured.subreddit,
+                            RedditFeed.subreddit == subreddit,
                         )
                     )
                 ).first()
@@ -85,7 +90,7 @@ class JerseyBot(commands.Bot):
                     session.add(
                         RedditFeed(
                             guild_id=settings.discord_guild_id,
-                            subreddit=configured.subreddit,
+                            subreddit=subreddit,
                             channel_id=configured.channel_id,
                         )
                     )

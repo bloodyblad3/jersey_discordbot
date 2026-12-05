@@ -8,6 +8,7 @@ from typing import Any, TypeGuard
 
 import discord
 from discord.ext import commands, tasks
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -221,7 +222,7 @@ class RedditCog(commands.Cog):
                 await session.exec(
                     select(RedditDelivery).where(
                         RedditDelivery.guild_id == int(post["guild_id"]),
-                        RedditDelivery.subreddit == normalize_subreddit(str(post["subreddit"])),
+                        func.lower(RedditDelivery.subreddit) == normalize_subreddit(str(post["subreddit"])),
                         RedditDelivery.post_id == str(post["post_id"]),
                     )
                 )
@@ -270,7 +271,7 @@ class RedditCog(commands.Cog):
                 await session.exec(
                     select(RedditFeed).where(
                         RedditFeed.guild_id == int(post["guild_id"]),
-                        RedditFeed.subreddit == normalize_subreddit(str(post["subreddit"])),
+                        func.lower(RedditFeed.subreddit) == normalize_subreddit(str(post["subreddit"])),
                     )
                 )
             ).first()

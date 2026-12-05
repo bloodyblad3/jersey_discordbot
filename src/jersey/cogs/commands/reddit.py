@@ -9,6 +9,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 from discord.ext import commands
+from sqlalchemy import func
 from sqlmodel import select
 
 from jersey.config import settings
@@ -57,7 +58,7 @@ class RedditCommandsCog(commands.Cog):
                 await session.exec(
                     select(RedditFeed).where(
                         RedditFeed.guild_id == guild_id,
-                        RedditFeed.subreddit == clean_sub,
+                        func.lower(RedditFeed.subreddit) == clean_sub,
                     )
                 )
             ).first()

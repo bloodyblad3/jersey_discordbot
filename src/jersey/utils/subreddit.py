@@ -13,6 +13,6 @@ def normalize_subreddit(value: str) -> str:
         "r/",
     ):
         if folded.startswith(prefix):
-            normalized = normalized[len(prefix) :]
+            normalized = normalized[len(prefix):]
             break
     return normalized.strip().strip("/").casefold()

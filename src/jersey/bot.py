@@ -4,6 +4,7 @@ import logging
 
 import discord
 from discord.ext import commands
+from sqlalchemy import func
 from sqlmodel import select
 
 from jersey.config import settings
@@ -82,7 +83,7 @@ class JerseyBot(commands.Bot):
                     await session.exec(
                         select(RedditFeed).where(
                             RedditFeed.guild_id == settings.discord_guild_id,
-                            RedditFeed.subreddit == subreddit,
+                            func.lower(RedditFeed.subreddit) == subreddit,
                         )
                     )
                 ).first()

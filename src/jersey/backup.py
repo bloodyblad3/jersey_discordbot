@@ -147,7 +147,9 @@ def main() -> None:
 
     restore_parser = subparsers.add_parser("restore")
     restore_parser.add_argument("backup", type=Path)
-    restore_parser.add_argument("--target", type=Path, default=_database_path(settings.database_url))
+    restore_parser.add_argument(
+        "--target", type=Path, default=_database_path(settings.database_url)
+    )
     restore_parser.add_argument("--pre-restore-directory", type=Path, default=Path("./backups"))
     restore_parser.add_argument(
         "--offline-confirmed",

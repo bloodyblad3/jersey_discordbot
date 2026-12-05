@@ -99,7 +99,6 @@ def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
         engine.dispose()
 
 
-
 def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
     engine = create_engine("sqlite://")
     try:

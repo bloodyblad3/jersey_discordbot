@@ -475,7 +475,7 @@ class PollsCog(commands.Cog):
                     await send_embed(interaction, self.bot, "Голосование не найдено.")
                     return
                 is_admin = isinstance(interaction.user, discord.Member) and (
-                    interaction.user.guild_permissions.manage_guild
+                    is_guild_admin(interaction)
                 )
                 if poll.creator_id != interaction.user.id and not is_admin:
                     await send_embed(

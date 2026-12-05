@@ -21,9 +21,9 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/voice setup` | Guild Owner or Guild Administrator | Configures the guild lobby/category |
 | `/voice panel` | Any guild member | Personal room controls; callbacks validate the room owner |
 | `/reddit add/list/remove/status` | Guild Owner or Guild Administrator | Only the current guild's feeds |
-| `/roles create embed` | Guild Owner or Guild Administrator | Creates a role panel |
+| `/create embed` | Guild Owner or Guild Administrator | Creates and publishes an Embed |
 | `/roles game add/remove` | Guild Owner or Guild Administrator | Current guild role configuration |
-| `/roles join set/remove` | Guild Owner or Guild Administrator | Current guild join-role configuration |
+| `/roles join set/clear` | Guild Owner or Guild Administrator | Current guild join-role configuration |
 | `/roles give` | Guild Owner or Guild Administrator | Subject to Discord role hierarchy and bot permissions |
 | `/poll create` | Any guild member | Creates a poll in the current guild |
 | `/poll list` | Guild Owner or Guild Administrator | Browse current guild polls |

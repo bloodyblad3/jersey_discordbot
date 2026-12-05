@@ -4,7 +4,7 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 
 - `is_guild_owner`: compares the actor ID with `interaction.guild.owner_id`.
 - `is_guild_admin`: Guild Owner or a member with Discord's `Administrator` permission.
-- `can_manage_roles`, `can_manage_reddit`, `can_manage_voice`: explicit server-scoped management policies.
+- `can_manage_roles`, `can_manage_reddit`, `can_manage_voice`: explicit server-scoped management policies (Guild Owner or Administrator).
 - `can_manage_bot`: Guild Owner only for settings scoped to that guild.
 
 `bot.is_owner()` is reserved for whole-application operations and never substitutes for Guild Owner checks.
@@ -18,7 +18,7 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/bot status` | Guild Owner | Current guild-scoped status; does not disclose other guilds' counts |
 | `/bot restart` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
 | `/bot shutdown` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
-| `/voice setup` | Guild Owner | Configures the guild lobby/category |
+| `/voice setup` | Guild Owner or Guild Administrator | Configures the guild lobby/category |
 | `/voice panel` | Any guild member | Personal room controls; callbacks validate the room owner |
 | `/reddit add/list/remove/status` | Guild Owner or Guild Administrator | Only the current guild's feeds |
 | `/roles create embed` | Guild Owner or Guild Administrator | Creates a role panel |

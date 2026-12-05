@@ -77,7 +77,7 @@ class RedditStateStore:
                     UNIQUE(feed_key, post_id)
                 );
                 CREATE INDEX IF NOT EXISTS ix_reddit_queue_status
-                    ON reddit_post_queue(status, available_at, lease_until, sequence);
+                    ON reddit_post_queue(status, lease_until, sequence);
                 """
             )
             # Add-only upgrades preserve existing queued payloads and leases.

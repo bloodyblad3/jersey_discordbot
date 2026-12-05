@@ -31,7 +31,7 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/remind create/list` | Any guild member | Own reminders |
 | `/remind cancel` | Reminder owner or Guild Administrator | Guild Owner also qualifies through Administrator |
 
-No prefix-command or context-menu administration surface is registered in the current command tree. User-facing poll voting and role-panel selections remain available to ordinary members by design; they do not grant access to bot configuration.
+No prefix-command or context-menu administration surface is registered in the current command tree. The current reminder command group has no `/remind edit` operation; to change an existing reminder, cancel it and create a replacement. User-facing poll voting and role-panel selections remain available to ordinary members by design; they do not grant access to bot configuration.
 
 ## Interactive component policy
 

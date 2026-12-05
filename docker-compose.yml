@@ -2,6 +2,11 @@ services:
   bot:
     build: .
     container_name: jersey-bot
+    user: "10001:10001"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -11,3 +16,8 @@ services:
       - ./jersey.db:/app/jersey.db
       - ./data:/app/data
       - ./backups:/app/backups
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

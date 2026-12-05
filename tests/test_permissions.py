@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from typing import cast
 
 import discord
-
 import pytest
 
 from jersey.permissions import (
@@ -17,7 +16,9 @@ from jersey.permissions import (
 )
 
 
-def actor(\n    user_id: int, *, administrator: bool = False, guild_owner_id: int = 100\n) -> discord.Interaction:
+def actor(
+    user_id: int, *, administrator: bool = False, guild_owner_id: int = 100
+) -> discord.Interaction:
     member = SimpleNamespace(
         id=user_id, guild_permissions=SimpleNamespace(administrator=administrator)
     )
@@ -55,7 +56,9 @@ def test_ordinary_member_cannot_manage_guild() -> None:
     "check", [is_guild_owner, is_guild_admin, can_manage_roles, can_manage_reddit, can_manage_voice]
 )
 def test_guild_checks_reject_missing_guild_context(check) -> None:
-    interaction = cast(\n        discord.Interaction, SimpleNamespace(user=SimpleNamespace(id=100), guild=None)\n    )
+    interaction = cast(
+        discord.Interaction, SimpleNamespace(user=SimpleNamespace(id=100), guild=None)
+    )
     assert not check(interaction)
 
 

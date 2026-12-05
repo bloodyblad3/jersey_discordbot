@@ -77,7 +77,6 @@ def test_reddit_poll_interval_uses_configured_default() -> None:
     assert RedditCog.check_feeds.minutes == 48
 
 
-
 def test_bot_controls_are_server_owner_only() -> None:
     import inspect
 

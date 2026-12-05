@@ -183,3 +183,27 @@ def test_poll_close_and_reminder_cancel_use_centralized_admin_policy() -> None:
     reminders = _group(RemindersCog.__cog_app_commands__, "remind")
     cancel_reminder = _command(reminders, "cancel")
     assert "is_guild_admin(interaction)" in inspect.getsource(cancel_reminder.callback)
+
+
+@pytest.mark.asyncio
+async def test_custom_permission_failure_returns_safe_user_message(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from typing import cast
+    from unittest.mock import AsyncMock
+
+    import discord
+
+    from jersey import bot as bot_module
+
+    send = AsyncMock()
+    monkeypatch.setattr(bot_module, "send_embed", send)
+    instance = JerseyBot()
+    interaction = cast(
+        discord.Interaction,
+        SimpleNamespace(
+            command=None,
+            response=SimpleNamespace(is_done=lambda: False),
+        ),
+    )
+    await instance.on_app_command_error(interaction, app_commands.CheckFailure())
+    assert "нет доступа" in send.await_args.args[2]

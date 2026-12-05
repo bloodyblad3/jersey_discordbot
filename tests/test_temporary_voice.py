@@ -215,7 +215,11 @@ async def test_temporary_voice_creation_locks_serialize_and_release_registry() -
 @pytest.mark.asyncio
 async def test_voice_member_select_rejects_non_owner_callback() -> None:
     from types import SimpleNamespace
+    from typing import cast
     from unittest.mock import AsyncMock
+
+    import discord
+    from discord.ext import commands
 
     from jersey.cogs.temporary_voice import (
         VoiceMemberSelect,
@@ -223,7 +227,7 @@ async def test_voice_member_select_rejects_non_owner_callback() -> None:
         VoiceSettingsView,
     )
 
-    settings = VoiceSettingsView(bot=None, owner_id=100)
+    settings = VoiceSettingsView(bot=cast(commands.Bot, None), owner_id=100)
     view = VoiceMemberSelectView(settings, allow=True)
     interaction = SimpleNamespace(
         user=SimpleNamespace(id=400),

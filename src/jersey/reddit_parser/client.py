@@ -4,60 +4,33 @@ import hashlib
 import logging
 import os
 import re
+from collections import Counter
 from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 import aiohttp
 
 from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
+from jersey.reddit_parser.relevance import classify_entry, is_relevant
 from jersey.reddit_parser.state import RedditStateStore
 
 log = logging.getLogger(__name__)
 MONTHLY_REQUEST_BUDGET = 950
 MAX_ENTRIES_PER_FEED = 50
 
-NEWS_TITLE_PATTERNS = (
-    re.compile(
-        r"\b(news|announcement|announced|announcing|official|reveal(?:ed)?|teaser|trailer)\b"
-    ),
-    re.compile(r"\b(datamin(?:e|ed|ing)|data[- ]mine(?:d|s|ing)?)\b"),
-    re.compile(r"\b(leak(?:s|ed|ing)?|leaked content)\b"),
-    re.compile(
-        r"\b(patch(?: notes)?|hotfix|release notes|release date|launch date|update notes|"
-        r"developer update|dev update|balance changes)\b"
-    ),
-    re.compile(r"\b(version|build)\s*(?:v|#)?\d+(?:\.\d+)*\b"),
-    re.compile(r"\b(roadmap|battle pass|dlc announcement|expansion announcement)\b"),
-)
-EXCLUDED_TITLE_PATTERNS = (
-    re.compile(
-        r"\b(meme|memes|shitpost|shit post|funny|joke|humor|cosplay|fan ?art|"
-        r"discussion|speculation|theory|question|poll|guide|tutorial|"
-        r"gameplay|screenshot|clip|tier list|showcase|review|reaction|"
-        r"opinion|thoughts|wishlist|fan ?made|concept art)\b"
-    ),
-)
-
-
-def is_relevant(entry: FeedEntry) -> bool:
-    """Accept only news, announcements, datamines and leaks based on the post title."""
-    title = entry.title.casefold()
-    if any(pattern.search(title) for pattern in EXCLUDED_TITLE_PATTERNS):
-        return False
-    return any(pattern.search(title) for pattern in NEWS_TITLE_PATTERNS)
-
 
 def select_new_entries(entries: list[FeedEntry], cursor: str | None) -> list[FeedEntry]:
-    selected: list[FeedEntry] = []
-    initial_limit = 3 if cursor is None else None
-    for entry in entries:
-        if cursor and entry.id == cursor:
-            break
-        if is_relevant(entry):
-            selected.append(entry)
-        if initial_limit is not None and len(selected) >= initial_limit:
-            break
-    return selected
+    """Select every relevant entry newer than the persisted feed boundary.
+
+    Redlisten caps the combined response at 50 entries. If the cursor has fallen
+    outside that rolling window, process the whole available window: imposing a
+    smaller bootstrap or batch cap and then advancing the cursor would lose posts.
+    """
+    boundary = next(
+        (index for index, entry in enumerate(entries) if cursor and entry.id == cursor),
+        len(entries),
+    )
+    return [entry for entry in entries[:boundary] if is_relevant(entry)]
 
 
 def _feed_key(feed: dict[str, Any]) -> str:
@@ -183,26 +156,62 @@ async def fetch_reddit_posts(
 
     for subreddit, destination_feeds in feeds_by_subreddit.items():
         community_entries = entries_by_subreddit[subreddit]
-        relevant_count = sum(1 for entry in community_entries if is_relevant(entry))
+        classifications = [classify_entry(entry) for entry in community_entries]
+        relevant_count = sum(result.relevant for result in classifications)
+        category_counts = Counter(
+            category
+            for result in classifications
+            for category in result.categories
+            if category != "OTHER"
+        )
+        rejection_counts = Counter(
+            result.reason for result in classifications if not result.relevant
+        )
+        rejected_samples = [
+            f"{entry.title[:90]!r}: {result.reason}"
+            for entry, result in zip(community_entries, classifications, strict=True)
+            if not result.relevant
+        ][:5]
+
         total_queued = 0
-        total_selected = 0
+        total_new = 0
         for feed in destination_feeds:
             feed_key = _feed_key(feed)
             cursor = store.get_cursor(feed_key)
             selected = select_new_entries(community_entries, cursor)
-            total_selected = max(total_selected, len(selected))
-            if selected:
-                for entry in reversed(selected):
-                    total_queued += int(store.enqueue(feed_key, _normalise_post(feed, entry)))
-                store.set_cursor(feed_key, selected[0].id)
+            total_new += len(selected)
+            # Enqueue oldest first so claim_pending preserves chronological delivery.
+            for entry in reversed(selected):
+                total_queued += int(store.enqueue(feed_key, _normalise_post(feed, entry)))
+
+            # Move the cursor only after every relevant entry in the returned window
+            # has been durably inserted. If enqueue fails, this line is not reached;
+            # the next poll safely re-processes the same window and SQLite dedupes it.
+            if community_entries:
+                if cursor and not any(entry.id == cursor for entry in community_entries):
+                    log.warning(
+                        "r/%s: cursor %s is outside the latest %d-entry RSS window; "
+                        "processing every available entry in this window",
+                        feed["subreddit"],
+                        cursor,
+                        len(community_entries),
+                    )
+                store.set_cursor(feed_key, community_entries[0].id)
+
         log.info(
-            "r/%s: RSS entries=%d, keyword matches=%d, selected new=%d, queued=%d",
+            "r/%s: RSS entries=%d, classified important=%d, excluded=%d, "
+            "new=%d, queued=%d, categories=%s, rejection_reasons=%s",
             destination_feeds[0]["subreddit"],
             len(community_entries),
             relevant_count,
-            total_selected,
+            len(community_entries) - relevant_count,
+            total_new,
             total_queued,
+            dict(category_counts),
+            dict(rejection_counts),
         )
+        for sample in rejected_samples:
+            log.debug("r/%s: excluded RSS sample %s", destination_feeds[0]["subreddit"], sample)
 
     claimed = store.claim_pending()
     log.info("Reddit fetch complete: leased %d post(s) for Discord delivery", len(claimed))

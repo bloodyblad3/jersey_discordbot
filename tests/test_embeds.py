@@ -20,14 +20,14 @@ def _fake_bot() -> Any:
     )
 
 
-def test_default_embed_uses_systems_branding_and_live_bot_avatar() -> None:
+def test_default_embed_uses_systems_branding_without_bot_thumbnail() -> None:
     embed = create_embed("Title", "Description", bot=_fake_bot())
     assert embed.title == "Title"
     assert embed.description == "Description"
     assert embed.color is not None
     assert embed.color.value == JERSEY_RED
     assert embed.footer.text == SYSTEMS_FOOTER
-    assert embed.thumbnail.url == "https://cdn.example.com/bot.png"
+    assert embed.thumbnail.url is None
 
 
 def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
@@ -38,7 +38,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
             "url": "https://reddit.com/r/example/1",
             "author": "poster",
             "image_url": "https://example.com/image.png",
-            "subreddit": "example",
+            "subreddit": "DotA2",
             "post_id": "post-1",
         },
         None,
@@ -48,8 +48,8 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
     assert embed.url == "https://reddit.com/r/example/1"
     assert embed.author.name == "u/poster"
     assert embed.image.url == "https://example.com/image.png"
-    assert embed.footer.text == f"{NEWS_FOOTER} • r/example • post-1"
-    assert embed.thumbnail.url == "https://cdn.example.com/bot.png"
+    assert embed.footer.text == f"{NEWS_FOOTER} • r/DotA2 • post-1"
+    assert embed.thumbnail.url == "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg"
 
 
 def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
@@ -57,6 +57,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
         {
             "title": "Patch notes",
             "summary": "x" * 500,
+            "subreddit": "WutheringWaves",
             "url": "https://reddit.com/r/example/1",
             "author": "poster",
         },
@@ -65,7 +66,10 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert embed.description is not None
     assert embed.description == ("x" * 397) + "..."
     assert len(embed.description) == 400
-    assert embed.footer.text == NEWS_FOOTER
+    assert embed.footer.text == f"{NEWS_FOOTER} • r/WutheringWaves"
+    assert embed.thumbnail.url == (
+        "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg"
+    )
 
 
 @pytest.mark.asyncio
@@ -75,11 +79,13 @@ async def test_send_embed_uses_initial_ephemeral_response() -> None:
         response=response, followup=SimpleNamespace(send=AsyncMock()), guild=None
     )
 
-    await send_embed(interaction, _fake_bot(), "Готово")
+    await send_embed(interaction, _fake_bot(), "✅ Готово")
 
     response.send_message.assert_awaited_once()
     kwargs = response.send_message.await_args.kwargs
     assert kwargs["ephemeral"] is True
+    assert kwargs["embed"].title is None
+    assert kwargs["embed"].thumbnail.url is None
     assert kwargs["embed"].footer.text == SYSTEMS_FOOTER
 
 

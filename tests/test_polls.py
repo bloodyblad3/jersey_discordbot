@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import pytest
+from discord import app_commands
+
+import jersey.cogs.polls
+
+
+def test_poll_options_require_two_to_ten_distinct_choices() -> None:
+    assert jersey.cogs.polls.parse_poll_options("Dota | Deadlock") == ["Dota", "Deadlock"]
+    assert len(jersey.cogs.polls.parse_poll_options(" | ".join(str(i) for i in range(10)))) == 10
+    with pytest.raises(ValueError):
+        jersey.cogs.polls.parse_poll_options("Only one")
+    with pytest.raises(ValueError):
+        jersey.cogs.polls.parse_poll_options("Same | same")
+    with pytest.raises(ValueError):
+        jersey.cogs.polls.parse_poll_options("x" * 101 + " | Other")
+
+
+def test_poll_group_exposes_creation_and_close_commands() -> None:
+    group = next(
+        command
+        for command in jersey.cogs.polls.PollsCog.__cog_app_commands__
+        if command.name == "poll"
+    )
+    assert isinstance(group, app_commands.Group)
+    assert {command.name for command in group.commands} == {"create", "list", "close"}
+
+
+def test_poll_view_is_persistent_and_respects_multiple_choice_setting() -> None:
+    single = jersey.cogs.polls.PollView(None, 7, ["A", "B", "C"], False)  # type: ignore[arg-type]
+    multi = jersey.cogs.polls.PollView(None, 8, ["A", "B", "C"], True)  # type: ignore[arg-type]
+    single_select = single.children[0]
+    multi_select = multi.children[0]
+    assert isinstance(single_select, jersey.cogs.polls.PollSelect)
+    assert isinstance(multi_select, jersey.cogs.polls.PollSelect)
+    assert single.timeout is None
+    assert multi.timeout is None
+    assert single_select.custom_id == "jersey:poll:7"
+    assert single_select.max_values == 1
+    assert multi_select.max_values == 3
+
+
+def test_poll_embed_contains_current_results_and_status() -> None:
+    embed = jersey.cogs.polls.build_poll_embed(
+        "Что играем?",
+        ["Dota", "Deadlock"],
+        [3, 1],
+        ends_at=None,
+        closed=False,
+    )
+    assert embed.title == "📊  Что играем?"
+    assert "75%" in (embed.description or "")
+    assert "25%" in (embed.description or "")
+    assert embed.fields[0].name == "Всего голосов"
+    assert embed.footer.text is not None
+    assert embed.footer.text.startswith("Jersey • Systems")
+    assert "▰" in (embed.description or "")
+
+
+def test_poll_model_defaults_to_timezone_aware_created_at() -> None:
+    poll = jersey.cogs.polls.Poll(
+        guild_id=1,
+        channel_id=2,
+        creator_id=3,
+        title="Test",
+        options_json='["A", "B"]',
+    )
+    assert poll.created_at.tzinfo is not None
+    assert poll.created_at.utcoffset() is not None
+
+
+def test_poll_browser_shows_five_entries_per_page_and_disables_edges() -> None:
+    from datetime import UTC, datetime
+
+    polls = [
+        jersey.cogs.polls.Poll(
+            guild_id=1,
+            channel_id=2,
+            creator_id=3,
+            title=f"Poll {i}",
+            options_json='["A","B"]',
+            created_at=datetime.now(UTC),
+            id=i,
+        )
+        for i in range(1, 12)
+    ]
+    view = jersey.cogs.polls.PollBrowserView(polls)
+    assert "Poll 1" in (view.build_embed().description or "")
+    assert "Poll 5" in (view.build_embed().description or "")
+    assert "Poll 6" not in (view.build_embed().description or "")
+    assert view.previous.disabled
+    assert not view.next.disabled
+    view.page = 2
+    view._refresh_buttons()
+    assert "Poll 11" in (view.build_embed().description or "")
+    assert view.next.disabled
+
+
+def test_poll_close_command_reports_already_closed_before_success_path() -> None:
+    import inspect
+
+    source = inspect.getsource(jersey.cogs.polls.PollsCog.close_poll.callback)
+    assert source.index("if poll.is_closed") < source.index("poll.is_closed = True")

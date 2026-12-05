@@ -1,16 +1,27 @@
 from __future__ import annotations
 
+from discord import app_commands
+
 from jersey.bot import EXTENSIONS, JerseyBot
+from jersey.cogs.commands.owner import OwnerCommandsCog
+from jersey.cogs.commands.reddit import RedditCommandsCog
+from jersey.cogs.commands.roles import RolesCommandsCog
 from jersey.cogs.reddit import RedditCog
-from jersey.cogs.slash_commands import SlashCommandsCog
+
+
+def _group(
+    commands: list[app_commands.Command | app_commands.Group], name: str
+) -> app_commands.Group:
+    command = next(item for item in commands if item.name == name)
+    assert isinstance(command, app_commands.Group)
+    return command
 
 
 def test_bot_requests_only_required_gateway_intents() -> None:
     bot = JerseyBot()
     assert bot.intents.guilds
-    assert bot.intents.guild_reactions
     assert not bot.intents.message_content
-    assert not bot.intents.members
+    assert bot.intents.members
     assert bot.tree.on_error == bot.on_app_command_error
 
 
@@ -22,32 +33,97 @@ def test_bot_restart_flag_defaults_to_false() -> None:
 def test_expected_extensions_are_registered() -> None:
     assert set(EXTENSIONS) == {
         "jersey.cogs.reddit",
-        "jersey.cogs.reaction_roles",
-        "jersey.cogs.slash_commands",
-        "jersey.cogs.admin",
+        "jersey.cogs.community",
+        "jersey.cogs.commands.reddit",
+        "jersey.cogs.commands.roles",
+        "jersey.cogs.commands.owner",
+        "jersey.cogs.polls",
+        "jersey.cogs.reminders",
+        "jersey.cogs.temporary_voice",
     }
 
 
-def test_existing_slash_command_names_are_preserved() -> None:
-    names = {command.name for command in SlashCommandsCog.__cog_app_commands__}
-    assert names == {
-        "setup_reddit",
-        "list_reddit_feeds",
-        "remove_reddit",
-        "create_reaction_roles",
-        "add_reaction_role",
-        "list_reaction_roles",
-        "remove_reaction_role",
-        "create_private_channel",
-        "give_role",
+def test_slash_commands_are_grouped_by_purpose() -> None:
+    reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
+    roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
+    owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
+
+    assert {command.name for command in reddit.commands} == {
+        "add",
+        "list",
+        "remove",
+        "status",
+    }
+    role_groups = {
+        command.name: command
+        for command in roles.commands
+        if isinstance(command, app_commands.Group)
+    }
+    assert set(role_groups) == {"game", "join"}
+    create = _group(RolesCommandsCog.__cog_app_commands__, "create")
+    assert {command.name for command in create.commands} == {"embed"}
+    assert {command.name for command in role_groups["game"].commands} == {"add", "remove"}
+    assert {command.name for command in role_groups["join"].commands} == {"set", "clear"}
+    assert {command.name for command in owner.commands} == {
         "ping",
-        "help",
-        "reddit_status",
-        "reaction_roles",
-        "remove_reaction_role_message",
-        "edit_reaction_role",
+        "status",
+        "restart",
+        "shutdown",
     }
+    assert any(command.name == "help" for command in OwnerCommandsCog.__cog_app_commands__)
 
 
 def test_reddit_poll_interval_uses_configured_default() -> None:
     assert RedditCog.check_feeds.minutes == 48
+
+
+def test_bot_controls_are_server_owner_only() -> None:
+    import inspect
+
+    owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
+    assert all(
+        command.default_permissions is not None
+        and command.default_permissions.administrator
+        and command.guild_only
+        for command in owner.commands
+    )
+    source = inspect.getsource(OwnerCommandsCog)
+    assert "interaction.user.id != interaction.guild.owner_id" in source
+
+
+def test_reddit_and_role_management_require_administrator() -> None:
+    reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
+    assert all(
+        command.default_permissions is not None and command.default_permissions.administrator
+        for command in reddit.commands
+    )
+    roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
+    for group in roles.commands:
+        if isinstance(group, app_commands.Group):
+            assert all(
+                command.default_permissions is not None
+                and command.default_permissions.administrator
+                for command in group.commands
+            )
+
+
+def test_reminder_and_poll_parameters_have_plain_language_hints() -> None:
+    from jersey.cogs.polls import PollsCog
+    from jersey.cogs.reminders import RemindersCog
+
+    remind = _group(RemindersCog.__cog_app_commands__, "remind")
+    reminder_create = next(command for command in remind.commands if command.name == "create")
+    assert isinstance(reminder_create, app_commands.Command)
+    reminder_parameters = {
+        parameter.name: parameter.description for parameter in reminder_create.parameters
+    }
+    assert "DD.MM.YYYY HH:MM" in reminder_parameters["when"]
+    assert "Что нужно напомнить" in reminder_parameters["title"]
+
+    poll = _group(PollsCog.__cog_app_commands__, "poll")
+    poll_create = next(command for command in poll.commands if command.name == "create")
+    assert isinstance(poll_create, app_commands.Command)
+    poll_parameters = {
+        parameter.name: parameter.description for parameter in poll_create.parameters
+    }
+    assert "через |" in poll_parameters["options"]

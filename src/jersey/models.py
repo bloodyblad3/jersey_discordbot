@@ -45,3 +45,95 @@ class RedditDelivery(SQLModel, table=True):
     channel_id: int
     message_id: int
     delivered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class GuildJoinRole(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "guild_join_roles"
+
+    guild_id: int = Field(primary_key=True)
+    role_id: int
+
+
+class GameRolePanel(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "game_role_panels"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    channel_id: int
+    message_id: int = Field(unique=True, index=True)
+    roles_json: str = Field(default="[]")
+
+
+class Poll(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "polls"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    channel_id: int
+    message_id: int | None = Field(default=None, unique=True, index=True)
+    creator_id: int
+    title: str
+    options_json: str
+    allow_multiple: bool = Field(default=False)
+    ends_at: datetime | None = Field(default=None, index=True)
+    is_closed: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class PollVote(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "poll_votes"
+    __table_args__ = (UniqueConstraint("poll_id", "user_id", name="uq_poll_vote_user"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    poll_id: int = Field(index=True)
+    user_id: int = Field(index=True)
+    choices_json: str
+
+
+class Reminder(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "reminders"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    channel_id: int
+    user_id: int = Field(index=True)
+    title: str
+    # SQLModel 0.0.50 maps datetime to UTCDateTime: keep values timezone-aware.
+    remind_at: datetime = Field(index=True)
+    timezone: str = Field(default="UTC")
+    local_datetime: str
+    repeat_yearly: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class GuildVoiceConfig(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "guild_voice_configs"
+
+    guild_id: int = Field(primary_key=True)
+    lobby_channel_id: int
+    category_id: int
+    default_user_limit: int = Field(default=0)
+
+
+class TemporaryVoiceRoom(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "temporary_voice_rooms"
+
+    channel_id: int = Field(primary_key=True)
+    guild_id: int = Field(index=True)
+    owner_id: int
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class VoicePreferences(SQLModel, table=True):
+    """Persistent per-owner defaults for temporary voice rooms."""
+
+    __tablename__: ClassVar[str] = "voice_preferences"
+    __table_args__ = (UniqueConstraint("guild_id", "owner_id", name="uq_voice_preferences_owner"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    owner_id: int = Field(index=True)
+    room_name: str | None = Field(default=None)
+    user_limit: int = Field(default=0)
+    is_locked: bool = Field(default=False)
+    access_json: str = Field(default="{}")

@@ -37,3 +37,20 @@ def test_process_environment_overrides_dotenv_value(tmp_path, monkeypatch) -> No
     import os
 
     assert os.environ["REDLISTEN_KEY"] == "explicit-process-key"
+
+
+def test_json_output_uses_utf8_even_with_legacy_stdout_encoding(monkeypatch) -> None:
+    import io
+    import json
+
+    from jersey.reddit_parser import cli
+
+    buffer = io.BytesIO()
+    legacy_stdout = io.TextIOWrapper(buffer, encoding="cp1252")
+    monkeypatch.setattr(cli.sys, "stdout", legacy_stdout)
+
+    cli._write_output({"title": "Patch notes\u200bupdate"})
+
+    payload = buffer.getvalue()
+    assert json.loads(payload.decode("utf-8")) == {"title": "Patch notes\u200bupdate"}
+    assert b"\xe2\x80\x8b" in payload

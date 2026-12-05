@@ -121,8 +121,10 @@ async def fetch_reddit_posts(
                 session, url, etag=etag, last_modified=last_modified, retries=1
             )
         except RSSFetchError as exc:
-            log.warning("Combined Reddit RSS feed temporarily unavailable (%s)", exc)
-            store.record_fetch_result(success=False, error=str(exc))
+            # Never persist or log provider exception text: request URLs may carry API keys.
+            error_type = type(exc).__name__
+            log.warning("Combined Reddit RSS feed temporarily unavailable (%s)", error_type)
+            store.record_fetch_result(success=False, error=f"RSS fetch failed ({error_type})")
             return store.claim_pending()
         if response.status == 304:
             log.info("Combined Reddit RSS feed has not changed (HTTP 304)")

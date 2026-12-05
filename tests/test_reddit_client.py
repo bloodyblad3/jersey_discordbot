@@ -200,10 +200,6 @@ async def test_redlisten_provider_error_text_is_never_logged_or_persisted(
 ) -> None:
     import logging
 
-    from jersey.parsers.rss import RSSFetchError
-    from jersey.reddit_parser import client
-    from jersey.reddit_parser.state import RedditStateStore
-
     async def fail_fetch(*args, **kwargs):
         raise RSSFetchError("request failed for https://provider.invalid/?key=private-test-key")
 

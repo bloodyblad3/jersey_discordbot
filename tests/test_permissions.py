@@ -15,12 +15,16 @@ from jersey.permissions import (
 
 
 def actor(user_id: int, *, administrator: bool = False, guild_owner_id: int = 100):
-    member = SimpleNamespace(id=user_id, guild_permissions=SimpleNamespace(administrator=administrator))
+    member = SimpleNamespace(
+        id=user_id, guild_permissions=SimpleNamespace(administrator=administrator)
+    )
     guild = SimpleNamespace(owner_id=guild_owner_id)
     return SimpleNamespace(user=member, guild=guild)
 
 
-@pytest.mark.parametrize("check", [is_guild_admin, can_manage_roles, can_manage_reddit, can_manage_voice])
+@pytest.mark.parametrize(
+    "check", [is_guild_admin, can_manage_roles, can_manage_reddit, can_manage_voice]
+)
 def test_guild_owner_can_manage_own_guild(check) -> None:
     assert check(actor(100))
 
@@ -44,7 +48,9 @@ def test_ordinary_member_cannot_manage_guild() -> None:
     assert not is_guild_admin(interaction)
 
 
-@pytest.mark.parametrize("check", [is_guild_owner, is_guild_admin, can_manage_roles, can_manage_reddit, can_manage_voice])
+@pytest.mark.parametrize(
+    "check", [is_guild_owner, is_guild_admin, can_manage_roles, can_manage_reddit, can_manage_voice]
+)
 def test_guild_checks_reject_missing_guild_context(check) -> None:
     interaction = SimpleNamespace(user=SimpleNamespace(id=100), guild=None)
     assert not check(interaction)

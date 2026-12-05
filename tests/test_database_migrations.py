@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel
 
 from jersey.database import _matches_initial_schema, _migrate_connection
@@ -30,6 +31,46 @@ def test_empty_database_receives_initial_alembic_schema() -> None:
             assert "uq_reddit_delivery_normalized" in index_names
             assert "uq_temporary_voice_room_owner" in index_names
             assert "ix_reminders_guild_user_due" in index_names
+            plan = connection.execute(
+                text(
+                    "EXPLAIN QUERY PLAN SELECT * FROM reminders "
+                    "WHERE guild_id=1 AND user_id=2 ORDER BY remind_at LIMIT 20"
+                )
+            ).all()
+            assert any("ix_reminders_guild_user_due" in str(row[3]) for row in plan)
+            with pytest.raises(IntegrityError):
+                with connection.begin_nested():
+                    connection.execute(
+                        text(
+                            "INSERT INTO reddit_feeds "
+                            "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                            "VALUES (7, 'Example', 10, '[]', '2026-01-01 00:00:00')"
+                        )
+                    )
+                    connection.execute(
+                        text(
+                            "INSERT INTO reddit_feeds "
+                            "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                            "VALUES (7, 'https://www.reddit.com/r/example/', 11, '[]', "
+                            "'2026-01-01 00:00:00')"
+                        )
+                    )
+            with pytest.raises(IntegrityError):
+                with connection.begin_nested():
+                    connection.execute(
+                        text(
+                            "INSERT INTO temporary_voice_rooms "
+                            "(channel_id, guild_id, owner_id, created_at) "
+                            "VALUES (101, 7, 9, '2026-01-01 00:00:00')"
+                        )
+                    )
+                    connection.execute(
+                        text(
+                            "INSERT INTO temporary_voice_rooms "
+                            "(channel_id, guild_id, owner_id, created_at) "
+                            "VALUES (102, 7, 9, '2026-01-01 00:00:00')"
+                        )
+                    )
             connection.execute(
                 text(
                     "INSERT INTO polls "

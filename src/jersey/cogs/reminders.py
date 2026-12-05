@@ -255,7 +255,7 @@ class RemindersCog(commands.Cog):
                 await session.exec(
                     select(Reminder)
                     .where(Reminder.remind_at <= now)
-                    .order_by(Reminder.remind_at)
+                    .order_by(col(Reminder.remind_at))
                     .limit(50)
                 )
             ).all()

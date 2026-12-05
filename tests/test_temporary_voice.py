@@ -228,9 +228,12 @@ async def test_voice_member_select_rejects_non_owner_callback() -> None:
 
     settings = VoiceSettingsView(bot=cast(commands.Bot, None), owner_id=100)
     view = VoiceMemberSelectView(settings, allow=True)
-    interaction = SimpleNamespace(
+    interaction = cast(
+        discord.Interaction,
+        SimpleNamespace(
         user=SimpleNamespace(id=400),
         response=SimpleNamespace(send_message=AsyncMock()),
+        ),
     )
 
     assert not await view.interaction_check(interaction)
@@ -252,9 +255,12 @@ async def test_voice_settings_and_modals_reject_non_owner() -> None:
     )
 
     settings = VoiceSettingsView(bot=cast(commands.Bot, None), owner_id=100)
-    interaction = SimpleNamespace(
+    interaction = cast(
+        discord.Interaction,
+        SimpleNamespace(
         user=SimpleNamespace(id=400),
         response=SimpleNamespace(send_message=AsyncMock()),
+        ),
     )
     assert not await settings.interaction_check(interaction)
     await VoiceRenameModal(settings, "room").on_submit(interaction)

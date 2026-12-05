@@ -122,14 +122,13 @@ async def test_poll_vote_upsert_updates_existing_vote_without_duplicate() -> Non
             await session.commit()
             await session.execute(jersey.cogs.polls._poll_vote_upsert(7, 42, [1, 2]))
             await session.commit()
-            votes = (
-                await session.exec(
-                    select(PollVote).where(
-                        PollVote.poll_id == 7,
-                        PollVote.user_id == 42,
-                    )
+            result = await session.execute(
+                select(PollVote).where(
+                    PollVote.poll_id == 7,
+                    PollVote.user_id == 42,
                 )
-            ).all()
+            )
+            votes = result.scalars().all()
         assert len(votes) == 1
         assert votes[0].choices_json == "[1, 2]"
     finally:

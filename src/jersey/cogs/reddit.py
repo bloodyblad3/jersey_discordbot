@@ -14,9 +14,9 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditDelivery, RedditFeed
-from jersey.utils.subreddit import normalize_subreddit
 from jersey.services.process import ProcessExecutionError, run_json_process
 from jersey.utils.embeds import create_reddit_embed
+from jersey.utils.subreddit import normalize_subreddit
 
 log = logging.getLogger(__name__)
 

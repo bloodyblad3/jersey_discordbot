@@ -9,8 +9,8 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import close_db, get_session, init_db
 from jersey.models import RedditFeed
-from jersey.utils.subreddit import normalize_subreddit
 from jersey.utils.embeds import send_embed
+from jersey.utils.subreddit import normalize_subreddit
 
 log = logging.getLogger(__name__)
 

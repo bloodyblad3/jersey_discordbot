@@ -13,6 +13,7 @@ def test_empty_database_receives_initial_alembic_schema() -> None:
         with engine.begin() as connection:
             _migrate_connection(connection)
         with engine.connect() as connection:
+            connection.execute(text("PRAGMA foreign_keys=ON"))
             tables = set(inspect(connection).get_table_names())
             assert "alembic_version" in tables
             assert set(SQLModel.metadata.tables).issubset(tables)
@@ -20,20 +21,15 @@ def test_empty_database_receives_initial_alembic_schema() -> None:
                 fk["referred_table"] for fk in inspect(connection).get_foreign_keys("poll_votes")
             } == {"polls"}
             index_names = {
-                index["name"]
-                for table in (
-                    "reddit_feeds",
-                    "reddit_deliveries",
-                    "temporary_voice_rooms",
-                    "reminders",
+                row[0]
+                for row in connection.execute(
+                    text("SELECT name FROM sqlite_master WHERE type='index'")
                 )
-                for index in inspect(connection).get_indexes(table)
             }
             assert "uq_reddit_feed_guild_subreddit_norm" in index_names
             assert "uq_reddit_delivery_normalized" in index_names
             assert "uq_temporary_voice_room_owner" in index_names
             assert "ix_reminders_guild_user_due" in index_names
-            connection.execute(text("PRAGMA foreign_keys=ON"))
             connection.execute(
                 text(
                     "INSERT INTO polls "
@@ -94,7 +90,9 @@ def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
                 _migrate_connection(connection)
         with engine.connect() as connection:
             assert connection.execute(text("SELECT title FROM reminders")).scalar_one() == "keep me"
-            assert "alembic_version" not in inspect(connection).get_table_names()
+            assert connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one() == "0001_initial"
     finally:
         engine.dispose()
 

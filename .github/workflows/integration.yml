@@ -1,0 +1,61 @@
+name: Protected integration smoke tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which read-only external API checks to run
+        required: true
+        type: choice
+        options:
+          - discord
+          - reddit
+          - both
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Read-only API smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: integration
+    steps:
+      - name: Check out selected revision
+        uses: actions/checkout@v7.0.1
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install project
+        run: uv sync --locked --no-dev
+
+      - name: Validate requested credentials without exposing values
+        env:
+          TARGET: ${{ inputs.target }}
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          DISCORD_TEST_GUILD_ID: ${{ vars.DISCORD_TEST_GUILD_ID }}
+          REDLISTEN_KEY: ${{ secrets.REDLISTEN_KEY }}
+          INTEGRATION_REDDIT_SUBREDDIT: ${{ vars.INTEGRATION_REDDIT_SUBREDDIT }}
+        run: |
+          set -eu
+          if [ "$TARGET" = discord ] || [ "$TARGET" = both ]; then
+            test -n "$DISCORD_TOKEN" || { echo "::error::Missing integration environment secret DISCORD_TOKEN"; exit 2; }
+            test -n "$DISCORD_TEST_GUILD_ID" || { echo "::error::Missing integration environment variable DISCORD_TEST_GUILD_ID"; exit 2; }
+          fi
+          if [ "$TARGET" = reddit ] || [ "$TARGET" = both ]; then
+            test -n "$REDLISTEN_KEY" || { echo "::error::Missing integration environment secret REDLISTEN_KEY"; exit 2; }
+            test -n "$INTEGRATION_REDDIT_SUBREDDIT" || { echo "::error::Missing integration environment variable INTEGRATION_REDDIT_SUBREDDIT"; exit 2; }
+          fi
+
+      - name: Run read-only integration checks
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          DISCORD_TEST_GUILD_ID: ${{ vars.DISCORD_TEST_GUILD_ID }}
+          REDLISTEN_KEY: ${{ secrets.REDLISTEN_KEY }}
+          INTEGRATION_REDDIT_SUBREDDIT: ${{ vars.INTEGRATION_REDDIT_SUBREDDIT }}
+        run: uv run python scripts/integration_smoke.py --target "${{ inputs.target }}"

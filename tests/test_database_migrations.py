@@ -281,7 +281,9 @@ def test_unknown_legacy_index_is_not_accepted_as_initial_schema() -> None:
     try:
         with engine.begin() as connection:
             _create_legacy_baseline(connection)
-            connection.execute(text("CREATE INDEX ix_unexpected_reminder_title ON reminders(title)"))
+            connection.execute(
+                text("CREATE INDEX ix_unexpected_reminder_title ON reminders(title)")
+            )
             assert not _matches_initial_schema(connection)
     finally:
         engine.dispose()

@@ -89,9 +89,12 @@ def _matches_initial_schema(connection: Connection) -> bool:
                 return False
             if bool(actual["nullable"]) != bool(expected.nullable):
                 return False
-            expected_default = (
-                str(expected.server_default.arg) if expected.server_default is not None else None
+            default_arg = (
+                getattr(expected.server_default, "arg", None)
+                if expected.server_default is not None
+                else None
             )
+            expected_default = str(default_arg) if default_arg is not None else None
             actual_default = actual.get("default")
             if expected_default is not None:
                 if actual_default is None:

@@ -13,6 +13,7 @@ from sqlmodel import select
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom, VoicePreferences
 from jersey.utils.embeds import create_embed, send_embed
+from jersey.utils.json_data import load_json_bool_map
 
 log = logging.getLogger(__name__)
 _CREATE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
@@ -284,10 +285,7 @@ class VoiceHomeView(discord.ui.View):
                     ),
                 }
                 if preferences is not None:
-                    try:
-                        saved_access = json.loads(preferences.access_json)
-                    except (TypeError, ValueError):
-                        saved_access = {}
+                    saved_access = load_json_bool_map(preferences.access_json)
                     for saved_user_id, can_connect in saved_access.items():
                         saved_member = guild.get_member(int(saved_user_id))
                         if saved_member is not None and saved_member.id != member.id:
@@ -349,14 +347,11 @@ class VoiceHomeView(discord.ui.View):
         if preferences is not None:
             settings_view.is_locked = preferences.is_locked
             settings_view.sync_access_buttons()
-            try:
-                settings_view.allowed_user_ids = {
-                    int(user_id)
-                    for user_id, allowed in json.loads(preferences.access_json).items()
-                    if allowed
-                }
-            except (TypeError, ValueError):
-                settings_view.allowed_user_ids = set()
+            settings_view.allowed_user_ids = {
+                int(user_id)
+                for user_id, allowed in load_json_bool_map(preferences.access_json).items()
+                if allowed
+            }
             settings_view.list_allowed.disabled = not settings_view.allowed_user_ids
         if interaction.message is not None:
             settings_view.set_panel_message(interaction.message)
@@ -399,13 +394,12 @@ class VoiceHomeView(discord.ui.View):
         else:
             preferences = await view.load_preferences(interaction)
             view.is_locked = preferences.is_locked if preferences is not None else False
-            try:
-                saved_access = json.loads(preferences.access_json) if preferences else {}
-                view.allowed_user_ids = {
-                    int(user_id) for user_id, allowed in saved_access.items() if allowed
-                }
-            except (TypeError, ValueError):
-                view.allowed_user_ids = set()
+            saved_access = (
+                load_json_bool_map(preferences.access_json) if preferences is not None else {}
+            )
+            view.allowed_user_ids = {
+                int(user_id) for user_id, allowed in saved_access.items() if allowed
+            }
         view.sync_access_buttons()
         view.list_allowed.disabled = not view.allowed_user_ids
         if interaction.message is not None:
@@ -468,13 +462,12 @@ class VoiceSettingsView(discord.ui.View):
         elif self.channel_id is None:
             preferences = await self.load_preferences(interaction)
             self.is_locked = preferences.is_locked if preferences is not None else False
-            try:
-                access_map = json.loads(preferences.access_json) if preferences else {}
-                self.allowed_user_ids = {
-                    int(user_id) for user_id, allowed in access_map.items() if allowed
-                }
-            except (TypeError, ValueError):
-                self.allowed_user_ids = set()
+            access_map = (
+                load_json_bool_map(preferences.access_json) if preferences is not None else {}
+            )
+            self.allowed_user_ids = {
+                int(user_id) for user_id, allowed in access_map.items() if allowed
+            }
         else:
             return False
         self.sync_access_buttons()
@@ -499,11 +492,7 @@ class VoiceSettingsView(discord.ui.View):
             ).first()
         if prefs is None:
             return {}
-        try:
-            data = json.loads(prefs.access_json)
-        except (TypeError, ValueError):
-            return {}
-        return {str(key): bool(value) for key, value in data.items()}
+        return load_json_bool_map(prefs.access_json)
 
     async def save_preferences(self, interaction: discord.Interaction, **changes: object) -> None:
         if interaction.guild_id is None:

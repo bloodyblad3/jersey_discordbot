@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 
 import discord
@@ -9,6 +8,7 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import ReactionRoleMessage
+from jersey.utils.json_data import load_json_object
 
 log = logging.getLogger(__name__)
 
@@ -41,10 +41,14 @@ class ReactionRolesCog(commands.Cog):
         if message_config is None:
             return
 
-        try:
-            emoji_role_map: dict[str, int] = json.loads(message_config.emoji_role_map)
-        except (TypeError, json.JSONDecodeError):
-            log.exception("Invalid reaction-role mapping for message %s", payload.message_id)
+        stored_mapping = load_json_object(message_config.emoji_role_map)
+        emoji_role_map = {
+            emoji: role_id
+            for emoji, role_id in stored_mapping.items()
+            if emoji and type(role_id) is int and role_id > 0
+        }
+        if not emoji_role_map:
+            log.warning("Invalid reaction-role mapping for message %s", payload.message_id)
             return
         role_id = emoji_role_map.get(str(payload.emoji))
         if role_id is None:

@@ -229,3 +229,48 @@ def test_embedded_migrations_preserve_application_logging() -> None:
     finally:
         root_logger.handlers = original_handlers
         root_logger.setLevel(original_level)
+
+
+def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            command.upgrade(_migration_config(connection), "0003_remove_reaction_roles")
+            connection.execute(
+                text(
+                    "INSERT INTO reminders "
+                    "(guild_id, channel_id, user_id, title, remind_at, timezone, "
+                    "local_datetime, repeat_yearly, created_at) "
+                    "VALUES (1, 2, 3, 'keep reminder', '2027-01-01 09:00:00', "
+                    "'UTC', '2027-01-01T09:00', 0, '2026-12-01 00:00:00')"
+                )
+            )
+            _migrate_connection(connection)
+        with engine.connect() as connection:
+            reminder = connection.execute(
+                text(
+                    "SELECT title, delivery_attempts, delivery_failed, "
+                    "delivery_lease_token, next_attempt_at FROM reminders"
+                )
+            ).one()
+            assert tuple(reminder) == ("keep reminder", 0, 0, None, None)
+            assert (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0004_reminder_delivery"
+            )
+    finally:
+        engine.dispose()
+
+
+def test_partially_added_reminder_columns_are_not_mistaken_for_legacy_baseline() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            command.upgrade(_migration_config(connection), "0001_initial")
+            connection.execute(text("DROP TABLE alembic_version"))
+            connection.execute(
+                text("ALTER TABLE reminders ADD COLUMN delivery_lease_token VARCHAR")
+            )
+            assert not _matches_initial_schema(connection)
+    finally:
+        engine.dispose()

@@ -119,9 +119,12 @@ def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
                 _migrate_connection(connection)
         with engine.connect() as connection:
             assert connection.execute(text("SELECT COUNT(*) FROM reddit_feeds")).scalar_one() == 2
+            assert "alembic_version" in inspect(connection).get_table_names()
             assert (
-                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0001_initial"
+                connection.execute(text("SELECT COUNT(*) FROM alembic_version")).scalar_one() == 0
             )
+        with pytest.raises(RuntimeError, match="duplicate Reddit feed keys"):
+            with engine.begin() as connection:
+                _migrate_connection(connection)
     finally:
         engine.dispose()

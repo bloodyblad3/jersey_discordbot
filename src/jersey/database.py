@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, UniqueConstraint, event, inspect
+from sqlalchemy import Connection, UniqueConstraint, event, inspect, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -115,20 +115,24 @@ def _migrate_connection(connection: Connection) -> None:
     config = _migration_config(connection)
     tables = set(inspect(connection).get_table_names())
 
-    if "alembic_version" not in tables:
-        application_tables = tables - {"sqlite_sequence"}
-        if not application_tables:
+    if "alembic_version" in tables:
+        versions = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+        if len(versions) > 1:
+            raise RuntimeError("Database has multiple Alembic heads; manual reconciliation is required.")
+        if versions:
             command.upgrade(config, "head")
             return
-        if not _matches_initial_schema(connection):
-            raise RuntimeError(
-                "Database schema is not a recognized Jersey baseline. "
-                "No migration was applied; take a backup and reconcile the schema first."
-            )
-        command.stamp(config, "0001_initial")
+
+    application_tables = tables - {"alembic_version", "sqlite_sequence"}
+    if not application_tables:
         command.upgrade(config, "head")
         return
-
+    if not _matches_initial_schema(connection):
+        raise RuntimeError(
+            "Database schema is not a recognized Jersey baseline. "
+            "No migration was applied; take a backup and reconcile the schema first."
+        )
+    command.stamp(config, "0001_initial")
     command.upgrade(config, "head")
 
 

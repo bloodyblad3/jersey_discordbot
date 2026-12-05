@@ -9,7 +9,8 @@ def test_role_options_validate_and_limit_stored_data() -> None:
     roles = [{"id": index, "label": f"Game {index}"} for index in range(30)]
     parsed = community._role_options(json.dumps(roles))
     assert len(parsed) == 25
-    assert parsed[0] == {"id": 0, "label": "Game 0"}
+    assert parsed[0] == {"id": 1, "label": "Game 1"}
+    assert all(item["id"] > 0 for item in parsed)
 
 
 def test_role_options_reject_invalid_json_and_shapes() -> None:

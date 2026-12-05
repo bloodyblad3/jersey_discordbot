@@ -16,7 +16,38 @@ def test_empty_database_receives_initial_alembic_schema() -> None:
             tables = set(inspect(connection).get_table_names())
             assert "alembic_version" in tables
             assert set(SQLModel.metadata.tables).issubset(tables)
-            assert _matches_initial_schema(connection)
+            assert {fk["referred_table"] for fk in inspect(connection).get_foreign_keys("poll_votes")} == {
+                "polls"
+            }
+            index_names = {
+                index["name"]
+                for table in ("reddit_feeds", "reddit_deliveries", "temporary_voice_rooms", "reminders")
+                for index in inspect(connection).get_indexes(table)
+            }
+            assert "uq_reddit_feed_guild_subreddit_norm" in index_names
+            assert "uq_reddit_delivery_normalized" in index_names
+            assert "uq_temporary_voice_room_owner" in index_names
+            assert "ix_reminders_guild_user_due" in index_names
+            connection.execute(text("PRAGMA foreign_keys=ON"))
+            connection.execute(
+                text(
+                    "INSERT INTO polls "
+                    "(guild_id, channel_id, creator_id, title, options_json, "
+                    "allow_multiple, is_closed, created_at) "
+                    "VALUES (1, 2, 3, 'question', '[\"a\", \"b\"]', 0, 0, "
+                    "'2026-01-01 00:00:00')"
+                )
+            )
+            poll_id = connection.execute(text("SELECT id FROM polls")).scalar_one()
+            connection.execute(
+                text(
+                    "INSERT INTO poll_votes (poll_id, user_id, choices_json) "
+                    "VALUES (:poll_id, 4, '[0]')"
+                ),
+                {"poll_id": poll_id},
+            )
+            connection.execute(text("DELETE FROM polls WHERE id=:poll_id"), {"poll_id": poll_id})
+            assert connection.execute(text("SELECT COUNT(*) FROM poll_votes")).scalar_one() == 0
     finally:
         engine.dispose()
 
@@ -26,6 +57,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
     try:
         with engine.begin() as connection:
             SQLModel.metadata.create_all(connection)
+            assert _matches_initial_schema(connection)
             connection.execute(
                 text(
                     "INSERT INTO game_role_panels "
@@ -41,7 +73,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
             assert tuple(row) == (10, 30, "[123, 456]")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0001_initial"
+                == "0002_integrity"
             )
     finally:
         engine.dispose()
@@ -57,6 +89,36 @@ def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
                 _migrate_connection(connection)
         with engine.connect() as connection:
             assert connection.execute(text("SELECT title FROM reminders")).scalar_one() == "keep me"
+            assert "alembic_version" not in inspect(connection).get_table_names()
+    finally:
+        engine.dispose()
+
+
+
+def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            SQLModel.metadata.create_all(connection)
+            connection.execute(
+                text(
+                    "INSERT INTO reddit_feeds "
+                    "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                    "VALUES (1, 'Example', 10, '[]', '2026-01-01 00:00:00')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO reddit_feeds "
+                    "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                    "VALUES (1, 'example', 11, '[]', '2026-01-01 00:00:00')"
+                )
+            )
+        with pytest.raises(RuntimeError, match="duplicate Reddit feed keys"):
+            with engine.begin() as connection:
+                _migrate_connection(connection)
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT COUNT(*) FROM reddit_feeds")).scalar_one() == 2
             assert "alembic_version" not in inspect(connection).get_table_names()
     finally:
         engine.dispose()

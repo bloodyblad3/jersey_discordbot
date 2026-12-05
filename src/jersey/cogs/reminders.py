@@ -158,7 +158,7 @@ async def _claim_due_reminder_ids(
         .returning(col(Reminder.id))
     )
     result = await session.exec(statement)
-    claimed_ids = [int(reminder_id) for reminder_id in result.all()]
+    claimed_ids = [int(reminder_id) for reminder_id in result.scalars().all()]
     await session.commit()
     return claimed_ids
 

@@ -113,6 +113,21 @@ async def _claim_due_reminder_ids(
     """Atomically claim a bounded set of due reminders for one worker."""
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
+    await session.exec(
+        update(Reminder)
+        .where(
+            Reminder.delivery_attempts >= 8,
+            (Reminder.delivery_lease_until.is_(None))
+            | (Reminder.delivery_lease_until <= now),
+            Reminder.delivery_failed.is_(False),
+        )
+        .values(
+            delivery_failed=True,
+            delivery_lease_token=None,
+            delivery_lease_until=None,
+            next_attempt_at=None,
+        )
+    )
     due_ids = (
         select(Reminder.id)
         .where(
@@ -120,6 +135,7 @@ async def _claim_due_reminder_ids(
             (Reminder.next_attempt_at.is_(None)) | (Reminder.next_attempt_at <= now),
             (Reminder.delivery_lease_until.is_(None))
             | (Reminder.delivery_lease_until <= now),
+            Reminder.delivery_attempts < 8,
             Reminder.delivery_failed.is_(False),
         )
         .order_by(col(Reminder.remind_at))
@@ -136,6 +152,7 @@ async def _claim_due_reminder_ids(
         .values(
             delivery_lease_token=lease_token,
             delivery_lease_until=lease_until,
+            delivery_attempts=Reminder.delivery_attempts + 1,
         )
         .returning(Reminder.id)
     )
@@ -425,8 +442,7 @@ class RemindersCog(commands.Cog):
             ).first()
             if reminder is None:
                 return
-            attempts = reminder.delivery_attempts + 1
-            reminder.delivery_attempts = attempts
+            attempts = reminder.delivery_attempts
             reminder.delivery_lease_token = None
             reminder.delivery_lease_until = None
             if attempts >= 8:

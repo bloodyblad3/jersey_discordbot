@@ -126,8 +126,6 @@ class OwnerCommandsCog(commands.Cog):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @owner_group.command(name="restart", description="Перезапустить процесс бота (только владелец)")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
     async def restart(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")
@@ -144,8 +142,6 @@ class OwnerCommandsCog(commands.Cog):
         await self.bot.close()
 
     @owner_group.command(name="shutdown", description="Выключить бота (только владелец)")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
     async def shutdown(self, interaction: discord.Interaction) -> None:
         if not await self.bot.is_owner(interaction.user):
             await send_embed(interaction, self.bot, "Отказано.")

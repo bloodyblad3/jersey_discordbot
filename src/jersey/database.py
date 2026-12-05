@@ -61,13 +61,17 @@ def _matches_initial_schema(connection: Connection) -> bool:
         actual_columns = {column["name"]: column for column in inspector.get_columns(table.name)}
         expected_column_names = set(table.columns.keys())
         actual_column_names = set(actual_columns)
-        additive_columns = {
-            "delivery_lease_token",
-            "delivery_lease_until",
-            "next_attempt_at",
-            "delivery_attempts",
-            "delivery_failed",
-        } if table.name == "reminders" else set()
+        additive_columns = (
+            {
+                "delivery_lease_token",
+                "delivery_lease_until",
+                "next_attempt_at",
+                "delivery_attempts",
+                "delivery_failed",
+            }
+            if table.name == "reminders"
+            else set()
+        )
         if actual_column_names not in (
             expected_column_names,
             expected_column_names - additive_columns,

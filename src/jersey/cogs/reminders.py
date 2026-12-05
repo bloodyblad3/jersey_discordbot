@@ -14,6 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from jersey.database import get_session
 from jersey.models import Reminder
+from jersey.permissions import is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
@@ -303,7 +304,7 @@ class RemindersCog(commands.Cog):
                 await send_embed(interaction, self.bot, "Напоминание не найдено.")
                 return
             is_admin = isinstance(interaction.user, discord.Member) and (
-                interaction.user.guild_permissions.manage_guild
+                is_guild_admin(interaction)
             )
             if reminder.user_id != interaction.user.id and not is_admin:
                 await send_embed(

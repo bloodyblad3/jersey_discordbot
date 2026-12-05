@@ -38,6 +38,10 @@ class RedditCommandsCog(commands.Cog):
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(
+        subreddit="Название сообщества Reddit, например: Dota2",
+        channel="Канал, куда публиковать новые записи",
+    )
     async def setup_reddit(
         self, interaction: discord.Interaction, subreddit: str, channel: discord.TextChannel
     ) -> None:
@@ -118,6 +122,7 @@ class RedditCommandsCog(commands.Cog):
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(subreddit="Название сообщества Reddit, например: Dota2")
     async def remove_reddit(self, interaction: discord.Interaction, subreddit: str) -> None:
         clean_sub = _clean_subreddit(subreddit)
         await interaction.response.defer(ephemeral=True)

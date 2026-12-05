@@ -14,8 +14,8 @@ from sqlmodel import select
 
 from jersey.config import settings
 from jersey.database import get_session
-from jersey.permissions import is_guild_admin
 from jersey.models import RedditFeed
+from jersey.permissions import is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.subreddit import normalize_subreddit
 

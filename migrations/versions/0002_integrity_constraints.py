@@ -15,7 +15,7 @@ branch_labels = None
 depends_on = None
 
 _NORMALIZED_SUBREDDIT = (
-    "trim(trim(replace(replace(replace(replace(replace({_NORMALIZED_SUBREDDIT}, "
+    "trim(trim(replace(replace(replace(replace(replace(lower(trim(subreddit)), "
     "'https://www.reddit.com/r/', ''), 'https://reddit.com/r/', ''), "
     "'http://www.reddit.com/r/', ''), 'http://reddit.com/r/', ''), 'r/', ''), '/'))"
 )

@@ -64,6 +64,11 @@ class RolesCommandsCog(commands.Cog):
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(
+        channel="Канал, в котором нужно опубликовать Embed",
+        title="Короткий заголовок сообщения",
+        description="Текст сообщения; поддерживается обычный текст Discord",
+    )
     async def create_role_panel(
         self,
         interaction: discord.Interaction,

@@ -69,8 +69,8 @@ def _matches_initial_schema(connection: Connection) -> bool:
             "delivery_failed",
         } if table.name == "reminders" else set()
         if actual_column_names not in (
-            {expected_column_names},
-            {expected_column_names - additive_columns},
+            expected_column_names,
+            expected_column_names - additive_columns,
         ):
             return False
 

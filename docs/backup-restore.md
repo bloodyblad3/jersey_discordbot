@@ -68,6 +68,6 @@ Apply ownership changes only to the dedicated Jersey data paths; do not recursiv
 3. Rebuild and restart: `docker compose up -d --build bot`.
 4. Alembic migrations run during application startup before Cogs load. If schema preflight fails, do not delete `alembic_version` or manually stamp the database; stop and investigate using a copy.
 5. Check `docker compose logs --tail=200 bot`, confirm migrations completed, then verify the bot's read-only status commands.
-6. Preserve host bind mounts `./data/` and `./backups/` across container replacement. The container runs as UID/GID 10001, forwards termination signals, and uses `on-failure:5`: a clean `/bot shutdown` remains stopped, while a non-zero process failure is restarted up to five times.
+6. Preserve host bind mounts `./data/` and `./backups/` across container replacement. The container runs as UID/GID 10001, forwards termination signals, and uses `on-failure:5`: a clean `/bot shutdown` remains stopped, while a non-zero process failure is restarted up to five times. Its healthcheck verifies that the Jersey process is present and the configured SQLite database has an Alembic version row; it does not prove Discord Gateway connectivity.
 
 Migrations are not run by this backup utility. This procedure does not authorize production migrations or restoration by an automated workflow.

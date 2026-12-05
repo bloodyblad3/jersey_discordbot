@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, UniqueConstraint, inspect
+from sqlalchemy import Connection, UniqueConstraint, event, inspect
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -19,6 +19,17 @@ async_session_factory = async_sessionmaker(
     class_=AsyncSession,
     expire_on_commit=False,
 )
+
+
+def _enable_sqlite_foreign_keys(dbapi_connection: object, _connection_record: object) -> None:
+    if engine.dialect.name != "sqlite":
+        return
+    cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
+event.listen(engine.sync_engine, "connect", _enable_sqlite_foreign_keys)
 
 
 def _migration_config(connection: Connection) -> Config:
@@ -114,7 +125,8 @@ def _migrate_connection(connection: Connection) -> None:
                 "Database schema is not a recognized Jersey baseline. "
                 "No migration was applied; take a backup and reconcile the schema first."
             )
-        command.stamp(config, "head")
+        command.stamp(config, "0001_initial")
+        command.upgrade(config, "head")
         return
 
     command.upgrade(config, "head")

@@ -115,6 +115,13 @@ class RemindersCog(commands.Cog):
 
     @remind.command(name="create", description="Создать напоминание или ежегодное событие")
     @app_commands.guild_only()
+    @app_commands.describe(
+        title="Что нужно напомнить? Например: День рождения Саши",
+        when="Дата и время: DD.MM.YYYY HH:MM, например 25.12.2026 18:30",
+        channel="Куда отправить напоминание; если не выбрать — в текущий канал",
+        timezone="Часовой пояс IANA, например Europe/Moscow или Europe/Berlin",
+        yearly="Повторять это напоминание каждый год",
+    )
     async def create_reminder(
         self,
         interaction: discord.Interaction,
@@ -209,6 +216,7 @@ class RemindersCog(commands.Cog):
 
     @remind.command(name="cancel", description="Отменить своё напоминание")
     @app_commands.guild_only()
+    @app_commands.describe(reminder_id="ID напоминания из ответа после его создания")
     async def cancel_reminder(self, interaction: discord.Interaction, reminder_id: int) -> None:
         guild = interaction.guild
         if guild is None:

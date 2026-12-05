@@ -11,7 +11,7 @@ from sqlmodel import select
 from jersey.cogs.community import GameRoleView, _role_options
 from jersey.database import get_session
 from jersey.models import GameRolePanel, GuildJoinRole
-from jersey.permissions import is_guild_admin
+from jersey.permissions import can_manage_roles
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ class RolesCommandsCog(commands.Cog):
     @create.command(name="embed", description="Создать и опубликовать Embed-сообщение")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_guild_admin)
+    @app_commands.check(can_manage_roles)
     @app_commands.describe(
         channel="Канал, в котором нужно опубликовать Embed",
         title="Короткий заголовок сообщения",
@@ -114,7 +114,7 @@ class RolesCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_guild_admin)
+    @app_commands.check(can_manage_roles)
     async def add_game_role(
         self,
         interaction: discord.Interaction,
@@ -203,7 +203,7 @@ class RolesCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_guild_admin)
+    @app_commands.check(can_manage_roles)
     async def remove_game_role(
         self,
         interaction: discord.Interaction,
@@ -267,7 +267,7 @@ class RolesCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_guild_admin)
+    @app_commands.check(can_manage_roles)
     async def set_join_role(
         self,
         interaction: discord.Interaction,
@@ -314,7 +314,7 @@ class RolesCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_guild_admin)
+    @app_commands.check(can_manage_roles)
     async def remove_join_role(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         if guild is None:
@@ -334,7 +334,7 @@ class RolesCommandsCog(commands.Cog):
     @roles.command(name="give", description="Выдать роль участнику вручную")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_guild_admin)
+    @app_commands.check(can_manage_roles)
     async def give_role(
         self,
         interaction: discord.Interaction,

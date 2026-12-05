@@ -20,7 +20,6 @@ class RedditFeed(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-
 class RedditDelivery(SQLModel, table=True):
     """Discord-side delivery ledger; protects retries after parser acknowledgements fail."""
 

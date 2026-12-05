@@ -40,9 +40,7 @@ def _database_is_healthy(database_url: str) -> bool:
             sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=5)
         ) as connection:
             connection.execute("PRAGMA busy_timeout=5000")
-            row = connection.execute(
-                "SELECT version_num FROM alembic_version LIMIT 1"
-            ).fetchone()
+            row = connection.execute("SELECT version_num FROM alembic_version LIMIT 1").fetchone()
             return row is not None
     except sqlite3.DatabaseError:
         return False

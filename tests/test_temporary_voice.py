@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from discord import app_commands
 
 import jersey.cogs.temporary_voice as temporary_voice

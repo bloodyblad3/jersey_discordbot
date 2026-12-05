@@ -95,8 +95,7 @@ def test_bot_controls_are_server_owner_only() -> None:
 def test_reddit_and_role_management_require_administrator() -> None:
     reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
     assert all(
-        command.default_permissions is not None
-        and command.default_permissions.administrator
+        command.default_permissions is not None and command.default_permissions.administrator
         for command in reddit.commands
     )
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
@@ -115,11 +114,15 @@ def test_reminder_and_poll_parameters_have_plain_language_hints() -> None:
 
     remind = _group(RemindersCog.__cog_app_commands__, "remind")
     reminder_create = next(command for command in remind.commands if command.name == "create")
-    reminder_parameters = {parameter.name: parameter.description for parameter in reminder_create.parameters}
+    reminder_parameters = {
+        parameter.name: parameter.description for parameter in reminder_create.parameters
+    }
     assert "DD.MM.YYYY HH:MM" in reminder_parameters["when"]
     assert "Что нужно напомнить" in reminder_parameters["title"]
 
     poll = _group(PollsCog.__cog_app_commands__, "poll")
     poll_create = next(command for command in poll.commands if command.name == "create")
-    poll_parameters = {parameter.name: parameter.description for parameter in poll_create.parameters}
+    poll_parameters = {
+        parameter.name: parameter.description for parameter in poll_create.parameters
+    }
     assert "через |" in poll_parameters["options"]

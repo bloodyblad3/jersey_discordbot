@@ -19,9 +19,8 @@ def is_guild_admin(interaction: discord.Interaction) -> bool:
         return False
     if is_guild_owner(interaction):
         return True
-    return isinstance(interaction.user, discord.Member) and (
-        interaction.user.guild_permissions.administrator
-    )
+    permissions = getattr(interaction.user, "guild_permissions", None)
+    return bool(permissions and permissions.administrator)
 
 
 def can_manage_roles(interaction: discord.Interaction) -> bool:

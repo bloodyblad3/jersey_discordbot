@@ -4,6 +4,7 @@ import argparse
 import os
 import sqlite3
 import tempfile
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -31,9 +32,10 @@ def _verify_integrity(connection: sqlite3.Connection) -> None:
 
 
 def _copy_database(source: Path, destination: Path) -> None:
-    with _connect_readonly(source) as source_connection:
-        with sqlite3.connect(destination, timeout=30) as destination_connection:
+    with closing(_connect_readonly(source)) as source_connection:
+        with closing(sqlite3.connect(destination, timeout=30)) as destination_connection:
             source_connection.backup(destination_connection, pages=256, sleep=0.1)
+            destination_connection.commit()
             _verify_integrity(destination_connection)
     os.chmod(destination, 0o600)
 
@@ -102,7 +104,7 @@ def restore_database(
     if backup == target:
         raise ValueError("Backup and restore target must be different files.")
 
-    with _connect_readonly(backup) as backup_connection:
+    with closing(_connect_readonly(backup)) as backup_connection:
         _verify_integrity(backup_connection)
 
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -120,8 +122,10 @@ def restore_database(
         if target.exists():
             # The bot must be stopped. Checkpoint the old WAL before replacing
             # the main file so stale sidecars cannot be replayed onto the restore.
-            with sqlite3.connect(target, timeout=30) as current:
-                current.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            with closing(sqlite3.connect(target, timeout=30)) as current:
+                checkpoint = current.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                if checkpoint is not None and int(checkpoint[0]) != 0:
+                    raise sqlite3.OperationalError("Could not checkpoint the target SQLite WAL.")
             Path(f"{target}-wal").unlink(missing_ok=True)
             Path(f"{target}-shm").unlink(missing_ok=True)
         os.replace(temporary, target)

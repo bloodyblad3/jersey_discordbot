@@ -355,4 +355,3 @@ class RedditStateStore:
                 )
                 updated += cursor.rowcount
         return updated
-

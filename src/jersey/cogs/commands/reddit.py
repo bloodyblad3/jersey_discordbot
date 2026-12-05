@@ -149,14 +149,10 @@ class RedditCommandsCog(commands.Cog):
         name="status",
         description="Показать состояние Reddit RSS, очереди и месячного лимита",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def reddit_status(self, interaction: discord.Interaction) -> None:
-        if not await self.bot.is_owner(interaction.user):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Отказано.",
-            )
-            return
         await interaction.response.defer(ephemeral=True)
 
         def read_metrics() -> tuple[int, int, int, int, str | None, str | None, str | None]:

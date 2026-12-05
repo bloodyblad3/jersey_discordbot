@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from discord import app_commands
 
 from jersey.bot import EXTENSIONS, JerseyBot

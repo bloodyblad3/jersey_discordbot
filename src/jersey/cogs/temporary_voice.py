@@ -784,6 +784,8 @@ class VoiceSettingsView(discord.ui.View):
 
 
 class TemporaryVoiceCog(commands.Cog):
+    voice = app_commands.Group(name="voice", description="Создать и настроить личную временную комнату")
+
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
@@ -793,7 +795,7 @@ class TemporaryVoiceCog(commands.Cog):
     async def cog_unload(self) -> None:
         self.cleanup_rooms.cancel()
 
-    @app_commands.command(name="voice", description="Создать или настроить свою временную комнату")
+    @voice.command(name="panel", description="Открыть меню своей временной комнаты")
     @app_commands.guild_only()
     async def voice_panel(self, interaction: discord.Interaction) -> None:
         if not isinstance(interaction.user, discord.Member):
@@ -847,12 +849,15 @@ class TemporaryVoiceCog(commands.Cog):
         if isinstance(view, VoiceSettingsView):
             view.set_panel_message(message)
 
-    @app_commands.command(
-        name="voice_setup", description="Настроить категорию временных комнат (администратор)"
+    @voice.command(
+        name="setup", description="Выбрать категорию для временных комнат (владелец сервера)"
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(
+        category="Категория, в которой бот будет создавать временные голосовые комнаты",
+        default_limit="Лимит участников для новых комнат; 0 — без ограничения",
+    )
     async def setup_voice(
         self,
         interaction: discord.Interaction,
@@ -860,7 +865,14 @@ class TemporaryVoiceCog(commands.Cog):
         default_limit: app_commands.Range[int, 0, 99] = 0,
     ) -> None:
         guild = interaction.guild
-        if guild is None or category.guild.id != guild.id:
+        if guild is None or interaction.user.id != guild.owner_id:
+            await send_embed(
+                interaction,
+                self.bot,
+                "Настраивать категорию временных комнат может только владелец сервера.",
+            )
+            return
+        if category.guild.id != guild.id:
             await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
             return
         async with get_session() as session:

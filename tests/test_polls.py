@@ -104,7 +104,6 @@ def test_poll_close_command_reports_already_closed_before_success_path() -> None
     assert source.index("if poll.is_closed") < source.index("poll.is_closed = True")
 
 
-
 @pytest.mark.asyncio
 async def test_poll_vote_upsert_updates_existing_vote_without_duplicate() -> None:
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

@@ -35,9 +35,7 @@ async def main() -> bool:
         bot_task = asyncio.create_task(bot.start(settings.discord_token, reconnect=True))
         stop_task = asyncio.create_task(stop_event.wait())
         try:
-            done, _ = await asyncio.wait(
-                (bot_task, stop_task), return_when=asyncio.FIRST_COMPLETED
-            )
+            done, _ = await asyncio.wait((bot_task, stop_task), return_when=asyncio.FIRST_COMPLETED)
             if stop_task in done and not bot_task.done():
                 log.info("Received termination signal; closing Discord bot gracefully")
                 await bot.close()

@@ -186,3 +186,26 @@ def test_voice_modals_prefill_current_values() -> None:
 def test_voice_embed_restores_jersey_systems_footer() -> None:
     embed = temporary_voice._voice_embed("Voice", "Description")
     assert embed.footer.text == "Jersey • Systems"
+
+
+@pytest.mark.asyncio
+async def test_temporary_voice_creation_locks_serialize_and_release_registry() -> None:
+    import asyncio
+
+    from jersey.cogs.temporary_voice import _CREATE_LOCKS, _create_lock
+
+    _CREATE_LOCKS.clear()
+    active = 0
+    maximum_active = 0
+
+    async def worker() -> None:
+        nonlocal active, maximum_active
+        async with _create_lock(10, 100):
+            active += 1
+            maximum_active = max(maximum_active, active)
+            await asyncio.sleep(0)
+            active -= 1
+
+    await asyncio.gather(*(worker() for _ in range(8)))
+    assert maximum_active == 1
+    assert _CREATE_LOCKS == {}

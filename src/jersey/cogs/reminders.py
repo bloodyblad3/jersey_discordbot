@@ -117,8 +117,7 @@ async def _claim_due_reminder_ids(
         update(Reminder)
         .where(
             Reminder.delivery_attempts >= 8,
-            (Reminder.delivery_lease_until.is_(None))
-            | (Reminder.delivery_lease_until <= now),
+            (Reminder.delivery_lease_until.is_(None)) | (Reminder.delivery_lease_until <= now),
             Reminder.delivery_failed.is_(False),
         )
         .values(
@@ -268,7 +267,11 @@ class RemindersCog(commands.Cog):
                 f"**#{reminder.id}  ·  {discord.utils.escape_markdown(reminder.title)}**\n"
                 f"🗓️ <t:{timestamp}:F>  ·  <t:{timestamp}:R>{repeat}\n"
                 f"📍 <#{reminder.channel_id}>"
-                + ("\n⚠️ Не удалось доставить после нескольких попыток" if reminder.delivery_failed else "")
+                + (
+                    "\n⚠️ Не удалось доставить после нескольких попыток"
+                    if reminder.delivery_failed
+                    else ""
+                )
             )
         embed = create_embed(
             title="⏰  Твои напоминания",

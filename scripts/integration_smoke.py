@@ -36,12 +36,20 @@ async def check_discord() -> None:
         if client.user is None:
             raise RuntimeError("Discord authentication returned no bot identity")
         guild = await client.fetch_guild(guild_id)
-        print(f"Discord read-only smoke test passed (bot authenticated; test guild {guild.id} accessible).")
+        print(
+            f"Discord read-only smoke test passed (bot authenticated; test guild {guild.id} accessible)."
+        )
     except discord.LoginFailure:
-        print("Discord authentication failed: the configured test bot token was rejected.", file=sys.stderr)
+        print(
+            "Discord authentication failed: the configured test bot token was rejected.",
+            file=sys.stderr,
+        )
         raise SystemExit(1) from None
     except discord.Forbidden:
-        print("Discord authorization failed: the test bot cannot access the configured test guild.", file=sys.stderr)
+        print(
+            "Discord authorization failed: the test bot cannot access the configured test guild.",
+            file=sys.stderr,
+        )
         raise SystemExit(1) from None
     except discord.HTTPException as exc:
         print(f"Discord API request failed ({type(exc).__name__}).", file=sys.stderr)

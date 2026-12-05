@@ -66,3 +66,17 @@ def test_only_guild_owner_can_manage_guild_scoped_bot_settings() -> None:
     assert can_manage_bot(actor(100))
     assert not can_manage_bot(actor(200))
     assert not can_manage_bot(actor(300, administrator=True))
+
+
+@pytest.mark.parametrize(
+    "check", [is_guild_admin, can_manage_roles, can_manage_reddit, can_manage_voice]
+)
+def test_guild_administrator_can_manage_allowed_server_features(check) -> None:
+    assert check(actor(300, administrator=True))
+
+
+@pytest.mark.parametrize(
+    "check", [can_manage_roles, can_manage_reddit, can_manage_voice, can_manage_bot]
+)
+def test_application_owner_without_guild_privileges_gets_no_server_access(check) -> None:
+    assert not check(actor(200, guild_owner_id=100))

@@ -336,9 +336,7 @@ class RedditStateStore:
                 attempts = int(row["attempts"])
                 exhausted = attempts >= max_attempts
                 delay = min(30 * (2 ** max(attempts - 1, 0)), 3600)
-                available_at = None if exhausted else (
-                    now + timedelta(seconds=delay)
-                ).isoformat()
+                available_at = None if exhausted else (now + timedelta(seconds=delay)).isoformat()
                 cursor = connection.execute(
                     """
                     UPDATE reddit_post_queue

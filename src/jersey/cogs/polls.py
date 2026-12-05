@@ -183,7 +183,7 @@ class PollSelect(discord.ui.Select):
                 )
                 await session.execute(
                     vote_statement.on_conflict_do_update(
-                        index_elements=[PollVote.poll_id, PollVote.user_id],
+                        index_elements=["poll_id", "user_id"],
                         set_={"choices_json": vote_statement.excluded.choices_json},
                     )
                 )

@@ -192,7 +192,7 @@ class RemindersCog(commands.Cog):
                         Reminder.guild_id == guild.id,
                         Reminder.user_id == interaction.user.id,
                     )
-                    .order_by(Reminder.remind_at)
+                    .order_by(Reminder.__table__.c.remind_at)
                     .limit(20)
                 )
             ).all()

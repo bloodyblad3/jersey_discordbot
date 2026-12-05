@@ -6,14 +6,12 @@ import jersey.cogs.temporary_voice as temporary_voice
 from jersey.models import TemporaryVoiceRoom
 
 
-def test_voice_exposes_member_panel_and_separate_admin_setup() -> None:
+def test_voice_exposes_panel_and_owner_only_setup_subcommands() -> None:
     commands = temporary_voice.TemporaryVoiceCog.__cog_app_commands__
-    names = {command.name for command in commands}
-    assert names == {"voice", "voice_setup"}
     voice = next(command for command in commands if command.name == "voice")
-    setup = next(command for command in commands if command.name == "voice_setup")
-    assert isinstance(voice, app_commands.Command)
-    assert isinstance(setup, app_commands.Command)
+    assert isinstance(voice, app_commands.Group)
+    assert {command.name for command in voice.commands} == {"panel", "setup"}
+    setup = next(command for command in voice.commands if command.name == "setup")
     assert setup.default_permissions is not None
     assert setup.default_permissions.administrator
 

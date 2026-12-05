@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from jersey.permissions import is_guild_admin, is_guild_owner
+from jersey.permissions import can_manage_bot, is_guild_admin, is_guild_owner
 from jersey.utils.embeds import create_embed, send_embed
 
 if TYPE_CHECKING:
@@ -79,8 +79,9 @@ class OwnerCommandsCog(commands.Cog):
     @owner_group.command(name="ping", description="Проверить задержку Discord")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_bot)
     async def ping(self, interaction: discord.Interaction) -> None:
-        if not is_guild_owner(interaction):
+        if not can_manage_bot(interaction):
             await send_embed(
                 interaction,
                 self.bot,
@@ -99,10 +100,11 @@ class OwnerCommandsCog(commands.Cog):
     )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_bot)
     async def status(self, interaction: discord.Interaction) -> None:
         # This is a guild-scoped health view, not application-wide process control.
         guild = interaction.guild
-        if guild is None or not is_guild_owner(interaction):
+        if guild is None or not can_manage_bot(interaction):
             await send_embed(interaction, self.bot, "Эта команда доступна владельцу сервера.")
             return
         latency = round(self.bot.latency * 1000, 2)

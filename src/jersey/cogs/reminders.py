@@ -116,9 +116,9 @@ async def _claim_due_reminder_ids(
     await session.exec(
         update(Reminder)
         .where(
-            Reminder.delivery_attempts >= 8,
-            (Reminder.delivery_lease_until.is_(None)) | (Reminder.delivery_lease_until <= now),
-            Reminder.delivery_failed.is_(False),
+            col(Reminder.delivery_attempts) >= 8,
+            (col(Reminder.delivery_lease_until).is_(None)) | (col(Reminder.delivery_lease_until) <= now),
+            col(Reminder.delivery_failed).is_(False),
         )
         .values(
             delivery_failed=True,
@@ -128,13 +128,13 @@ async def _claim_due_reminder_ids(
         )
     )
     due_ids = (
-        select(Reminder.id)
+        select(col(Reminder.id))
         .where(
-            Reminder.remind_at <= now,
-            (Reminder.next_attempt_at.is_(None)) | (Reminder.next_attempt_at <= now),
-            (Reminder.delivery_lease_until.is_(None)) | (Reminder.delivery_lease_until <= now),
-            Reminder.delivery_attempts < 8,
-            Reminder.delivery_failed.is_(False),
+            col(Reminder.remind_at) <= now,
+            (col(Reminder.next_attempt_at).is_(None)) | (col(Reminder.next_attempt_at) <= now),
+            (col(Reminder.delivery_lease_until).is_(None)) | (col(Reminder.delivery_lease_until) <= now),
+            col(Reminder.delivery_attempts) < 8,
+            col(Reminder.delivery_failed).is_(False),
         )
         .order_by(col(Reminder.remind_at))
         .limit(min(batch_size, 100))
@@ -142,16 +142,16 @@ async def _claim_due_reminder_ids(
     statement = (
         update(Reminder)
         .where(
-            Reminder.id.in_(due_ids),
-            (Reminder.delivery_lease_until.is_(None)) | (Reminder.delivery_lease_until <= now),
-            Reminder.delivery_failed.is_(False),
+            col(Reminder.id).in_(due_ids),
+            (col(Reminder.delivery_lease_until).is_(None)) | (col(Reminder.delivery_lease_until) <= now),
+            col(Reminder.delivery_failed).is_(False),
         )
         .values(
             delivery_lease_token=lease_token,
             delivery_lease_until=lease_until,
-            delivery_attempts=Reminder.delivery_attempts + 1,
+            delivery_attempts=col(Reminder.delivery_attempts) + 1,
         )
-        .returning(Reminder.id)
+        .returning(col(Reminder.id))
     )
     result = await session.exec(statement)
     claimed_ids = [int(reminder_id) for reminder_id in result.all()]

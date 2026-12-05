@@ -135,7 +135,7 @@ def _matches_initial_schema(connection: Connection) -> bool:
             (tuple(item.get("column_names") or ()), True)
             for item in inspector.get_unique_constraints(table.name)
         )
-        if not expected_indexes.issubset(actual_indexes):
+        if expected_indexes != actual_indexes:
             return False
 
         expected_fks = {

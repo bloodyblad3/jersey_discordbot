@@ -12,8 +12,9 @@ services:
     stop_grace_period: 30s
     env_file:
       - .env
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////app/data/jersey.db
     volumes:
-      - ./jersey.db:/app/jersey.db
       - ./data:/app/data
       - ./backups:/app/backups
     logging:

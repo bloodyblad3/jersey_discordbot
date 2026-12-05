@@ -132,8 +132,7 @@ async def _claim_due_reminder_ids(
         .where(
             Reminder.remind_at <= now,
             (Reminder.next_attempt_at.is_(None)) | (Reminder.next_attempt_at <= now),
-            (Reminder.delivery_lease_until.is_(None))
-            | (Reminder.delivery_lease_until <= now),
+            (Reminder.delivery_lease_until.is_(None)) | (Reminder.delivery_lease_until <= now),
             Reminder.delivery_attempts < 8,
             Reminder.delivery_failed.is_(False),
         )
@@ -144,8 +143,7 @@ async def _claim_due_reminder_ids(
         update(Reminder)
         .where(
             Reminder.id.in_(due_ids),
-            (Reminder.delivery_lease_until.is_(None))
-            | (Reminder.delivery_lease_until <= now),
+            (Reminder.delivery_lease_until.is_(None)) | (Reminder.delivery_lease_until <= now),
             Reminder.delivery_failed.is_(False),
         )
         .values(

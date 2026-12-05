@@ -16,8 +16,8 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/help` | Any user | Shows only the operations appropriate to the actor |
 | `/bot ping` | Guild Owner | Current guild only |
 | `/bot status` | Guild Owner | Current guild-scoped status; does not disclose other guilds' counts |
-| `/bot restart` | Discord Application Owner | Whole process; never granted to Guild Owners or Guild Administrators |
-| `/bot shutdown` | Discord Application Owner | Whole process; never granted to Guild Owners or Guild Administrators |
+| `/bot restart` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
+| `/bot shutdown` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
 | `/voice setup` | Guild Owner | Configures the guild lobby/category |
 | `/voice panel` | Any guild member | Personal room controls; callbacks validate the room owner |
 | `/reddit add/list/remove/status` | Guild Owner or Guild Administrator | Only the current guild's feeds |

@@ -81,13 +81,14 @@ def test_bot_controls_are_server_owner_only() -> None:
     import inspect
 
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
-    assert all(
-        command.default_permissions is not None
-        and command.default_permissions.administrator
-        and command.guild_only
-        for command in owner.commands
-    )
     commands = {command.name: command for command in owner.commands}
+    for name in ("ping", "status"):
+        assert commands[name].default_permissions is not None
+        assert commands[name].default_permissions.administrator
+        assert commands[name].guild_only
+    for name in ("restart", "shutdown"):
+        assert commands[name].default_permissions is None
+        assert not commands[name].guild_only
     assert "is_guild_owner(interaction)" in inspect.getsource(commands["ping"].callback)
     assert "is_guild_owner(interaction)" in inspect.getsource(commands["status"].callback)
     for name in ("restart", "shutdown"):

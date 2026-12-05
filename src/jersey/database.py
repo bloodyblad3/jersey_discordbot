@@ -52,9 +52,7 @@ def _matches_initial_schema(connection: Connection) -> bool:
         }
         if set(legacy_columns) != {"id", "guild_id", "message_id", "channel_id", "emoji_role_map"}:
             return False
-        if connection.execute(
-            text("SELECT COUNT(*) FROM reaction_role_messages")
-        ).scalar_one():
+        if connection.execute(text("SELECT COUNT(*) FROM reaction_role_messages")).scalar_one():
             return False
     if expected_tables - actual_tables:
         return False

@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from discord import app_commands
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 import jersey.cogs.reminders
@@ -167,7 +168,6 @@ async def test_due_reminder_claims_are_atomic_across_workers(tmp_path) -> None:
 async def test_expired_reminder_lease_can_be_reclaimed(tmp_path) -> None:
     from jersey.cogs.reminders import _claim_due_reminder_ids
     from jersey.models import Reminder
-    from sqlmodel import select
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'reminders.sqlite3'}")
     async with engine.begin() as connection:

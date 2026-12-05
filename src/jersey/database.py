@@ -43,7 +43,20 @@ def _matches_initial_schema(connection: Connection) -> bool:
     inspector = inspect(connection)
     actual_tables = set(inspector.get_table_names()) - {"alembic_version"}
     expected_tables = set(SQLModel.metadata.tables)
-    if actual_tables != expected_tables:
+    legacy_reaction_table = "reaction_role_messages"
+    if actual_tables - expected_tables not in (set(), {legacy_reaction_table}):
+        return False
+    if legacy_reaction_table in actual_tables:
+        legacy_columns = {
+            column["name"]: column for column in inspector.get_columns(legacy_reaction_table)
+        }
+        if set(legacy_columns) != {"id", "guild_id", "message_id", "channel_id", "emoji_role_map"}:
+            return False
+        if connection.execute(
+            text("SELECT COUNT(*) FROM reaction_role_messages")
+        ).scalar_one():
+            return False
+    if expected_tables - actual_tables:
         return False
 
     for table in SQLModel.metadata.sorted_tables:

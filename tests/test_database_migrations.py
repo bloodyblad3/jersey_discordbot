@@ -127,20 +127,26 @@ def test_empty_legacy_reaction_role_table_is_removed_by_migration() -> None:
     try:
         with engine.begin() as connection:
             SQLModel.metadata.create_all(connection)
-            connection.execute(text(
-                "CREATE TABLE reaction_role_messages ("
-                "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
-                "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
-                "emoji_role_map VARCHAR NOT NULL)"
-            ))
-            connection.execute(text(
-                "CREATE INDEX ix_reaction_role_messages_guild_id "
-                "ON reaction_role_messages (guild_id)"
-            ))
-            connection.execute(text(
-                "CREATE UNIQUE INDEX ix_reaction_role_messages_message_id "
-                "ON reaction_role_messages (message_id)"
-            ))
+            connection.execute(
+                text(
+                    "CREATE TABLE reaction_role_messages ("
+                    "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
+                    "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
+                    "emoji_role_map VARCHAR NOT NULL)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE INDEX ix_reaction_role_messages_guild_id "
+                    "ON reaction_role_messages (guild_id)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE UNIQUE INDEX ix_reaction_role_messages_message_id "
+                    "ON reaction_role_messages (message_id)"
+                )
+            )
             assert _matches_initial_schema(connection)
             _migrate_connection(connection)
             assert "reaction_role_messages" not in inspect(connection).get_table_names()
@@ -153,22 +159,25 @@ def test_nonempty_legacy_reaction_role_table_blocks_baseline_stamp() -> None:
     try:
         with engine.begin() as connection:
             SQLModel.metadata.create_all(connection)
-            connection.execute(text(
-                "CREATE TABLE reaction_role_messages ("
-                "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
-                "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
-                "emoji_role_map VARCHAR NOT NULL)"
-            ))
-            connection.execute(text(
-                "INSERT INTO reaction_role_messages VALUES (1, 2, 3, 4, '{}')"
-            ))
+            connection.execute(
+                text(
+                    "CREATE TABLE reaction_role_messages ("
+                    "id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL, "
+                    "message_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, "
+                    "emoji_role_map VARCHAR NOT NULL)"
+                )
+            )
+            connection.execute(text("INSERT INTO reaction_role_messages VALUES (1, 2, 3, 4, '{}')"))
             with pytest.raises(RuntimeError, match="not a recognized Jersey baseline"):
                 _migrate_connection(connection)
-            assert connection.execute(
-                text("SELECT COUNT(*) FROM reaction_role_messages")
-            ).scalar_one() == 1
+            assert (
+                connection.execute(text("SELECT COUNT(*) FROM reaction_role_messages")).scalar_one()
+                == 1
+            )
     finally:
         engine.dispose()
+
+
 
 def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
     engine = create_engine("sqlite://")

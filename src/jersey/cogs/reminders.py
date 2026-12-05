@@ -117,7 +117,8 @@ async def _claim_due_reminder_ids(
         update(Reminder)
         .where(
             col(Reminder.delivery_attempts) >= 8,
-            (col(Reminder.delivery_lease_until).is_(None)) | (col(Reminder.delivery_lease_until) <= now),
+            (col(Reminder.delivery_lease_until).is_(None))
+            | (col(Reminder.delivery_lease_until) <= now),
             col(Reminder.delivery_failed).is_(False),
         )
         .values(
@@ -132,7 +133,8 @@ async def _claim_due_reminder_ids(
         .where(
             col(Reminder.remind_at) <= now,
             (col(Reminder.next_attempt_at).is_(None)) | (col(Reminder.next_attempt_at) <= now),
-            (col(Reminder.delivery_lease_until).is_(None)) | (col(Reminder.delivery_lease_until) <= now),
+            (col(Reminder.delivery_lease_until).is_(None))
+            | (col(Reminder.delivery_lease_until) <= now),
             col(Reminder.delivery_attempts) < 8,
             col(Reminder.delivery_failed).is_(False),
         )
@@ -143,7 +145,8 @@ async def _claim_due_reminder_ids(
         update(Reminder)
         .where(
             col(Reminder.id).in_(due_ids),
-            (col(Reminder.delivery_lease_until).is_(None)) | (col(Reminder.delivery_lease_until) <= now),
+            (col(Reminder.delivery_lease_until).is_(None))
+            | (col(Reminder.delivery_lease_until) <= now),
             col(Reminder.delivery_failed).is_(False),
         )
         .values(

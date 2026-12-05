@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from jersey.permissions import is_guild_owner
+from jersey.permissions import is_guild_admin, is_guild_owner
 from jersey.utils.embeds import create_embed, send_embed
 
 if TYPE_CHECKING:
@@ -26,10 +26,8 @@ class OwnerCommandsCog(commands.Cog):
     @app_commands.command(name="help", description="Показать справку по командам Jersey")
     async def help(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
-        is_owner = guild is not None and interaction.user.id == guild.owner_id
-        is_admin = isinstance(interaction.user, discord.Member) and (
-            interaction.user.guild_permissions.administrator
-        )
+        is_owner = is_guild_owner(interaction)
+        is_admin = is_guild_admin(interaction)
         embed = create_embed(
             title="Jersey — справка",
             description="Команды, доступные тебе на этом сервере.",
@@ -103,16 +101,17 @@ class OwnerCommandsCog(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     async def status(self, interaction: discord.Interaction) -> None:
         # This is a guild-scoped health view, not application-wide process control.
-        if not is_guild_owner(interaction):
+        guild = interaction.guild
+        if guild is None or not is_guild_owner(interaction):
             await send_embed(interaction, self.bot, "Эта команда доступна владельцу сервера.")
             return
         latency = round(self.bot.latency * 1000, 2)
         guilds = 1
-        users = interaction.guild.member_count or 0
+        users = guild.member_count or 0
         embed = create_embed(
             title="📊 Статус Jersey",
             description="Системная информация и статистика бота.",
-            guild=interaction.guild,
+            guild=guild,
             bot=self.bot,
         )
         embed.add_field(name="Задержка (Ping)", value=f"`{latency} ms`", inline=True)

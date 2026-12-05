@@ -37,7 +37,9 @@ Add these ordinary Environment variables (not Secrets):
 | `DISCORD_TEST_GUILD_ID` | ID of a dedicated test Discord server where the test bot is installed |
 | `INTEGRATION_REDDIT_SUBREDDIT` | A public subreddit name used for a read-only RSS request |
 
-To add a secret: **GitHub Repository → Settings → Secrets and variables → Actions → Environments → integration → Add secret**. Add environment variables in the same Environment's Variables section.
+To add an environment secret: **GitHub Repository → Settings → Environments → integration → Add secret**. Add ordinary environment variables in the same Environment's Variables section.
+
+The repository-level path requested for general repository secrets is **GitHub Repository → Settings → Secrets and variables → Actions → New repository secret**. This integration workflow intentionally reads environment-level secrets instead, so test credentials are not exposed to unrelated workflows. Do not duplicate them at repository level.
 
 For a production deployment, use host-side environment configuration or a separate protected `production` Environment. Never reuse production credentials in the `integration` Environment. Repository-level secrets are available to every eligible workflow in the repository; environment-level secrets are narrower and can require reviewer approval. This repository's normal CI does not receive either secret.
 

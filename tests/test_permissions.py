@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import cast
+
+import discord
 
 import pytest
 
@@ -14,12 +17,12 @@ from jersey.permissions import (
 )
 
 
-def actor(user_id: int, *, administrator: bool = False, guild_owner_id: int = 100):
+def actor(\n    user_id: int, *, administrator: bool = False, guild_owner_id: int = 100\n) -> discord.Interaction:
     member = SimpleNamespace(
         id=user_id, guild_permissions=SimpleNamespace(administrator=administrator)
     )
     guild = SimpleNamespace(owner_id=guild_owner_id)
-    return SimpleNamespace(user=member, guild=guild)
+    return cast(discord.Interaction, SimpleNamespace(user=member, guild=guild))
 
 
 @pytest.mark.parametrize(
@@ -52,7 +55,7 @@ def test_ordinary_member_cannot_manage_guild() -> None:
     "check", [is_guild_owner, is_guild_admin, can_manage_roles, can_manage_reddit, can_manage_voice]
 )
 def test_guild_checks_reject_missing_guild_context(check) -> None:
-    interaction = SimpleNamespace(user=SimpleNamespace(id=100), guild=None)
+    interaction = cast(\n        discord.Interaction, SimpleNamespace(user=SimpleNamespace(id=100), guild=None)\n    )
     assert not check(interaction)
 
 

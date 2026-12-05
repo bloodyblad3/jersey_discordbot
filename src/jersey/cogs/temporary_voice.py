@@ -20,6 +20,8 @@ from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_bool_map
 
 log = logging.getLogger(__name__)
+
+
 class _CreateLockEntry:
     def __init__(self) -> None:
         self.lock = asyncio.Lock()

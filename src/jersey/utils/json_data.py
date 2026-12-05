@@ -30,7 +30,6 @@ def load_json_bool_map(raw: str | None) -> dict[str, bool]:
     }
 
 
-
 def load_json_string_list(
     raw: str | None,
     *,

@@ -210,3 +210,31 @@ async def test_temporary_voice_creation_locks_serialize_and_release_registry() -
     await asyncio.gather(*(worker() for _ in range(8)))
     assert maximum_active == 1
     assert _CREATE_LOCKS == {}
+
+
+@pytest.mark.asyncio
+async def test_voice_member_select_rejects_non_owner_callback() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from jersey.cogs.temporary_voice import (
+        VoiceMemberSelect,
+        VoiceMemberSelectView,
+        VoiceSettingsView,
+    )
+
+    settings = VoiceSettingsView(bot=None, owner_id=100)
+    view = VoiceMemberSelectView(settings, allow=True)
+    interaction = SimpleNamespace(
+        user=SimpleNamespace(id=400),
+        response=SimpleNamespace(send_message=AsyncMock()),
+    )
+
+    assert not await view.interaction_check(interaction)
+    select = next(item for item in view.children if isinstance(item, VoiceMemberSelect))
+    await select.callback(interaction)
+    assert interaction.response.send_message.await_count == 2
+    assert all(
+        call.kwargs.get("ephemeral") is True
+        for call in interaction.response.send_message.await_args_list
+    )

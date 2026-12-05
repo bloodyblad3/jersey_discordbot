@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, cast
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import pytest
 from discord import app_commands
@@ -172,7 +172,7 @@ async def test_expired_reminder_lease_can_be_reclaimed(tmp_path) -> None:
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'reminders.sqlite3'}")
     async with engine.begin() as connection:
-        await connection.run_sync(Reminder.__table__.create)
+        await connection.run_sync(cast(Any, Reminder).__table__.create)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     now = datetime.now(UTC)
     async with factory() as session:

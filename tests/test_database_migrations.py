@@ -274,3 +274,14 @@ def test_partially_added_reminder_columns_are_not_mistaken_for_legacy_baseline()
             assert not _matches_initial_schema(connection)
     finally:
         engine.dispose()
+
+
+def test_unknown_legacy_index_is_not_accepted_as_initial_schema() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            _create_legacy_baseline(connection)
+            connection.execute(text("CREATE INDEX ix_unexpected_reminder_title ON reminders(title)"))
+            assert not _matches_initial_schema(connection)
+    finally:
+        engine.dispose()

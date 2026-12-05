@@ -228,22 +228,20 @@ async def test_voice_member_select_rejects_non_owner_callback() -> None:
 
     settings = VoiceSettingsView(bot=cast(commands.Bot, None), owner_id=100)
     view = VoiceMemberSelectView(settings, allow=True)
+    send_message = AsyncMock()
     interaction = cast(
         discord.Interaction,
         SimpleNamespace(
             user=SimpleNamespace(id=400),
-            response=SimpleNamespace(send_message=AsyncMock()),
+            response=SimpleNamespace(send_message=send_message),
         ),
     )
 
     assert not await view.interaction_check(interaction)
     select = next(item for item in view.children if isinstance(item, VoiceMemberSelect))
     await select.callback(interaction)
-    assert interaction.response.send_message.await_count == 2
-    assert all(
-        call.kwargs.get("ephemeral") is True
-        for call in interaction.response.send_message.await_args_list
-    )
+    assert send_message.await_count == 2
+    assert all(call.kwargs.get("ephemeral") is True for call in send_message.await_args_list)
 
 
 @pytest.mark.asyncio
@@ -255,14 +253,15 @@ async def test_voice_settings_and_modals_reject_non_owner() -> None:
     )
 
     settings = VoiceSettingsView(bot=cast(commands.Bot, None), owner_id=100)
+    send_message = AsyncMock()
     interaction = cast(
         discord.Interaction,
         SimpleNamespace(
             user=SimpleNamespace(id=400),
-            response=SimpleNamespace(send_message=AsyncMock()),
+            response=SimpleNamespace(send_message=send_message),
         ),
     )
     assert not await settings.interaction_check(interaction)
     await VoiceRenameModal(settings, "room").on_submit(interaction)
     await VoiceLimitModal(settings, 2).on_submit(interaction)
-    assert interaction.response.send_message.await_count == 3
+    assert send_message.await_count == 3

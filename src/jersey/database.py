@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, inspect
+from sqlalchemy import Connection, UniqueConstraint, inspect
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -64,7 +64,7 @@ def _matches_initial_schema(connection: Connection) -> bool:
                 True,
             )
             for constraint in table.constraints
-            if constraint.__class__.__name__ == "UniqueConstraint"
+            if isinstance(constraint, UniqueConstraint)
         )
         actual_indexes = {
             (tuple(index.get("column_names") or ()), bool(index.get("unique")))

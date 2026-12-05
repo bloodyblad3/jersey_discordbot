@@ -10,6 +10,12 @@ services:
     restart: "on-failure:5"
     init: true
     stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-m", "jersey.healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     init: true
     stop_grace_period: 30s
     env_file:

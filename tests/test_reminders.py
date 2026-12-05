@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import asyncio
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from discord import app_commands
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 import jersey.cogs.reminders
 
@@ -111,3 +114,106 @@ def test_reminder_design_uses_jersey_systems_branding() -> None:
     source = Path(jersey.cogs.reminders.__file__).read_text()
     assert "Jersey • Systems" in source
     assert "Твои напоминания" in source
+
+
+@pytest.mark.asyncio
+async def test_due_reminder_claims_are_atomic_across_workers(tmp_path) -> None:
+    from jersey.cogs.reminders import _claim_due_reminder_ids
+    from jersey.models import Reminder
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'reminders.sqlite3'}")
+    async with engine.begin() as connection:
+        await connection.run_sync(Reminder.__table__.create)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    now = datetime.now(UTC)
+    async with factory() as session:
+        session.add_all(
+            [
+                Reminder(
+                    guild_id=1,
+                    channel_id=2,
+                    user_id=index,
+                    title=f"Reminder {index}",
+                    remind_at=now - timedelta(seconds=1),
+                    timezone="UTC",
+                    local_datetime=now.isoformat(timespec="minutes"),
+                )
+                for index in range(3)
+            ]
+        )
+        await session.commit()
+
+    async def claim(worker: int) -> list[int]:
+        async with factory() as session:
+            return await _claim_due_reminder_ids(
+                session,
+                now=now,
+                lease_token=f"worker-{worker}",
+                lease_until=now + timedelta(minutes=5),
+                batch_size=2,
+            )
+
+    try:
+        batches = await asyncio.gather(claim(1), claim(2))
+        claimed_ids = [reminder_id for batch in batches for reminder_id in batch]
+        assert len(claimed_ids) == 3
+        assert len(set(claimed_ids)) == 3
+        assert await claim(3) == []
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_expired_reminder_lease_can_be_reclaimed(tmp_path) -> None:
+    from jersey.cogs.reminders import _claim_due_reminder_ids
+    from jersey.models import Reminder
+    from sqlmodel import select
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'reminders.sqlite3'}")
+    async with engine.begin() as connection:
+        await connection.run_sync(Reminder.__table__.create)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    now = datetime.now(UTC)
+    async with factory() as session:
+        session.add(
+            Reminder(
+                guild_id=1,
+                channel_id=2,
+                user_id=3,
+                title="Recover me",
+                remind_at=now - timedelta(seconds=1),
+                timezone="UTC",
+                local_datetime=now.isoformat(timespec="minutes"),
+            )
+        )
+        await session.commit()
+
+    try:
+        async with factory() as session:
+            first = await _claim_due_reminder_ids(
+                session,
+                now=now,
+                lease_token="worker-before-crash",
+                lease_until=now + timedelta(minutes=5),
+            )
+        async with factory() as session:
+            reminder = (await session.exec(select(Reminder))).first()
+            assert reminder is not None
+            reminder.delivery_lease_until = now - timedelta(seconds=1)
+            session.add(reminder)
+            await session.commit()
+        async with factory() as session:
+            recovered = await _claim_due_reminder_ids(
+                session,
+                now=now,
+                lease_token="worker-after-crash",
+                lease_until=now + timedelta(minutes=5),
+            )
+        assert recovered == first
+        async with factory() as session:
+            reminder = (await session.exec(select(Reminder))).first()
+            assert reminder is not None
+            assert reminder.delivery_lease_token == "worker-after-crash"
+            assert reminder.delivery_attempts == 2
+    finally:
+        await engine.dispose()

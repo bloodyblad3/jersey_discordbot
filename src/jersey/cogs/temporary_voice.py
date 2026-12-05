@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import discord
@@ -18,11 +20,35 @@ from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_bool_map
 
 log = logging.getLogger(__name__)
-_CREATE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
+class _CreateLockEntry:
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.users = 0
 
 
-def _create_lock(guild_id: int, member_id: int) -> asyncio.Lock:
-    return _CREATE_LOCKS.setdefault((guild_id, member_id), asyncio.Lock())
+_CREATE_LOCKS: dict[tuple[int, int], _CreateLockEntry] = {}
+
+
+@asynccontextmanager
+async def _create_lock(guild_id: int, member_id: int) -> AsyncIterator[None]:
+    """Serialize room creation and discard idle keyed locks without racing waiters."""
+    key = (guild_id, member_id)
+    entry = _CREATE_LOCKS.get(key)
+    if entry is None:
+        entry = _CreateLockEntry()
+        _CREATE_LOCKS[key] = entry
+    entry.users += 1
+    acquired = False
+    try:
+        await entry.lock.acquire()
+        acquired = True
+        yield
+    finally:
+        if acquired:
+            entry.lock.release()
+        entry.users -= 1
+        if entry.users == 0 and _CREATE_LOCKS.get(key) is entry:
+            _CREATE_LOCKS.pop(key, None)
 
 
 def _voice_embed(title: str, description: str) -> discord.Embed:

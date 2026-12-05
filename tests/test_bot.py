@@ -7,6 +7,7 @@ from jersey.cogs.commands.owner import OwnerCommandsCog
 from jersey.cogs.commands.reddit import RedditCommandsCog
 from jersey.cogs.commands.roles import RolesCommandsCog
 from jersey.cogs.reddit import RedditCog
+from jersey.cogs.reminders import RemindersCog
 
 
 def _group(
@@ -136,8 +137,6 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
 
 def test_reminder_and_poll_parameters_have_plain_language_hints() -> None:
     from jersey.cogs.polls import PollsCog
-from jersey.cogs.reminders import RemindersCog
-    from jersey.cogs.reminders import RemindersCog
 
     remind = _group(RemindersCog.__cog_app_commands__, "remind")
     reminder_create = next(command for command in remind.commands if command.name == "create")

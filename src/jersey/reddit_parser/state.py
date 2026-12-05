@@ -269,15 +269,14 @@ class RedditStateStore:
             if not rows:
                 return []
             sequences = [int(row["sequence"]) for row in rows]
-            placeholders = ",".join("?" for _ in sequences)
-            connection.execute(
-                f"""
+            connection.executemany(
+                """
                 UPDATE reddit_post_queue
                 SET status = 'leased', claim_token = ?, lease_until = ?,
                     attempts = attempts + 1, available_at = NULL
-                WHERE sequence IN ({placeholders})
+                WHERE sequence = ?
                 """,
-                (token, lease_until, *sequences),
+                [(token, lease_until, sequence) for sequence in sequences],
             )
             claimed: list[dict[str, Any]] = []
             for row in rows:

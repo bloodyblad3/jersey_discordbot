@@ -10,8 +10,8 @@ from sqlmodel import select
 
 from jersey.cogs.community import GameRoleView, _role_options
 from jersey.database import get_session
-from jersey.permissions import is_guild_admin
 from jersey.models import GameRolePanel, GuildJoinRole
+from jersey.permissions import is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)

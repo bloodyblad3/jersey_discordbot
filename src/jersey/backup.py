@@ -65,7 +65,7 @@ def backup_database(
     )
     os.close(descriptor)
     temporary = Path(temporary_name)
-    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     destination = directory / f"jersey-{timestamp}.sqlite3"
     try:
         _copy_database(source, temporary)

@@ -13,6 +13,7 @@ from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom, VoicePreferences
+from jersey.permissions import is_guild_owner
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_bool_map
 
@@ -904,7 +905,7 @@ class TemporaryVoiceCog(commands.Cog):
         default_limit: app_commands.Range[int, 0, 99] = 0,
     ) -> None:
         guild = interaction.guild
-        if guild is None or interaction.user.id != guild.owner_id:
+        if guild is None or not is_guild_owner(interaction):
             await send_embed(
                 interaction,
                 self.bot,

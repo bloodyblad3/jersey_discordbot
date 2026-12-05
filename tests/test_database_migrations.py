@@ -111,7 +111,7 @@ def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
                 text(
                     "INSERT INTO reddit_feeds "
                     "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
-                    "VALUES (1, 'example', 11, '[]', '2026-01-01 00:00:00')"
+                    "VALUES (1, 'https://www.reddit.com/r/Example/', 11, '[]', '2026-01-01 00:00:00')"
                 )
             )
         with pytest.raises(RuntimeError, match="duplicate Reddit feed keys"):

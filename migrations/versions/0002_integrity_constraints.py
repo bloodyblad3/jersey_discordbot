@@ -14,6 +14,12 @@ down_revision = "0001_initial"
 branch_labels = None
 depends_on = None
 
+_NORMALIZED_SUBREDDIT = (
+    "trim(trim(replace(replace(replace(replace(replace({_NORMALIZED_SUBREDDIT}, "
+    "'https://www.reddit.com/r/', ''), 'https://reddit.com/r/', ''), "
+    "'http://www.reddit.com/r/', ''), 'http://reddit.com/r/', ''), 'r/', ''), '/'))"
+)
+
 
 def _assert_no_conflicts(sql: str, description: str) -> None:
     count = op.get_bind().execute(sa.text(sql)).scalar_one()
@@ -26,22 +32,22 @@ def _assert_no_conflicts(sql: str, description: str) -> None:
 
 def upgrade() -> None:
     _assert_no_conflicts(
-        """
+        f"""
         SELECT COUNT(*) FROM (
-            SELECT guild_id, lower(trim(subreddit))
+            SELECT guild_id, {_NORMALIZED_SUBREDDIT}
             FROM reddit_feeds
-            GROUP BY guild_id, lower(trim(subreddit))
+            GROUP BY guild_id, {_NORMALIZED_SUBREDDIT}
             HAVING COUNT(*) > 1
         )
         """,
         "duplicate Reddit feed keys",
     )
     _assert_no_conflicts(
-        """
+        f"""
         SELECT COUNT(*) FROM (
-            SELECT guild_id, lower(trim(subreddit)), post_id
+            SELECT guild_id, {_NORMALIZED_SUBREDDIT}, post_id
             FROM reddit_deliveries
-            GROUP BY guild_id, lower(trim(subreddit)), post_id
+            GROUP BY guild_id, {_NORMALIZED_SUBREDDIT}, post_id
             HAVING COUNT(*) > 1
         )
         """,
@@ -80,13 +86,13 @@ def upgrade() -> None:
     op.create_index(
         "uq_reddit_feed_guild_subreddit_norm",
         "reddit_feeds",
-        ["guild_id", sa.text("lower(trim(subreddit))")],
+        ["guild_id", sa.text(_NORMALIZED_SUBREDDIT)],
         unique=True,
     )
     op.create_index(
         "uq_reddit_delivery_normalized",
         "reddit_deliveries",
-        ["guild_id", sa.text("lower(trim(subreddit))"), "post_id"],
+        ["guild_id", sa.text(_NORMALIZED_SUBREDDIT), "post_id"],
         unique=True,
     )
     op.create_index(

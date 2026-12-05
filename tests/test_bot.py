@@ -7,8 +7,9 @@ from jersey.bot import EXTENSIONS, JerseyBot
 from jersey.cogs.commands.owner import OwnerCommandsCog
 from jersey.cogs.commands.reddit import RedditCommandsCog
 from jersey.cogs.commands.roles import RolesCommandsCog
-from jersey.cogs.reminders import RemindersCog
+from jersey.cogs.polls import PollsCog
 from jersey.cogs.reddit import RedditCog
+from jersey.cogs.reminders import RemindersCog
 
 
 def _group(

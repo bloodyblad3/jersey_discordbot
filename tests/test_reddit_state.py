@@ -107,9 +107,7 @@ def test_expired_lease_can_be_reclaimed_after_worker_crash(tmp_path) -> None:
     store.enqueue("42:example", post())
     first_claim = store.claim_pending(lease_seconds=1)
     with sqlite3.connect(database) as connection:
-        connection.execute(
-            "UPDATE reddit_post_queue SET lease_until = '2000-01-01T00:00:00+00:00'"
-        )
+        connection.execute("UPDATE reddit_post_queue SET lease_until = '2000-01-01T00:00:00+00:00'")
     recovered = store.claim_pending()
     assert len(recovered) == 1
     assert recovered[0]["claim_token"] != first_claim[0]["claim_token"]

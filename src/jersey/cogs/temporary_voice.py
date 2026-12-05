@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import select
 
 from jersey.database import get_session
@@ -334,6 +334,30 @@ class VoiceHomeView(discord.ui.View):
                         "Комната уже создана другим запросом. Открой панель ещё раз, "
                         "чтобы перейти к существующей комнате."
                     ),
+                    embed=None,
+                    view=self,
+                )
+                return
+            except SQLAlchemyError:
+                log.exception("Could not persist temporary voice room for member %s", member.id)
+                if channel is not None:
+                    try:
+                        await channel.delete(reason="Temporary voice room persistence failed")
+                    except discord.HTTPException:
+                        log.exception("Could not remove unpersisted temporary room %s", channel.id)
+                    async with get_session() as session:
+                        stored = (
+                            await session.exec(
+                                select(TemporaryVoiceRoom).where(
+                                    TemporaryVoiceRoom.channel_id == channel.id
+                                )
+                            )
+                        ).first()
+                        if stored is not None:
+                            await session.delete(stored)
+                            await session.commit()
+                await interaction.edit_original_response(
+                    content="Не удалось сохранить комнату. Попробуй ещё раз позже.",
                     embed=None,
                     view=self,
                 )

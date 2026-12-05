@@ -64,7 +64,7 @@ class OwnerCommandsCog(commands.Cog):
             embed.add_field(
                 name="Владелец сервера",
                 value=(
-                    "`/voice_setup` · выбрать категорию временных комнат\n"
+                    "`/voice setup` · выбрать категорию временных комнат\n"
                     "`/bot ping`, `/bot status`, `/bot restart`, `/bot shutdown` · управление ботом"
                 ),
                 inline=False,

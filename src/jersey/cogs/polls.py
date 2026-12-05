@@ -300,6 +300,13 @@ class PollsCog(commands.Cog):
 
     @poll.command(name="create", description="Создать настраиваемое голосование")
     @app_commands.guild_only()
+    @app_commands.describe(
+        title="Короткий заголовок вопроса, например: Какую игру запускаем?",
+        options="Варианты через |, например: Dota 2 | Deadlock | Другой вариант",
+        channel="Текстовый канал, куда будет опубликовано голосование",
+        duration_hours="Сколько часов идёт голосование; 0 — без срока",
+        allow_multiple="Разрешить участникам выбрать несколько вариантов",
+    )
     async def create_poll(
         self,
         interaction: discord.Interaction,
@@ -424,6 +431,7 @@ class PollsCog(commands.Cog):
 
     @poll.command(name="close", description="Завершить своё голосование досрочно")
     @app_commands.guild_only()
+    @app_commands.describe(poll_id="ID твоего голосования из сообщения о создании")
     async def close_poll(self, interaction: discord.Interaction, poll_id: int) -> None:
         guild = interaction.guild
         if guild is None:

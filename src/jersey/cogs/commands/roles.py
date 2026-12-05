@@ -22,11 +22,7 @@ def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> s
 
 class RolesCommandsCog(commands.Cog):
     roles = app_commands.Group(name="roles", description="Панели и управление ролями")
-    panel = app_commands.Group(
-        name="panel",
-        description="Создавать панели выдачи ролей",
-        parent=roles,
-    )
+    create = app_commands.Group(name="create", description="Создать сообщение или Embed")
     game = app_commands.Group(
         name="game",
         description="Управлять игровыми ролями",
@@ -64,7 +60,7 @@ class RolesCommandsCog(commands.Cog):
                 )
             ).first()
 
-    @panel.command(name="create", description="Создать Embed-сообщение")
+    @create.command(name="embed", description="Создать и опубликовать Embed-сообщение")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
@@ -143,7 +139,7 @@ class RolesCommandsCog(commands.Cog):
             await send_embed(
                 interaction,
                 self.bot,
-                "Сообщение не найдено. Сначала создайте Embed через /roles panel create.",
+                "Сообщение не найдено. Сначала создайте Embed через /create embed.",
             )
             return
 
@@ -331,8 +327,8 @@ class RolesCommandsCog(commands.Cog):
 
     @roles.command(name="give", description="Выдать роль участнику вручную")
     @app_commands.guild_only()
-    @app_commands.default_permissions(manage_roles=True)
-    @app_commands.checks.has_permissions(manage_roles=True)
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
     async def give_role(
         self,
         interaction: discord.Interaction,

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from jersey.permissions import (
+    can_manage_bot,
     can_manage_reddit,
     can_manage_roles,
     can_manage_voice,
@@ -47,3 +48,9 @@ def test_ordinary_member_cannot_manage_guild() -> None:
 def test_guild_checks_reject_missing_guild_context(check) -> None:
     interaction = SimpleNamespace(user=SimpleNamespace(id=100), guild=None)
     assert not check(interaction)
+
+
+def test_only_guild_owner_can_manage_guild_scoped_bot_settings() -> None:
+    assert can_manage_bot(actor(100))
+    assert not can_manage_bot(actor(200))
+    assert not can_manage_bot(actor(300, administrator=True))

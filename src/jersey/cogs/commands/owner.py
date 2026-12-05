@@ -66,8 +66,14 @@ class OwnerCommandsCog(commands.Cog):
                 name="Владелец сервера",
                 value=(
                     "`/voice setup` · выбрать категорию временных комнат\n"
-                    "`/bot ping`, `/bot status`, `/bot restart`, `/bot shutdown` · управление ботом"
+                    "`/bot ping`, `/bot status` · состояние бота на этом сервере"
                 ),
+                inline=False,
+            )
+        if await self.bot.is_owner(interaction.user):
+            embed.add_field(
+                name="Владелец Discord-приложения",
+                value="`/bot restart`, `/bot shutdown` · глобальное управление процессом",
                 inline=False,
             )
         embed.set_footer(text="Jersey • Systems  ·  Доступность команд зависит от твоих прав")

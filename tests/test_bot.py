@@ -118,6 +118,11 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
         for command in reddit.commands
     )
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
+    give = _command(roles, "give")
+    assert can_manage_roles in give.checks
+    create = _group(RolesCommandsCog.__cog_app_commands__, "create")
+    create_embed = _command(create, "embed")
+    assert can_manage_roles in create_embed.checks
     for group in roles.commands:
         if isinstance(group, app_commands.Group):
             assert all(

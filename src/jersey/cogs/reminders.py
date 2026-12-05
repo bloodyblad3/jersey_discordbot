@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import calendar
 import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from sqlmodel import col, select
+from sqlmodel import col, select, update
 
 from jersey.database import get_session
 from jersey.models import Reminder
@@ -99,6 +100,49 @@ def next_yearly_occurrence(local_value: datetime, timezone_name: str) -> tuple[d
     if due.astimezone(zone).replace(tzinfo=None) != next_local:
         raise ValueError("Это местное время не существует из-за перехода на летнее время.")
     return due, next_local
+
+
+async def _claim_due_reminder_ids(
+    session,
+    *,
+    now: datetime,
+    lease_token: str,
+    lease_until: datetime,
+    batch_size: int = 50,
+) -> list[int]:
+    """Atomically claim a bounded set of due reminders for one worker."""
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    due_ids = (
+        select(Reminder.id)
+        .where(
+            Reminder.remind_at <= now,
+            (Reminder.next_attempt_at.is_(None)) | (Reminder.next_attempt_at <= now),
+            (Reminder.delivery_lease_until.is_(None))
+            | (Reminder.delivery_lease_until <= now),
+            Reminder.delivery_failed.is_(False),
+        )
+        .order_by(col(Reminder.remind_at))
+        .limit(min(batch_size, 100))
+    )
+    statement = (
+        update(Reminder)
+        .where(
+            Reminder.id.in_(due_ids),
+            (Reminder.delivery_lease_until.is_(None))
+            | (Reminder.delivery_lease_until <= now),
+            Reminder.delivery_failed.is_(False),
+        )
+        .values(
+            delivery_lease_token=lease_token,
+            delivery_lease_until=lease_until,
+        )
+        .returning(Reminder.id)
+    )
+    result = await session.exec(statement)
+    claimed_ids = [int(reminder_id) for reminder_id in result.all()]
+    await session.commit()
+    return claimed_ids
 
 
 class RemindersCog(commands.Cog):
@@ -207,6 +251,7 @@ class RemindersCog(commands.Cog):
                 f"**#{reminder.id}  ·  {discord.utils.escape_markdown(reminder.title)}**\n"
                 f"🗓️ <t:{timestamp}:F>  ·  <t:{timestamp}:R>{repeat}\n"
                 f"📍 <#{reminder.channel_id}>"
+                + ("\n⚠️ Не удалось доставить после нескольких попыток" if reminder.delivery_failed else "")
             )
         embed = create_embed(
             title="⏰  Твои напоминания",
@@ -250,23 +295,28 @@ class RemindersCog(commands.Cog):
     @tasks.loop(seconds=30)
     async def dispatch_due_reminders(self) -> None:
         now = datetime.now(UTC)
+        lease_token = uuid.uuid4().hex
+        lease_until = now + timedelta(minutes=5)
         async with get_session() as session:
-            due = (
-                await session.exec(
-                    select(Reminder)
-                    .where(Reminder.remind_at <= now)
-                    .order_by(col(Reminder.remind_at))
-                    .limit(50)
-                )
-            ).all()
-            reminder_ids = [reminder.id for reminder in due if reminder.id is not None]
+            reminder_ids = await _claim_due_reminder_ids(
+                session,
+                now=now,
+                lease_token=lease_token,
+                lease_until=lease_until,
+                batch_size=50,
+            )
         for reminder_id in reminder_ids:
-            await self._dispatch_one(reminder_id)
+            await self._dispatch_one(reminder_id, lease_token)
 
-    async def _dispatch_one(self, reminder_id: int) -> None:
+    async def _dispatch_one(self, reminder_id: int, lease_token: str) -> None:
         async with get_session() as session:
             reminder = (
-                await session.exec(select(Reminder).where(Reminder.id == reminder_id))
+                await session.exec(
+                    select(Reminder).where(
+                        Reminder.id == reminder_id,
+                        Reminder.delivery_lease_token == lease_token,
+                    )
+                )
             ).first()
             if reminder is None:
                 return
@@ -282,15 +332,15 @@ class RemindersCog(commands.Cog):
             try:
                 channel = await self.bot.fetch_channel(channel_id)
             except discord.NotFound:
-                await self._delete_reminder(reminder_id)
+                await self._delete_reminder(reminder_id, lease_token)
                 log.warning("Removed reminder %s because its channel no longer exists", reminder_id)
                 return
             except discord.Forbidden:
-                await self._retry_reminder(reminder_id)
+                await self._retry_reminder(reminder_id, lease_token)
                 return
             except discord.HTTPException:
                 log.exception("Could not fetch reminder channel %s", channel_id)
-                await self._retry_reminder(reminder_id)
+                await self._retry_reminder(reminder_id, lease_token)
                 return
 
         embed = create_embed(
@@ -304,7 +354,7 @@ class RemindersCog(commands.Cog):
         try:
             send = getattr(channel, "send", None)
             if send is None:
-                await self._delete_reminder(reminder_id)
+                await self._delete_reminder(reminder_id, lease_token)
                 return
             await send(
                 content=f"<@{user_id}>",
@@ -312,11 +362,11 @@ class RemindersCog(commands.Cog):
                 allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),
             )
         except discord.NotFound:
-            await self._delete_reminder(reminder_id)
+            await self._delete_reminder(reminder_id, lease_token)
             return
         except (discord.Forbidden, discord.HTTPException):
             log.exception("Could not deliver reminder %s", reminder_id)
-            await self._retry_reminder(reminder_id)
+            await self._retry_reminder(reminder_id, lease_token)
             return
 
         if repeat_yearly:
@@ -324,39 +374,73 @@ class RemindersCog(commands.Cog):
                 next_due, next_local = next_yearly_occurrence(local_value, timezone_name)
             except (ValueError, ZoneInfoNotFoundError):
                 log.exception("Could not calculate next yearly reminder %s", reminder_id)
-                await self._delete_reminder(reminder_id)
+                await self._delete_reminder(reminder_id, lease_token)
                 return
             async with get_session() as session:
                 reminder = (
-                    await session.exec(select(Reminder).where(Reminder.id == reminder_id))
+                    await session.exec(
+                        select(Reminder).where(
+                            Reminder.id == reminder_id,
+                            Reminder.delivery_lease_token == lease_token,
+                        )
+                    )
                 ).first()
                 if reminder is not None:
                     reminder.remind_at = next_due
                     reminder.local_datetime = next_local.isoformat(timespec="minutes")
+                    reminder.delivery_lease_token = None
+                    reminder.delivery_lease_until = None
+                    reminder.next_attempt_at = None
+                    reminder.delivery_attempts = 0
+                    reminder.delivery_failed = False
                     session.add(reminder)
                     await session.commit()
         else:
-            await self._delete_reminder(reminder_id)
+            await self._delete_reminder(reminder_id, lease_token)
 
-    async def _delete_reminder(self, reminder_id: int) -> None:
+    async def _delete_reminder(self, reminder_id: int, lease_token: str) -> None:
         async with get_session() as session:
             reminder = (
-                await session.exec(select(Reminder).where(Reminder.id == reminder_id))
+                await session.exec(
+                    select(Reminder).where(
+                        Reminder.id == reminder_id,
+                        Reminder.delivery_lease_token == lease_token,
+                    )
+                )
             ).first()
             if reminder is not None:
                 await session.delete(reminder)
                 await session.commit()
 
-    async def _retry_reminder(self, reminder_id: int) -> None:
-        retry_at = datetime.now(UTC) + timedelta(minutes=5)
+    async def _retry_reminder(self, reminder_id: int, lease_token: str) -> None:
+        now = datetime.now(UTC)
         async with get_session() as session:
             reminder = (
-                await session.exec(select(Reminder).where(Reminder.id == reminder_id))
+                await session.exec(
+                    select(Reminder).where(
+                        Reminder.id == reminder_id,
+                        Reminder.delivery_lease_token == lease_token,
+                    )
+                )
             ).first()
-            if reminder is not None:
-                reminder.remind_at = retry_at
-                session.add(reminder)
-                await session.commit()
+            if reminder is None:
+                return
+            attempts = reminder.delivery_attempts + 1
+            reminder.delivery_attempts = attempts
+            reminder.delivery_lease_token = None
+            reminder.delivery_lease_until = None
+            if attempts >= 8:
+                reminder.delivery_failed = True
+                reminder.next_attempt_at = None
+                log.error(
+                    "Reminder %s exhausted delivery retries and was retained for manual review",
+                    reminder_id,
+                )
+            else:
+                delay = min(30 * (2 ** (attempts - 1)), 3600)
+                reminder.next_attempt_at = now + timedelta(seconds=delay)
+            session.add(reminder)
+            await session.commit()
 
     @dispatch_due_reminders.before_loop
     async def before_dispatch_due_reminders(self) -> None:

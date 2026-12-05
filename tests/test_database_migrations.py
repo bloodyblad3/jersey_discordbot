@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+import logging
+
 import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
@@ -226,3 +229,25 @@ def test_integrity_migration_aborts_on_duplicate_normalized_feeds() -> None:
                 _migrate_connection(connection)
     finally:
         engine.dispose()
+
+
+def test_embedded_migrations_preserve_application_logging() -> None:
+    root_logger = logging.getLogger()
+    original_level = root_logger.level
+    original_handlers = root_logger.handlers[:]
+    test_handler = logging.StreamHandler(io.StringIO())
+    try:
+        root_logger.handlers = [test_handler]
+        root_logger.setLevel(logging.INFO)
+        engine = create_engine("sqlite://")
+        try:
+            with engine.begin() as connection:
+                _migrate_connection(connection)
+        finally:
+            engine.dispose()
+
+        assert root_logger.level == logging.INFO
+        assert root_logger.handlers == [test_handler]
+    finally:
+        root_logger.handlers = original_handlers
+        root_logger.setLevel(original_level)

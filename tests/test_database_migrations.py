@@ -16,12 +16,17 @@ def test_empty_database_receives_initial_alembic_schema() -> None:
             tables = set(inspect(connection).get_table_names())
             assert "alembic_version" in tables
             assert set(SQLModel.metadata.tables).issubset(tables)
-            assert {fk["referred_table"] for fk in inspect(connection).get_foreign_keys("poll_votes")} == {
-                "polls"
-            }
+            assert {
+                fk["referred_table"] for fk in inspect(connection).get_foreign_keys("poll_votes")
+            } == {"polls"}
             index_names = {
                 index["name"]
-                for table in ("reddit_feeds", "reddit_deliveries", "temporary_voice_rooms", "reminders")
+                for table in (
+                    "reddit_feeds",
+                    "reddit_deliveries",
+                    "temporary_voice_rooms",
+                    "reminders",
+                )
                 for index in inspect(connection).get_indexes(table)
             }
             assert "uq_reddit_feed_guild_subreddit_norm" in index_names

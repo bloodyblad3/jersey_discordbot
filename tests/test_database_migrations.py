@@ -178,7 +178,6 @@ def test_nonempty_legacy_reaction_role_table_blocks_baseline_stamp() -> None:
         engine.dispose()
 
 
-
 def test_unrecognized_legacy_schema_fails_closed_and_preserves_rows() -> None:
     engine = create_engine("sqlite://")
     try:

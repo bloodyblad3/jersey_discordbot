@@ -54,7 +54,6 @@ class OwnerCommandsCog(commands.Cog):
                 value=(
                     "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
                     "`/roles game add`, `/roles game remove` · игровые роли\n"
-                    "`/roles reaction add/list/edit/remove` · роли за реакции\n"
                     "`/roles join set/clear` · роль новичка\n"
                     "`/roles give` · выдать роль участнику\n"
                     "`/create embed` · опубликовать Embed-сообщение"

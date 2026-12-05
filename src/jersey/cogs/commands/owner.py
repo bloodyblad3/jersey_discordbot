@@ -38,7 +38,7 @@ class OwnerCommandsCog(commands.Cog):
         embed.add_field(
             name="Для всех участников",
             value=(
-                "`/voice` · открыть меню своей временной комнаты\n"
+                "`/voice panel` · открыть меню своей временной комнаты\n"
                 "`/poll create` · создать голосование\n"
                 "`/poll close` · завершить своё голосование\n"
                 "`/remind create` · создать напоминание\n"

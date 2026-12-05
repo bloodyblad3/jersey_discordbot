@@ -87,11 +87,16 @@ def test_bot_controls_are_server_owner_only() -> None:
         and command.guild_only
         for command in owner.commands
     )
-    source = inspect.getsource(OwnerCommandsCog)
-    assert "is_guild_owner(interaction)" in source
-    assert "await self.bot.is_owner(interaction.user)" in source
-    assert "guilds = 1" in source
-    assert "sum(guild.member_count or 0 for guild in self.bot.guilds)" not in source
+    commands = {command.name: command for command in owner.commands}
+    assert "is_guild_owner(interaction)" in inspect.getsource(commands["ping"].callback)
+    assert "is_guild_owner(interaction)" in inspect.getsource(commands["status"].callback)
+    for name in ("restart", "shutdown"):
+        assert "await self.bot.is_owner(interaction.user)" in inspect.getsource(
+            commands[name].callback
+        )
+    status_source = inspect.getsource(commands["status"].callback)
+    assert "guilds = 1" in status_source
+    assert "sum(guild.member_count or 0 for guild in self.bot.guilds)" not in status_source
 
 
 def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
@@ -135,3 +140,19 @@ def test_reminder_and_poll_parameters_have_plain_language_hints() -> None:
         parameter.name: parameter.description for parameter in poll_create.parameters
     }
     assert "через |" in poll_parameters["options"]
+
+
+def test_poll_and_voice_administration_use_explicit_guild_policy() -> None:
+    import inspect
+
+    from jersey.cogs.polls import PollsCog
+    from jersey.cogs.temporary_voice import TemporaryVoiceCog
+    from jersey.permissions import is_guild_admin, is_guild_owner
+
+    poll = _group(PollsCog.__cog_app_commands__, "poll")
+    poll_list = next(command for command in poll.commands if command.name == "list")
+    assert is_guild_admin in poll_list.checks
+
+    voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
+    setup = next(command for command in voice.commands if command.name == "setup")
+    assert "is_guild_owner(interaction)" in inspect.getsource(setup.callback)

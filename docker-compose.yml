@@ -9,4 +9,4 @@ services:
       - .env
     volumes:
       - ./jersey.db:/app/jersey.db
-      - ./data:/app/data
+      - ./data:/app/data\n      - ./backups:/app/backups

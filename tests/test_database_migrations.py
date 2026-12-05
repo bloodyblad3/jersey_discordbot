@@ -116,7 +116,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
             assert tuple(row) == (10, 30, "[123, 456]")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0002_integrity"
+                == "0003_remove_reaction_roles"
             )
     finally:
         engine.dispose()

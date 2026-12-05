@@ -8,8 +8,8 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlmodel import SQLModel
 
-from jersey.config import settings
 from jersey import models  # noqa: F401
+from jersey.config import settings
 
 config = context.config
 if config.config_file_name is not None:

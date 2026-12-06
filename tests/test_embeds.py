@@ -161,3 +161,29 @@ def test_game_news_embed_keeps_valid_steam_url() -> None:
 
     assert embed.url == "https://store.steampowered.com/news/app/570/view/123"
 
+
+
+def test_game_news_embed_uses_game_art_and_announcement_image() -> None:
+    embed = create_game_news_embed(
+        {
+            "id": "news-3",
+            "app_id": 570,
+            "title": "The Dark Carnival Returns",
+            "content": "A clean announcement summary.",
+            "url": "https://www.dota2.com/news",
+            "image_url": "https://cdn.example.com/news-image.png",
+            "published_at": 1796550000,
+            "feed_label": "Community Announcements",
+        },
+        "Dota 2",
+        None,
+        _fake_bot(),
+    )
+
+    assert embed.thumbnail.url == (
+        "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg"
+    )
+    assert embed.image.url == "https://cdn.example.com/news-image.png"
+    assert embed.description == "A clean announcement summary."
+    assert embed.footer.text == f"{NEWS_FOOTER} • Dota 2"
+    assert [field.name for field in embed.fields] == ["ДАТА ПУБЛИКАЦИИ", "РАЗДЕЛ"]

@@ -383,7 +383,7 @@ class GameNewsDashboardView(discord.ui.View):
             or interaction.user.id != self.owner_id
             or not is_guild_admin(interaction)
         ):
-            await interaction.response.send_message("Доступ к панели запрещён.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Доступ к панели запрещён.", guild=interaction.guild), ephemeral=True)
             return False
         return True
 
@@ -585,7 +585,7 @@ class GameNewsSourcesView(discord.ui.View):
             or interaction.user.id != self.owner_id
             or not is_guild_admin(interaction)
         ):
-            await interaction.response.send_message("Доступ к панели запрещён.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Доступ к панели запрещён.", guild=interaction.guild), ephemeral=True)
             return False
         return True
 
@@ -621,9 +621,7 @@ class GameNewsSourcesView(discord.ui.View):
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
         if source is None or source.guild_id != self.guild_id:
-            await interaction.response.send_message(
-                "Источник больше не существует.", ephemeral=True
-            )
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник больше не существует.", guild=interaction.guild), ephemeral=True)
             return
         role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
         embed = create_embed(
@@ -640,12 +638,12 @@ class GameNewsSourcesView(discord.ui.View):
         if not await self.interaction_check(interaction):
             return
         if self.selected_id is None:
-            await interaction.response.send_message("Сначала выберите источник.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Сначала выберите источник.", guild=interaction.guild), ephemeral=True)
             return
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
             if source is None or source.guild_id != self.guild_id:
-                await interaction.response.send_message("Источник не найден.", ephemeral=True)
+                await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник не найден.", guild=interaction.guild), ephemeral=True)
                 return
             source.enabled = not source.enabled
             session.add(source)
@@ -659,12 +657,12 @@ class GameNewsSourcesView(discord.ui.View):
         if not await self.interaction_check(interaction):
             return
         if self.selected_id is None:
-            await interaction.response.send_message("Сначала выберите источник.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Сначала выберите источник.", guild=interaction.guild), ephemeral=True)
             return
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
             if source is None or source.guild_id != self.guild_id:
-                await interaction.response.send_message("Источник не найден.", ephemeral=True)
+                await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник не найден.", guild=interaction.guild), ephemeral=True)
                 return
             name = source.game
             await session.delete(source)
@@ -681,12 +679,12 @@ class GameNewsSourcesView(discord.ui.View):
         if not await self.interaction_check(interaction):
             return
         if self.selected_id is None:
-            await interaction.response.send_message("Сначала выберите источник.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Сначала выберите источник.", guild=interaction.guild), ephemeral=True)
             return
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
         if source is None or source.id is None or source.guild_id != self.guild_id:
-            await interaction.response.send_message("Источник не найден.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник не найден.", guild=interaction.guild), ephemeral=True)
             return
         await interaction.response.send_message(
             f"Изменение назначения для **{source.game}**. Выберите новый канал и роль.",
@@ -716,9 +714,7 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить игру в Gam
         game = str(self.game.value).strip()
         raw_id = str(self.app_id.value).strip()
         if not raw_id.isdigit() or not 1 <= int(raw_id) <= 4294967295:
-            await interaction.response.send_message(
-                "Укажите корректный Steam AppID.", ephemeral=True
-            )
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Укажите корректный Steam AppID.", guild=interaction.guild), ephemeral=True)
             return
         async with get_session() as session:
             existing = (
@@ -772,15 +768,15 @@ class GameNewsDestinationView(discord.ui.View):
             or interaction.guild.id != self.guild_id
             or not is_guild_admin(interaction)
         ):
-            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
             return
         if not self.channel_select.values:
-            await interaction.response.send_message("Сначала выберите канал.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Сначала выберите канал.", guild=interaction.guild), ephemeral=True)
             return
         channel = self.channel_select.values[0]
         role = self.role_select.values[0] if self.role_select.values else None
         if not isinstance(channel, discord.TextChannel):
-            await interaction.response.send_message("Выберите текстовый канал.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Выберите текстовый канал.", guild=interaction.guild), ephemeral=True)
             return
         async with get_session() as session:
             existing = (
@@ -793,7 +789,7 @@ class GameNewsDestinationView(discord.ui.View):
                 )
             ).first()
             if existing:
-                await interaction.response.send_message("Этот AppID уже добавлен.", ephemeral=True)
+                await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Этот AppID уже добавлен.", guild=interaction.guild), ephemeral=True)
                 return
             session.add(
                 GameNewsSource(
@@ -845,22 +841,20 @@ class GameNewsEditDestinationView(discord.ui.View):
             or interaction.guild.id != self.guild_id
             or not is_guild_admin(interaction)
         ):
-            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
             return
         if not self.channel_select.values:
-            await interaction.response.send_message("Выберите текстовый канал.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Выберите текстовый канал.", guild=interaction.guild), ephemeral=True)
             return
         channel = self.channel_select.values[0]
         role = self.role_select.values[0] if self.role_select.values else None
         if not isinstance(channel, discord.TextChannel):
-            await interaction.response.send_message("Выберите текстовый канал.", ephemeral=True)
+            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Выберите текстовый канал.", guild=interaction.guild), ephemeral=True)
             return
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.source_id)
             if source is None or source.guild_id != self.guild_id:
-                await interaction.response.send_message(
-                    "Источник больше не существует.", ephemeral=True
-                )
+                await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник больше не существует.", guild=interaction.guild), ephemeral=True)
                 return
             source.channel_id = channel.id
             source.role_id = role.id if role else None

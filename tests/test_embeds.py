@@ -58,7 +58,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
         field.name == "Опубликовано" and field.value == "06.12.2026 • 07:52 UTC"
         for field in embed.fields
     )
-    assert embed.thumbnail.url == "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg"
+    assert embed.thumbnail.url == "https://cdn.akamai.steamstatic.com/steam/apps/570/header.jpg"
 
 
 def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
@@ -80,7 +80,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
         field.name == "Сообщество" and field.value == "r/WutheringWaves" for field in embed.fields
     )
     assert embed.thumbnail.url == (
-        "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg"
+        "https://cdn.akamai.steamstatic.com/steam/apps/3513350/header.jpg"
     )
 
 
@@ -162,7 +162,7 @@ def test_game_news_embed_keeps_valid_steam_url() -> None:
     assert embed.url == "https://store.steampowered.com/news/app/570/view/123"
 
 
-def test_game_news_embed_uses_game_art_and_announcement_image() -> None:
+def test_game_news_embed_uses_announcement_art_as_hero_without_game_thumbnail() -> None:
     embed = create_game_news_embed(
         {
             "id": "news-3",
@@ -179,10 +179,8 @@ def test_game_news_embed_uses_game_art_and_announcement_image() -> None:
         _fake_bot(),
     )
 
-    assert embed.thumbnail.url == (
-        "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg"
-    )
+    assert embed.thumbnail.url is None
     assert embed.image.url == "https://cdn.example.com/news-image.png"
     assert embed.description == "A clean announcement summary."
     assert embed.footer.text == f"{NEWS_FOOTER} • Dota 2"
-    assert [field.name for field in embed.fields] == ["ДАТА ПУБЛИКАЦИИ", "РАЗДЕЛ"]
+    assert [field.name for field in embed.fields] == ["Дата публикации", "Раздел"]

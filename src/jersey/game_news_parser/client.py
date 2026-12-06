@@ -51,9 +51,10 @@ def _resolve_steam_image(value: str, clan_id: object = None) -> str | None:
     image = html.unescape(value).strip().strip("\"'")
     if image.startswith("{STEAM_CLAN_LOC_IMAGE}"):
         path = image.split("}", 1)[1].lstrip("/")
-        if not path or not str(clan_id or "").isdigit():
+        clan_id_text = str(clan_id or "")
+        if not path or not clan_id_text.isdigit():
             return None
-        image = f"https://clan.akamai.steamstatic.com/images/{int(clan_id)}/{path}"
+        image = f"https://clan.akamai.steamstatic.com/images/{int(clan_id_text)}/{path}"
     elif image.startswith("{STEAM_CLAN_IMAGE}"):
         path = image.split("}", 1)[1].lstrip("/")
         if not path:

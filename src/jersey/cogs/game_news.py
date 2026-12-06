@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any, TypeGuard
 from zoneinfo import ZoneInfo
 
@@ -18,7 +16,11 @@ from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import GameNewsDelivery, GameNewsSchedulerState, GameNewsSource
 from jersey.permissions import is_guild_admin
-from jersey.services.process import ProcessExecutionError, run_json_process
+from jersey.services.process import (
+    ProcessExecutionError,
+    build_child_process_environment,
+    run_json_process,
+)
 from jersey.utils.embeds import create_embed, create_game_news_embed
 
 log = logging.getLogger(__name__)
@@ -111,36 +113,13 @@ class GameNewsCog(commands.Cog):
     async def before_scheduler(self) -> None:
         await self.bot.wait_until_ready()
 
-    def _parser_environment(self) -> dict[str, str]:
-        keys = (
-            "PATH",
-            "PYTHONHOME",
-            "SYSTEMROOT",
-            "WINDIR",
-            "TEMP",
-            "TMP",
-            "TMPDIR",
-            "LANG",
-            "LC_ALL",
-            "SSL_CERT_FILE",
-            "SSL_CERT_DIR",
-        )
-        env = {key: os.environ[key] for key in keys if key in os.environ}
-        src_path = str(Path(__file__).resolve().parents[2])
-        env["PYTHONPATH"] = os.pathsep.join(
-            filter(None, [src_path, os.environ.get("PYTHONPATH", "")])
-        )
-        env["PYTHONIOENCODING"] = "utf-8"
-        env["LOG_LEVEL"] = settings.log_level
-        return env
-
     async def _run_parser(self, sources: list[JSONDict]) -> list[JSONDict]:
         result = await run_json_process(
             "jersey.parsers.game_news",
             "fetch",
             {"sources": sources},
             timeout_seconds=float(settings.game_news_parser_timeout_seconds),
-            env=self._parser_environment(),
+            env=build_child_process_environment({"LOG_LEVEL": settings.log_level}),
         )
         raw = result.get("articles")
         if result.get("schema_version") != 1 or not isinstance(raw, list):

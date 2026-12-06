@@ -20,6 +20,10 @@ DEFAULT_FLAIR_CATALOG: dict[str, tuple[str, ...]] = {
         "Article | Esports",
         "Shoutout",
         "Other",
+        "Question",
+        "Complaint",
+        "Bug",
+        "Suggestion",
     ),
     "deadlockthegame": (
         "Announcement",

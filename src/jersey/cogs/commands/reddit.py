@@ -273,19 +273,13 @@ def _localize_classification_reason(reason: str) -> str:
     for part in reason.split(", "):
         if part.startswith("title:"):
             category = part.partition(":")[2]
-            localized_parts.append(
-                f"Заголовок: {CATEGORY_NAMES.get(category, category)}"
-            )
+            localized_parts.append(f"Заголовок: {CATEGORY_NAMES.get(category, category)}")
         elif part.startswith("summary:"):
             category = part.partition(":")[2]
-            localized_parts.append(
-                f"Текст публикации: {CATEGORY_NAMES.get(category, category)}"
-            )
+            localized_parts.append(f"Текст публикации: {CATEGORY_NAMES.get(category, category)}")
         elif part.startswith("subreddit-context:"):
             category = part.partition(":")[2]
-            localized_parts.append(
-                f"Контекст сообщества: {CATEGORY_NAMES.get(category, category)}"
-            )
+            localized_parts.append(f"Контекст сообщества: {CATEGORY_NAMES.get(category, category)}")
         else:
             localized_parts.append(part)
     return " • ".join(localized_parts)

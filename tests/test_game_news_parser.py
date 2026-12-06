@@ -13,7 +13,7 @@ def test_clean_steam_content_converts_html_and_steam_bbcode() -> None:
     )
 
     assert "Patch Notes" in result
-    assert "Gameplay balance changes" in result
+    assert "**Gameplay** balance changes" in result
     assert "Fixed a bug" in result
     assert "<p>" not in result
     assert "[b]" not in result
@@ -49,8 +49,8 @@ def test_extract_steam_image_resolves_clan_image_placeholder() -> None:
     )
 
     assert image == (
-        "https://clan.akamai.steamstatic.com/images/103582791/"
-        "3703047/22899be7a400f1b3da2bf9b0f267e93a4566c922.png"
+        "https://clan.akamai.steamstatic.com/images/3703047/"
+        "22899be7a400f1b3da2bf9b0f267e93a4566c922.png"
     )
 
 

@@ -197,7 +197,11 @@ def create_reddit_embed(
         icon_url="https://www.redditstatic.com/desktop2x/img/favicon/apple-icon-57x57.png",
     )
     image_url = post.get("image_url")
-    if isinstance(image_url, str) and image_url.startswith(("https://", "http://")):
+    if (
+        not game_image
+        and isinstance(image_url, str)
+        and image_url.startswith(("https://", "http://"))
+    ):
         embed.set_image(url=image_url)
     subreddit = str(post.get("subreddit") or "")
     if subreddit:

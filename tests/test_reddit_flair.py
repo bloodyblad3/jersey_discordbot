@@ -166,6 +166,13 @@ def test_flair_normalization_collapses_separators_and_whitespace() -> None:
     assert normalize_flair("  OFF_TOPIC-tag  ") == "off topic tag"
 
 
+def test_extract_flair_tags_excludes_plain_subreddit_category() -> None:
+    assert extract_flair_tags(
+        ("WutheringWavesLeaks", "Reliable"),
+        "WutheringWavesLeaks",
+    ) == ("Reliable",)
+
+
 def test_legacy_allowlist_is_migrated_for_observed_tags() -> None:
     disabled = disabled_flairs_for_editor('["News"]', ["News", "Meme", "New tag"])
 

@@ -19,6 +19,8 @@ from jersey.models import RedditFeed
 from jersey.parsers.rss import FeedEntry
 from jersey.permissions import can_manage_reddit
 from jersey.reddit_parser.flair import (
+    default_disabled_flairs,
+    default_flair_catalog,
     disabled_flairs_for_editor,
     extract_flair_tags,
     normalize_flair,
@@ -206,8 +208,14 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
         empty["subreddit_stats"] = subreddit_stats
         empty["published_by_subreddit"] = published_by_subreddit
         empty["category_stats"] = category_stats
+        all_subreddits = set(flair_catalog) | {"dota2", "deadlockthegame", "wutheringwaves", "wutheringwavesleaks"}
         empty["flair_catalog"] = {
-            subreddit: sorted(tags, key=str.casefold) for subreddit, tags in flair_catalog.items()
+            subreddit: list(
+                dict.fromkeys(
+                    [*default_flair_catalog(subreddit), *sorted(flair_catalog.get(subreddit, set()), key=str.casefold)]
+                )
+            )
+            for subreddit in all_subreddits
         }
         empty["recent"] = [
             {
@@ -459,8 +467,17 @@ def _dashboard_embed(
         )
         catalog = snapshot.get("flair_catalog", {})
         for feed in feeds[:20]:
-            tags = catalog.get(feed.subreddit.casefold(), [])
-            disabled = disabled_flairs_for_editor(feed.allowed_flairs_json, tags)
+            tags = list(
+            dict.fromkeys(
+                [
+                    *default_flair_catalog(feed.subreddit),
+                    *catalog.get(feed.subreddit.casefold(), []),
+                ]
+            )
+        )
+            disabled = disabled_flairs_for_editor(
+                feed.allowed_flairs_json, tags, feed.subreddit
+            )
             enabled_count = sum(1 for tag in tags if normalize_flair(tag) not in disabled)
             if not tags:
                 value = (
@@ -1411,7 +1428,11 @@ class FlairEditorView(discord.ui.View):
         self.pending_disabled = (
             set(pending_disabled)
             if pending_disabled is not None
-            else set(disabled_flairs_for_editor(feed.allowed_flairs_json, self.tags))
+            else set(
+                disabled_flairs_for_editor(
+                    feed.allowed_flairs_json, self.tags, self.subreddit
+                )
+            )
         )
         self.page = min(
             max(page, 0),
@@ -1493,10 +1514,18 @@ class FlairEditorView(discord.ui.View):
         )
         cancel.callback = self._cancel
         self.add_item(cancel)
+        defaults = discord.ui.Button(
+            label="По умолчанию",
+            style=discord.ButtonStyle.secondary,
+            row=4,
+        )
+        defaults.callback = self._reset_defaults
+        self.add_item(defaults)
+
         back = discord.ui.Button(
             label="К сообществам",
             style=discord.ButtonStyle.secondary,
-            row=3,
+            row=4,
         )
         back.callback = self._back
         self.add_item(back)
@@ -1505,8 +1534,10 @@ class FlairEditorView(discord.ui.View):
         page_count = max(1, (len(self.tags) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
         enabled = sum(1 for tag in self.tags if normalize_flair(tag) not in self.pending_disabled)
         description = (
-            "Отключённые теги блокируют публикации с ними. Неизвестные и отсутствующие "
-            "теги пропускаются; классификатор остаётся обязательной проверкой.\n\n"
+            "Отключённые теги блокируют публикации с ними, кроме важных материалов, "
+            "которые подтверждены классификатором. Неизвестные и отсутствующие теги "
+            "пропускаются; включённый flair не гарантирует публикацию.\n\n"
+            "Кнопка **По умолчанию** восстанавливает рекомендуемый профиль этого сообщества. "
             "Изменения применятся после нажатия **Сохранить**."
         )
         if not self.tags:
@@ -1572,6 +1603,12 @@ class FlairEditorView(discord.ui.View):
 
     async def _next(self, interaction: discord.Interaction) -> None:
         await self._refresh(interaction, self.page + 1)
+
+    async def _reset_defaults(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        self.pending_disabled = set(default_disabled_flairs(self.subreddit))
+        await self._refresh(interaction)
 
     async def _enable_all(self, interaction: discord.Interaction) -> None:
         if not await self.interaction_check(interaction):

@@ -67,6 +67,17 @@ def test_extract_steam_image_accepts_html_and_escaped_steam_markup() -> None:
     assert image == "https://clan.akamai.steamstatic.com/images/45549498/cover.png"
 
 
+def test_extract_steam_image_accepts_markdown_image() -> None:
+    assert (
+        extract_steam_image("![Announcement artwork](https://cdn.example.com/hero.webp)")
+        == "https://cdn.example.com/hero.webp"
+    )
+
+
+def test_clean_steam_content_removes_markdown_image() -> None:
+    assert clean_steam_content("![art](https://cdn.example.com/hero.png)Patch details") == "Patch details"
+
+
 def test_clean_steam_content_removes_p_tags_and_preserves_paragraphs() -> None:
     result = clean_steam_content("[p]First paragraph.[/p][p]Second paragraph.[/p]")
 

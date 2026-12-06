@@ -958,7 +958,7 @@ class ChannelSelectView(discord.ui.View):
 
 
 class SourceActionView(discord.ui.View):
-    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️", row=1)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "sources")
 
@@ -1135,7 +1135,7 @@ async def _show_source_action(
 
 
 class FilterSourceSelectView(discord.ui.View):
-    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️", row=1)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "filters")
 

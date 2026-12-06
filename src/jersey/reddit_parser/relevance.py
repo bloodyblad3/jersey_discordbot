@@ -467,7 +467,6 @@ _QUESTION_ONLY = re.compile(
     r"should|would|anyone|anybody|что|когда|почему|кто|как)\b.{0,220}\?\s*$",
     re.I,
 )
-_DISCUSSION_LABEL = re.compile(r"\b(discussion|speculation|theory|rumou?r|thoughts?)\b", re.I)
 _UNVERIFIED_LANGUAGE = re.compile(
     r"\b(theory|speculation|rumou?r|maybe|might|could|what if|probably)\b",
     re.I,

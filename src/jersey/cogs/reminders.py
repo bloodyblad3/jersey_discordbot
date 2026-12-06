@@ -166,6 +166,10 @@ async def _claim_due_reminder_ids(
 
 
 def parse_planner_schedule(value: str, timezone_name: str, kind: str, recurrence: str) -> tuple[datetime | None, datetime | None]:
+    try:
+        ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("Неизвестный часовой пояс IANA.") from exc
     if kind == "note":
         if value.strip() or recurrence != "none":
             raise ValueError("Для заметки не нужны дата и повтор.")
@@ -175,6 +179,8 @@ def parse_planner_schedule(value: str, timezone_name: str, kind: str, recurrence
     if recurrence not in {"none", "daily", "weekly", "monthly", "yearly"}:
         raise ValueError("Повтор должен быть none, daily, weekly, monthly или yearly.")
     if kind == "timer":
+        if recurrence != "none":
+            raise ValueError("Таймеры не поддерживают повторение.")
         import re
         match = re.fullmatch(r"in\s+(\d+)\s*(m|min|h|d)", value.strip().casefold())
         if match is None:
@@ -444,6 +450,94 @@ class RemindersCog(commands.Cog):
             session.add(item)
             await session.commit()
         await send_embed(interaction, self.bot, f"✅ Запись #{item_id} отменена.")
+
+    @remind.command(name="planner_edit", description="Изменить свою запись планировщика")
+    @app_commands.guild_only()
+    async def planner_edit(
+        self,
+        interaction: discord.Interaction,
+        item_id: int,
+        title: str | None = None,
+        when: str | None = None,
+        timezone: str | None = None,
+        body: str | None = None,
+    ) -> None:
+        if interaction.guild_id is None:
+            return
+        if all(value is None for value in (title, when, timezone, body)):
+            await send_embed(interaction, self.bot, "Укажи хотя бы одно поле для изменения.")
+            return
+        async with get_session() as session:
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == item_id,
+                        PlannerItem.guild_id == interaction.guild_id,
+                    )
+                )
+            ).first()
+            if item is None:
+                await send_embed(interaction, self.bot, "Запись не найдена.")
+                return
+            is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
+            if item.user_id != interaction.user.id and not is_admin:
+                await send_embed(interaction, self.bot, "Изменять чужие записи может только администратор.")
+                return
+            if item.status != "active":
+                await send_embed(interaction, self.bot, "Изменять можно только активные записи.")
+                return
+            if title is not None:
+                clean_title = title.strip()
+                if not clean_title or len(clean_title) > 180:
+                    await send_embed(interaction, self.bot, "Название должно содержать от 1 до 180 символов.")
+                    return
+                item.title = clean_title
+            if body is not None:
+                item.body = body.strip()[:1000]
+            if timezone is not None:
+                item.timezone = timezone.strip()
+            if when is not None:
+                try:
+                    due, local = parse_planner_schedule(
+                        when, item.timezone, item.kind, item.recurrence
+                    )
+                except (ValueError, ZoneInfoNotFoundError) as exc:
+                    await send_embed(interaction, self.bot, f"❌ {exc}")
+                    return
+                item.scheduled_at = due
+                item.local_datetime = local.isoformat(timespec="minutes") if local else None
+                item.delivery_attempts = 0
+                item.next_attempt_at = None
+                item.delivery_lease_token = None
+                item.delivery_lease_until = None
+            session.add(item)
+            await session.commit()
+        await send_embed(interaction, self.bot, f"✅ Запись #{item_id} обновлена.")
+
+    @remind.command(name="planner_delete", description="Удалить свою запись из планировщика")
+    @app_commands.guild_only()
+    async def planner_delete(self, interaction: discord.Interaction, item_id: int) -> None:
+        if interaction.guild_id is None:
+            return
+        async with get_session() as session:
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == item_id,
+                        PlannerItem.guild_id == interaction.guild_id,
+                    )
+                )
+            ).first()
+            if item is None:
+                await send_embed(interaction, self.bot, "Запись не найдена.")
+                return
+            is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
+            if item.user_id != interaction.user.id and not is_admin:
+                await send_embed(interaction, self.bot, "Удалять чужие записи может только администратор.")
+                return
+            await session.delete(item)
+            await session.commit()
+        await send_embed(interaction, self.bot, f"🗑️ Запись #{item_id} удалена.")
 
     @remind.command(name="create", description="Создать напоминание или ежегодное событие")
     @app_commands.guild_only()

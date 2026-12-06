@@ -58,7 +58,7 @@ def _passes_flair_policy(
     but they never prevent the semantic filter from accepting real news.
     """
     tags = extract_flair_tags(entry.categories)
-    return passes_flair_policy(tags, disabled_flairs, known_flairs)
+    return bool(tags) and passes_flair_policy(tags, disabled_flairs, known_flairs)
 
 
 def _evaluate_entry_filters(

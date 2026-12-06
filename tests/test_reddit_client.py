@@ -104,9 +104,7 @@ def test_missing_cursor_processes_the_entire_current_rss_window() -> None:
 
 
 def test_subreddit_partition_is_dynamic_and_isolates_each_source() -> None:
-    groups = client._partition_subreddits(
-        ["Gamma", "Alpha", "Beta", "Delta", "Epsilon", "Alpha"]
-    )
+    groups = client._partition_subreddits(["Gamma", "Alpha", "Beta", "Delta", "Epsilon", "Alpha"])
 
     assert groups == [["alpha"], ["beta"], ["delta"], ["epsilon"], ["gamma"]]
     assert all(len(group) == 1 for group in groups)

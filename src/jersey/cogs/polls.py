@@ -761,7 +761,7 @@ class PollsCog(commands.Cog):
                             col(Poll.ends_at) <= now,
                         )
                         .values(is_closed=True)
-                        .returning(Poll.id)
+                        .returning(col(Poll.id))
                     )
                     if claimed.scalar_one_or_none() is None:
                         continue

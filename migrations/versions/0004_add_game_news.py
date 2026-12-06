@@ -1,7 +1,7 @@
 """Add configurable official game-news sources and delivery state.
 
-Revision ID: 0004_add_game_news
-Revises: 0003_remove_reaction_roles
+Revision ID: 0006_add_game_news
+Revises: 0005_reddit_controls
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0004_add_game_news"
-down_revision = "0003_remove_reaction_roles"
+revision = "0006_add_game_news"
+down_revision = "0005_reddit_controls"
 branch_labels = None
 depends_on = None
 

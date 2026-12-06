@@ -377,8 +377,11 @@ def normalize_epic_post(
         category = str(category_value.get("name") or category_value.get("title") or "")
     else:
         category = str(category_value or "")
+    article_id = slug.strip("/").casefold()
+    if article_id.startswith("news/"):
+        article_id = article_id.removeprefix("news/")
     return {
-        "id": f"epic:{slug.strip('/').casefold()}",
+        "id": f"epic:{article_id}",
         "provider": "epic",
         "app_id": 0,
         "title": title[:256],

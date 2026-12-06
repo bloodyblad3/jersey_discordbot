@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 from typing import TYPE_CHECKING
 
 import discord
@@ -101,6 +102,24 @@ def _format_reddit_published(value: object) -> str | None:
     return published.strftime("%d.%m.%Y • %H:%M UTC")
 
 
+def _valid_http_url(value: object) -> str | None:
+    """Return a Discord-safe absolute HTTP(S) URL, or None for malformed input."""
+    if not isinstance(value, str):
+        return None
+    candidate = value.strip()
+    if not candidate or any(character.isspace() for character in candidate):
+        return None
+    try:
+        parsed = urlsplit(candidate)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return None
+        # Accessing .port validates malformed port numbers.
+        _ = parsed.port
+    except ValueError:
+        return None
+    return candidate
+
+
 def create_game_news_embed(
     article: dict[str, object],
     game: str,
@@ -116,7 +135,7 @@ def create_game_news_embed(
         title=title,
         description=content or "Откройте оригинальную публикацию, чтобы прочитать подробности.",
         guild=guild,
-        url=str(article.get("url") or "") or None,
+        url=_valid_http_url(article.get("url")),
         bot=bot,
         footer_text=f"{NEWS_FOOTER} • {game[:50]}",
     )

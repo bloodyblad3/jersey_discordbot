@@ -3,6 +3,7 @@
 Revision ID: 0004_add_game_news
 Revises: 0003_remove_reaction_roles
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa

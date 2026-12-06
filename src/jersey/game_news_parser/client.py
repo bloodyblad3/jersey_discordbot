@@ -184,7 +184,7 @@ async def _fetch_page_image(session: aiohttp.ClientSession, url: str) -> str | N
                 return None
             document = await response.text(errors="replace")
         return extract_page_image(document)
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+    except (TimeoutError, aiohttp.ClientError, ValueError):
         log.debug("Could not fetch Steam announcement preview image: %s", url)
         return None
 

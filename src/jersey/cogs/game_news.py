@@ -206,8 +206,12 @@ class GameNewsCog(commands.Cog):
                 source_by_app.setdefault(int(source["app_id"]), []).append(source)
             published = 0
             for source in sources:
+                source_provider = str(source.get("provider") or "steam").casefold()
                 source_articles = [
-                    article for article in articles if article.get("app_id") == source["app_id"]
+                    article
+                    for article in articles
+                    if str(article.get("provider") or "steam").casefold() == source_provider
+                    and int(article.get("app_id", 0)) == int(source["app_id"])
                 ]
                 for article in await self._select_source_articles(source, source_articles):
                     if await self._deliver(source, article):
@@ -490,7 +494,7 @@ class GameNewsDashboardView(GameNewsView):
 
         if self.section == "overview":
             embed.description = (
-                "Отслеживание официальных новостей игр из Steam. "
+                "Отслеживание официальных игровых новостей из Steam и Epic Games. "
                 "Настройки Game News независимы от Reddit.\n\n"
                 "**Расписание**\n"
                 "• Автоматическая проверка каждые 4 часа\n"
@@ -551,8 +555,12 @@ class GameNewsDashboardView(GameNewsView):
                 inline=True,
             )
             embed.add_field(
-                name="Steam",
-                value=f"Настроено AppID: **{len(sources)}**\nАктивных источников: **{enabled}**",
+                name="Источники",
+                value=(
+                    f"Steam: **{sum(1 for source in sources if source.provider == 'steam')}**\n"
+                    f"Epic Games: **{sum(1 for source in sources if source.provider == 'epic')}**\n"
+                    f"Активных: **{enabled}**"
+                ),
                 inline=True,
             )
         embed.set_footer(text="Jersey • Systems")
@@ -675,7 +683,8 @@ class GameNewsSourcesView(GameNewsView):
                     label=f"{source.game[:75]} · #{source.id}",
                     value=str(source.id),
                     description=(
-                        f"AppID {source.app_id} · {'Включён' if source.enabled else 'Отключён'}"
+                        f"{source.provider.upper()} · ID {source.app_id} · "
+                        f"{'Включён' if source.enabled else 'Отключён'}"
                     ),
                     default=source.id == self.selected_id,
                 )
@@ -915,9 +924,21 @@ class GameNewsSourcesView(GameNewsView):
         await self._render(interaction)
 
 
-class GameNewsAddModal(discord.ui.Modal, title="Добавить игру в Game News"):
-    game = discord.ui.TextInput(label="Название игры", placeholder="Dota 2", max_length=50)
-    app_id = discord.ui.TextInput(label="Steam AppID", placeholder="570", max_length=10)
+class GameNewsAddModal(discord.ui.Modal, title="Добавить источник Game News"):
+    game = discord.ui.TextInput(label="Название игры", placeholder="Dota 2 / Fortnite", max_length=50)
+    provider = discord.ui.TextInput(
+        label="Источник (steam или epic)",
+        placeholder="steam",
+        default="steam",
+        required=False,
+        max_length=10,
+    )
+    app_id = discord.ui.TextInput(
+        label="Steam AppID (для Epic оставьте пустым)",
+        placeholder="570",
+        required=False,
+        max_length=10,
+    )
 
     def __init__(self, cog: GameNewsCog, guild_id: int) -> None:
         super().__init__(timeout=300)
@@ -928,24 +949,40 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить игру в Gam
         if interaction.guild is None or interaction.guild.id != self.guild_id:
             return
         game = str(self.game.value).strip()
+        provider = str(self.provider.value or "steam").strip().casefold()
         raw_id = str(self.app_id.value).strip()
-        if not raw_id.isdigit() or not 1 <= int(raw_id) <= 4294967295:
+        if provider not in {"steam", "epic"}:
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Укажите корректный Steam AppID.",
+                    description="Источник должен быть steam или epic.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
             )
             return
+        if provider == "steam" and (
+            not raw_id.isdigit() or not 1 <= int(raw_id) <= 4294967295
+        ):
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Для Steam укажите корректный AppID.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
+            return
+        app_id = int(raw_id) if provider == "steam" else 0
+        if provider == "epic":
+            game = game or "Fortnite"
         async with get_session() as session:
             existing = (
                 await session.exec(
                     select(GameNewsSource).where(
                         GameNewsSource.guild_id == self.guild_id,
-                        GameNewsSource.provider == "steam",
-                        GameNewsSource.app_id == int(raw_id),
+                        GameNewsSource.provider == provider,
+                        GameNewsSource.app_id == app_id,
                     )
                 )
             ).first()
@@ -965,18 +1002,23 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить игру в Gam
                 description="Выберите канал новостей и необязательную роль.",
                 guild=interaction.guild,
             ),
-            view=GameNewsDestinationView(self.cog, self.guild_id, game, int(raw_id)),
+            view=GameNewsDestinationView(
+                self.cog, self.guild_id, game, app_id, provider=provider
+            ),
             ephemeral=True,
         )
 
 
 class GameNewsDestinationView(GameNewsView):
-    def __init__(self, cog: GameNewsCog, guild_id: int, game: str, app_id: int) -> None:
+    def __init__(
+        self, cog: GameNewsCog, guild_id: int, game: str, app_id: int, *, provider: str = "steam"
+    ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.guild_id = guild_id
         self.game = game
         self.app_id = app_id
+        self.provider = provider
         self.selected_channel_id: int | None = None
         self.selected_role_id: int | None = None
         self.channel_select = discord.ui.ChannelSelect(
@@ -1073,7 +1115,7 @@ class GameNewsDestinationView(GameNewsView):
                 await session.exec(
                     select(GameNewsSource).where(
                         GameNewsSource.guild_id == self.guild_id,
-                        GameNewsSource.provider == "steam",
+                        GameNewsSource.provider == self.provider,
                         GameNewsSource.app_id == self.app_id,
                     )
                 )
@@ -1091,7 +1133,7 @@ class GameNewsDestinationView(GameNewsView):
             source = GameNewsSource(
                 guild_id=self.guild_id,
                 game=self.game,
-                provider="steam",
+                provider=self.provider,
                 app_id=self.app_id,
                 channel_id=channel.id,
                 role_id=role.id if role else None,
@@ -1105,7 +1147,7 @@ class GameNewsDestinationView(GameNewsView):
                 await interaction.response.send_message(
                     embed=create_embed(
                         title="⚠️ Игра уже добавлена",
-                        description="Источник с таким Steam AppID уже существует.",
+                        description="Такой источник уже существует.",
                         guild=interaction.guild,
                     ),
                     ephemeral=True,

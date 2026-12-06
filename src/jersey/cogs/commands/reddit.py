@@ -73,6 +73,10 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
         "last_error": None,
         "queue": {},
         "stats": {"accepted": 0, "rejected": 0},
+        "stats_by_period": {},
+        "subreddit_stats": {},
+        "published_by_subreddit": {},
+        "category_stats": {},
         "recent": [],
     }
     if not path.exists():
@@ -89,13 +93,69 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
                 "WHERE feed_key LIKE ? GROUP BY status",
                 (f"{guild_id}:%",),
             ).fetchall()
+            stats_by_period: dict[str, dict[str, int]] = {}
+            subreddit_stats: dict[str, dict[str, int]] = {}
+            published_by_subreddit: dict[str, int] = {}
+            category_stats: dict[str, int] = {}
+            recent_rows: list[sqlite3.Row] = []
             try:
-                since = (datetime.now(UTC) - timedelta(days=7)).isoformat()
-                stats_rows = connection.execute(
-                    "SELECT decision, COUNT(*) AS count FROM reddit_classification_log "
-                    "WHERE feed_key LIKE ? AND updated_at >= ? GROUP BY decision",
-                    (f"{guild_id}:%", since),
+                for days in (1, 7, 30):
+                    since = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+                    stats_rows = connection.execute(
+                        "SELECT decision, COUNT(*) AS count FROM reddit_classification_log "
+                        "WHERE feed_key LIKE ? AND created_at >= ? GROUP BY decision",
+                        (f"{guild_id}:%", since),
+                    ).fetchall()
+                    counts = {
+                        str(row["decision"]): int(row["count"]) for row in stats_rows
+                    }
+                    published = connection.execute(
+                        "SELECT COUNT(*) AS count FROM reddit_post_queue "
+                        "WHERE feed_key LIKE ? AND status = 'sent' AND delivered_at >= ?",
+                        (f"{guild_id}:%", since),
+                    ).fetchone()
+                    accepted = counts.get("ACCEPT", 0)
+                    rejected = counts.get("REJECT", 0)
+                    stats_by_period[str(days)] = {
+                        "found": accepted + rejected,
+                        "accepted": accepted,
+                        "rejected": rejected,
+                        "published": int(published["count"]) if published else 0,
+                    }
+
+                since_30d = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+                subreddit_rows = connection.execute(
+                    "SELECT subreddit, decision, COUNT(*) AS count "
+                    "FROM reddit_classification_log "
+                    "WHERE feed_key LIKE ? AND created_at >= ? "
+                    "GROUP BY subreddit, decision ORDER BY subreddit",
+                    (f"{guild_id}:%", since_30d),
                 ).fetchall()
+                for row in subreddit_rows:
+                    subreddit_stats.setdefault(str(row["subreddit"]), {})[
+                        str(row["decision"]).lower()
+                    ] = int(row["count"])
+
+                published_rows = connection.execute(
+                    "SELECT feed_key, COUNT(*) AS count FROM reddit_post_queue "
+                    "WHERE feed_key LIKE ? AND status = 'sent' AND delivered_at >= ? "
+                    "GROUP BY feed_key",
+                    (f"{guild_id}:%", since_30d),
+                ).fetchall()
+                for row in published_rows:
+                    subreddit = str(row["feed_key"]).split(":", 1)[-1]
+                    published_by_subreddit[subreddit] = int(row["count"])
+
+                category_rows = connection.execute(
+                    "SELECT categories_json FROM reddit_classification_log "
+                    "WHERE feed_key LIKE ? AND created_at >= ?",
+                    (f"{guild_id}:%", since_30d),
+                ).fetchall()
+                for row in category_rows:
+                    for category in json.loads(row["categories_json"]):
+                        name = str(category)
+                        category_stats[name] = category_stats.get(name, 0) + 1
+
                 recent_rows = connection.execute(
                     "SELECT subreddit, title, decision, reason, categories_json, updated_at "
                     "FROM reddit_classification_log WHERE feed_key LIKE ? "
@@ -103,14 +163,23 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
                     (f"{guild_id}:%",),
                 ).fetchall()
             except sqlite3.OperationalError:
-                stats_rows, recent_rows = [], []
+                # Older parser state databases are upgraded by RedditStateStore
+                # when the parser next starts; the control panel remains usable.
+                pass
+
         if health:
             empty["last_attempt"] = health["last_attempt_at"]
             empty["last_success"] = health["last_success_at"]
             empty["last_error"] = health["last_error"]
         empty["queue"] = {str(row["status"]): int(row["count"]) for row in queue_rows}
-        stats = {str(row["decision"]): int(row["count"]) for row in stats_rows}
-        empty["stats"] = {"accepted": stats.get("ACCEPT", 0), "rejected": stats.get("REJECT", 0)}
+        empty["stats_by_period"] = stats_by_period
+        empty["stats"] = {
+            "accepted": stats_by_period.get("7", {}).get("accepted", 0),
+            "rejected": stats_by_period.get("7", {}).get("rejected", 0),
+        }
+        empty["subreddit_stats"] = subreddit_stats
+        empty["published_by_subreddit"] = published_by_subreddit
+        empty["category_stats"] = category_stats
         empty["recent"] = [
             {
                 "subreddit": row["subreddit"],
@@ -152,6 +221,7 @@ def _dashboard_embed(
         "overview": "REDDIT CONTROL CENTER",
         "sources": "REDDIT • SOURCES",
         "filters": "REDDIT • FILTERS",
+        "statistics": "REDDIT • STATISTICS",
         "flair": "REDDIT • FLAIR AVAILABILITY",
         "logs": "REDDIT • RECENT DECISIONS",
         "diagnostics": "REDDIT • DIAGNOSTICS",
@@ -213,13 +283,24 @@ def _dashboard_embed(
         embed.description = "Manage the four game communities and their delivery destinations."
         if not feeds:
             embed.description += "\n\nNo sources are configured yet. Use **Add source** below."
+        subreddit_stats = snapshot.get("subreddit_stats", {})
+        published_stats = snapshot.get("published_by_subreddit", {})
         for feed in feeds[:20]:
             channel = guild.get_channel(feed.channel_id)
             state = "🟢 Enabled" if feed.enabled else "⚫ Disabled"
             destination = channel.mention if channel else "⚠️ Channel unavailable"
+            counts = subreddit_stats.get(feed.subreddit.lower(), {})
+            accepted = counts.get("accept", 0)
+            rejected = counts.get("reject", 0)
+            published = published_stats.get(feed.subreddit.lower(), 0)
             embed.add_field(
                 name=f"r/{feed.subreddit} • {state}",
-                value=f"Destination: {destination}",
+                value=(
+                    f"Destination: {destination}\n"
+                    f"30 days: found `{accepted + rejected}` • "
+                    f"accepted `{accepted}` • rejected `{rejected}` • "
+                    f"published `{published}`"
+                ),
                 inline=True,
             )
         if len(feeds) > 20:
@@ -244,6 +325,45 @@ def _dashboard_embed(
             embed.add_field(
                 name=f"r/{feed.subreddit}",
                 value=f"{'Enabled' if feed.enabled else 'Disabled'} • {label[:700]}",
+                inline=False,
+            )
+    elif section == "statistics":
+        periods = snapshot.get("stats_by_period", {})
+        for days, label in ((1, "24 hours"), (7, "7 days"), (30, "30 days")):
+            values = periods.get(str(days), {})
+            embed.add_field(
+                name=label,
+                value=(
+                    f"Found `{values.get('found', 0)}` • "
+                    f"Accepted `{values.get('accepted', 0)}`\n"
+                    f"Rejected `{values.get('rejected', 0)}` • "
+                    f"Published `{values.get('published', 0)}`"
+                ),
+                inline=True,
+            )
+        subreddit_stats = snapshot.get("subreddit_stats", {})
+        if subreddit_stats:
+            distribution = [
+                f"**r/{name}** — ACCEPT `{values.get('accept', 0)}`, "
+                f"REJECT `{values.get('reject', 0)}`"
+                for name, values in sorted(subreddit_stats.items())
+            ]
+            embed.add_field(
+                name="By subreddit • 30 days",
+                value="\n".join(distribution)[:1024],
+                inline=False,
+            )
+        category_stats = snapshot.get("category_stats", {})
+        if category_stats:
+            distribution = sorted(
+                category_stats.items(), key=lambda item: item[1], reverse=True
+            )[:10]
+            embed.add_field(
+                name="By category • 30 days",
+                value="\n".join(
+                    f"{CATEGORY_NAMES.get(name, name)}: `{count}`"
+                    for name, count in distribution
+                )[:1024],
                 inline=False,
             )
     elif section == "flair":
@@ -341,7 +461,13 @@ class RedditDashboardView(discord.ui.View):
     async def filters(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "filters")
 
-    @discord.ui.button(label="Flair", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Statistics", style=discord.ButtonStyle.secondary, row=0)
+    async def statistics(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await self.render(interaction, "statistics")
+
+    @discord.ui.button(label="Flair", style=discord.ButtonStyle.secondary, row=1)
     async def flair(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "flair")
 
@@ -373,7 +499,7 @@ class RedditDashboardView(discord.ui.View):
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "channel")
 
-    @discord.ui.button(label="Remove source", style=discord.ButtonStyle.danger, row=1)
+    @discord.ui.button(label="Remove source", style=discord.ButtonStyle.danger, row=2)
     async def remove_source(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:

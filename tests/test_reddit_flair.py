@@ -181,8 +181,12 @@ def test_empty_saved_policy_uses_subreddit_recommended_defaults() -> None:
     assert "megathread" in disabled_flairs_from_json("[]", "WutheringWavesLeaks")
     assert "meme (oc)" in disabled_flairs_from_json("[]", "DeadlockTheGame")
     assert "fluff / meme" in disabled_flairs_from_json("[]", "WutheringWaves")
-    assert not disabled_flairs_from_json("[]", "DotA2")
-    assert "fluff" not in default_disabled_flairs("DotA2")
+    dota2_disabled = disabled_flairs_from_json("[]", "DotA2")
+    assert "fluff" in dota2_disabled
+    assert "question" in dota2_disabled
+    assert "news" not in dota2_disabled
+    assert "article | esports" not in dota2_disabled
+    assert "fluff" in default_disabled_flairs("DotA2")
 
 
 def test_deadlock_bug_meme_overrides_disabled_meme_flair() -> None:

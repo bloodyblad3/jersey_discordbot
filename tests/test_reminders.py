@@ -306,3 +306,10 @@ async def test_planner_due_claims_are_atomic_and_retryable(tmp_path) -> None:
         assert await claim(3) == []
     finally:
         await engine.dispose()
+
+
+def test_planner_modal_respects_discord_five_component_limit() -> None:
+    from jersey.cogs.reminders import PlannerItemModal
+
+    modal = PlannerItemModal(None, "reminder")  # type: ignore[arg-type]
+    assert len(modal.children) == 5

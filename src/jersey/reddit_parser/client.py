@@ -31,7 +31,9 @@ def _enabled_categories(feed: dict[str, Any]) -> set[str] | None:
     try:
         value = json.loads(str(raw)) if isinstance(raw, str) else raw
     except (TypeError, json.JSONDecodeError):
-        log.warning("Invalid Reddit category policy for %s; using all categories", feed.get("subreddit"))
+        log.warning(
+            "Invalid Reddit category policy for %s; using all categories", feed.get("subreddit")
+        )
         return None
     if not isinstance(value, list):
         return None
@@ -60,9 +62,7 @@ def select_new_entries(
         len(entries),
     )
     return [
-        entry
-        for entry in entries[:boundary]
-        if _passes_category_policy(entry, enabled_categories)
+        entry for entry in entries[:boundary] if _passes_category_policy(entry, enabled_categories)
     ]
 
 
@@ -219,7 +219,11 @@ async def fetch_reddit_posts(
             cursor = store.get_cursor(feed_key)
             enabled_categories = _enabled_categories(feed)
             boundary = next(
-                (index for index, entry in enumerate(community_entries) if cursor and entry.id == cursor),
+                (
+                    index
+                    for index, entry in enumerate(community_entries)
+                    if cursor and entry.id == cursor
+                ),
                 len(community_entries),
             )
             new_entry_ids = {entry.id for entry in community_entries[:boundary]}

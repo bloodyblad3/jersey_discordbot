@@ -261,10 +261,17 @@ class RedditStateStore:
                     updated_at = excluded.updated_at
                 """,
                 (
-                    feed_key, post_id, subreddit, title[:512], url[:2048],
+                    feed_key,
+                    post_id,
+                    subreddit,
+                    title[:512],
+                    url[:2048],
                     json.dumps(rss_tags[:25], ensure_ascii=False),
                     json.dumps(categories[:25], ensure_ascii=False),
-                    decision, reason[:500], now, now,
+                    decision,
+                    reason[:500],
+                    now,
+                    now,
                 ),
             )
             connection.execute(
@@ -288,13 +295,14 @@ class RedditStateStore:
         with self._connect() as connection:
             if feed_key is None:
                 rows = connection.execute(
-                    "SELECT * FROM reddit_classification_log "
-                    "ORDER BY updated_at DESC LIMIT ?", (safe_limit,)
+                    "SELECT * FROM reddit_classification_log ORDER BY updated_at DESC LIMIT ?",
+                    (safe_limit,),
                 ).fetchall()
             else:
                 rows = connection.execute(
                     "SELECT * FROM reddit_classification_log WHERE feed_key = ? "
-                    "ORDER BY updated_at DESC LIMIT ?", (feed_key, safe_limit)
+                    "ORDER BY updated_at DESC LIMIT ?",
+                    (feed_key, safe_limit),
                 ).fetchall()
         return [
             {
@@ -366,7 +374,8 @@ class RedditStateStore:
                 WHERE attempts >= ? AND (
                     status = 'pending'
                     OR (status = 'leased' AND lease_until <= ?)
-                )""" + feed_filter,
+                )"""
+                + feed_filter,
                 (max_attempts, cutoff, *feed_params),
             )
             rows = connection.execute(
@@ -375,7 +384,9 @@ class RedditStateStore:
                 WHERE attempts < ? AND (
                     (status = 'pending' AND (available_at IS NULL OR available_at <= ?))
                     OR (status = 'leased' AND lease_until <= ?)
-                )""" + feed_filter + """
+                )"""
+                + feed_filter
+                + """
                 ORDER BY sequence ASC
                 LIMIT ?
                 """,

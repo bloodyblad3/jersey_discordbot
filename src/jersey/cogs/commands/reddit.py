@@ -42,9 +42,7 @@ CATEGORY_LABELS: tuple[tuple[str, str], ...] = (
 )
 CATEGORY_NAMES = {key: label for key, label in CATEGORY_LABELS}
 RECOMMENDED_CATEGORIES = {key for key, _ in CATEGORY_LABELS}
-NEWS_ONLY = {
-    "OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "PATCH_NOTES", "KNOWN_ISSUES", "HOTFIX"
-}
+NEWS_ONLY = {"OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "PATCH_NOTES", "KNOWN_ISSUES", "HOTFIX"}
 NEWS_AND_LEAKS = NEWS_ONLY | {"LEAK", "DATAMINE", "UPCOMING_CONTENT"}
 PRESETS = {
     "recommended": RECOMMENDED_CATEGORIES,
@@ -135,8 +133,7 @@ async def _get_feeds(guild_id: int) -> list[RedditFeed]:
         return list(
             (
                 await session.exec(
-                    select(RedditFeed)
-                    .where(RedditFeed.guild_id == guild_id)
+                    select(RedditFeed).where(RedditFeed.guild_id == guild_id)
                     .order_by(RedditFeed.subreddit)
                 )
             ).all()
@@ -208,7 +205,9 @@ def _dashboard_embed(
             inline=True,
         )
         if snapshot.get("last_error"):
-            embed.add_field(name="Latest RSS error", value=str(snapshot["last_error"])[:900], inline=False)
+            embed.add_field(
+                name="Latest RSS error", value=str(snapshot["last_error"])[:900], inline=False
+            )
     elif section == "sources":
         embed.description = "Manage the four game communities and their delivery destinations."
         if not feeds:
@@ -233,8 +232,13 @@ def _dashboard_embed(
         )
         for feed in feeds[:20]:
             categories = _parse_categories(feed.filter_categories_json)
-            label = "All categories" if categories is None else (
-                ", ".join(CATEGORY_NAMES[item] for item in sorted(categories)) or "No categories"
+            label = (
+                "All categories"
+                if categories is None
+                else (
+                    ", ".join(CATEGORY_NAMES[item] for item in sorted(categories))
+                    or "No categories"
+                )
             )
             embed.add_field(
                 name=f"r/{feed.subreddit}",
@@ -287,7 +291,9 @@ def _dashboard_embed(
             inline=True,
         )
         if snapshot.get("last_error"):
-            embed.add_field(name="Last error", value=str(snapshot["last_error"])[:1000], inline=False)
+            embed.add_field(
+                name="Last error", value=str(snapshot["last_error"])[:1000], inline=False
+            )
         if snapshot.get("error"):
             embed.add_field(name="Database warning", value=str(snapshot["error"]), inline=False)
     return embed
@@ -302,10 +308,7 @@ class RedditDashboardView(discord.ui.View):
         self.section = section
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if (
-            interaction.guild_id != self.guild_id
-            or not can_manage_reddit(interaction)
-        ):
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
             await interaction.response.send_message(
                 "У вас нет прав на управление Reddit этой гильдии.", ephemeral=True
             )
@@ -316,7 +319,9 @@ class RedditDashboardView(discord.ui.View):
         self.section = section or self.section
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message("Эта панель доступна только на сервере.", ephemeral=True)
+            await interaction.response.send_message(
+                "Эта панель доступна только на сервере.", ephemeral=True
+            )
             return
         feeds = await _get_feeds(self.guild_id)
         snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
@@ -344,27 +349,41 @@ class RedditDashboardView(discord.ui.View):
         await self.render(interaction, "logs")
 
     @discord.ui.button(label="Diagnostics", style=discord.ButtonStyle.secondary, row=1)
-    async def diagnostics(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def diagnostics(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await self.render(interaction, "diagnostics")
 
     @discord.ui.button(label="Add source", style=discord.ButtonStyle.success, row=1)
-    async def add_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.send_modal(AddSourceModal(self.bot, self.guild_id, self.owner_id))
+    async def add_source(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await interaction.response.send_modal(
+            AddSourceModal(self.bot, self.guild_id, self.owner_id)
+        )
 
     @discord.ui.button(label="Enable / disable", style=discord.ButtonStyle.secondary, row=1)
-    async def toggle_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def toggle_source(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "toggle")
 
     @discord.ui.button(label="Change channel", style=discord.ButtonStyle.secondary, row=1)
-    async def change_channel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def change_channel(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "channel")
 
     @discord.ui.button(label="Remove source", style=discord.ButtonStyle.danger, row=1)
-    async def remove_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def remove_source(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "remove")
 
     @discord.ui.button(label="Edit category policy", style=discord.ButtonStyle.secondary, row=2)
-    async def edit_filters(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def edit_filters(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         feeds = await _get_feeds(self.guild_id)
         if not feeds:
             await interaction.response.send_message("Сначала добавьте subreddit.", ephemeral=True)
@@ -374,7 +393,9 @@ class RedditDashboardView(discord.ui.View):
         await interaction.response.edit_message(embed=embed, view=view)
 
     @discord.ui.button(label="Test classification", style=discord.ButtonStyle.secondary, row=2)
-    async def test_classification(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def test_classification(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await interaction.response.send_modal(TestClassificationModal(self.bot, interaction.guild))
 
 
@@ -442,7 +463,9 @@ class ChannelSelectView(discord.ui.View):
     async def _selected(self, interaction: discord.Interaction) -> None:
         channel = self.channel_select.values[0]
         if interaction.guild is None or interaction.guild.id != self.guild_id:
-            await interaction.response.send_message("Канал должен принадлежать этому серверу.", ephemeral=True)
+            await interaction.response.send_message(
+                "Канал должен принадлежать этому серверу.", ephemeral=True
+            )
             return
         async with get_session() as session:
             feed = (
@@ -518,7 +541,9 @@ class SourceActionView(discord.ui.View):
         async with get_session() as session:
             feed = await session.get(RedditFeed, feed_id)
             if feed is None or feed.guild_id != self.guild_id:
-                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                await interaction.response.send_message(
+                    "Источник больше не существует.", ephemeral=True
+                )
                 return
             if self.action == "toggle":
                 feed.enabled = not feed.enabled
@@ -528,8 +553,11 @@ class SourceActionView(discord.ui.View):
             elif self.action == "channel":
                 subreddit = feed.subreddit
                 channel_view = ChannelSelectView(
-                    self.bot, self.guild_id, self.owner_id,
-                    subreddit=subreddit, mode="channel",
+                    self.bot,
+                    self.guild_id,
+                    self.owner_id,
+                    subreddit=subreddit,
+                    mode="channel",
                 )
                 await interaction.response.edit_message(
                     embed=create_embed(
@@ -630,16 +658,17 @@ class FilterEditorView(discord.ui.View):
             ("News + Leaks", "news_leaks", 1),
             ("Everything important", "important", 2),
         ):
-            button = discord.ui.Button(
-                label=label, style=discord.ButtonStyle.secondary, row=row
-            )
+            button = discord.ui.Button(label=label, style=discord.ButtonStyle.secondary, row=row)
             async def callback(interaction: discord.Interaction, p: str = preset) -> None:
                 if not await self.interaction_check(interaction):
                     return
                 updated = set(PRESETS[p])
                 view = FilterEditorView(
-                    self.bot, self.guild_id, self.owner_id,
-                    await self._get_feed(), pending=updated,
+                    self.bot,
+                    self.guild_id,
+                    self.owner_id,
+                    await self._get_feed(),
+                    pending=updated,
                 )
                 await interaction.response.edit_message(embed=view.make_embed(), view=view)
             button.callback = callback
@@ -667,7 +696,11 @@ class FilterEditorView(discord.ui.View):
             description=(
                 "Changes are staged locally until **Save** is pressed. "
                 "Use a preset or select individual categories below.\n\n"
-                + ("\n".join(f"• {label}" for label in labels) if labels else "No optional categories selected.")
+                + (
+                    "\n".join(f"• {label}" for label in labels)
+                    if labels
+                    else "No optional categories selected."
+                )
                 + "\n\nHotfixes and officially acknowledged service incidents remain enabled."
             ),
             bot=self.bot,
@@ -804,9 +837,7 @@ class RedditCommandsCog(commands.Cog):
         feeds = await _get_feeds(interaction.guild.id)
         snapshot = await asyncio.to_thread(_read_parser_snapshot, interaction.guild.id)
         embed = _dashboard_embed("overview", interaction.guild, self.bot, feeds, snapshot)
-        view = RedditDashboardView(
-            self.bot, interaction.guild.id, interaction.user.id, "overview"
-        )
+        view = RedditDashboardView(self.bot, interaction.guild.id, interaction.user.id, "overview")
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 

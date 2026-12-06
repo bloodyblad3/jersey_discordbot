@@ -262,7 +262,6 @@ def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss()
         engine.dispose()
 
 
-
 def test_reddit_controls_migration_preserves_feeds_and_adds_safe_defaults() -> None:
     engine = create_engine("sqlite://")
     try:

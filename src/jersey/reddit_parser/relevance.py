@@ -352,7 +352,7 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             r".{0,80}\b(?:team|roster|organization|org)\b",
             re.I,
         ),
-    )
+    ),
 }
 
 _GAME_CONTEXT = re.compile(

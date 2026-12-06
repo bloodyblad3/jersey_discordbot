@@ -68,7 +68,7 @@ def test_rss_selection_applies_flair_policy_after_content_classification() -> No
 
 
 def test_enabled_flair_can_approve_post_rejected_by_semantic_filter() -> None:
-    post = _entry("What should I pull for?", "Question", subreddit="DotA2")
+    post = _entry("What should I pull for?", "News", subreddit="DotA2")
 
     assert not classify_entry(post).relevant
     assert select_new_entries([post], None, subreddit="DotA2") == [post]

@@ -25,10 +25,15 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/roles game add/remove` | Guild Owner or Guild Administrator | Current guild role configuration |
 | `/roles join set/clear` | Guild Owner or Guild Administrator | Current guild join-role configuration |
 | `/roles give` | Guild Owner or Guild Administrator | Subject to Discord role hierarchy and bot permissions |
-| `/poll create` | Any guild member | Creates a poll in the current guild |
+| `/poll panel`, `/poll create` | Any guild member | Creates a poll in the current guild; panel is ephemeral |
+| `/poll results` | Any guild member | Read results for a poll in the current guild |
 | `/poll list` | Guild Owner or Guild Administrator | Browse current guild polls |
 | `/poll close` | Poll creator or Guild Administrator | Guild Owner also qualifies through Administrator |
-| `/remind create/list` | Any guild member | Own reminders |
+| `/remind panel` | Any guild member | Private planner for own notes, timers, reminders and events |
+| `/remind planner_edit` | Entry owner or Guild Administrator | Edit title, schedule, timezone or details |
+| `/remind planner_cancel` | Entry owner or Guild Administrator | Cancel an active planner entry |
+| `/remind planner_delete` | Entry owner or Guild Administrator | Permanently delete a planner entry |
+| `/remind create/list` | Any guild member | Legacy reminder workflow; list is limited to own reminders |
 | `/remind cancel` | Reminder owner or Guild Administrator | Guild Owner also qualifies through Administrator |
 
 No prefix-command or context-menu administration surface is registered in the current command tree. Legacy `/remind create` entries remain separate from the new `planner_items` records; the planner commands operate only on planner entries. User-facing poll voting and role-panel selections remain available to ordinary members by design; they do not grant access to bot configuration.

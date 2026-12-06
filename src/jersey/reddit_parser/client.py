@@ -217,9 +217,7 @@ async def fetch_reddit_posts(
     timeout = aiohttp.ClientTimeout(total=30, connect=7, sock_read=20)
     connector = aiohttp.TCPConnector(limit=max(concurrency, 1))
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
-        etag, last_modified = (
-            (None, None) if force else store.get_http_cache(cache_key)
-        )
+        etag, last_modified = (None, None) if force else store.get_http_cache(cache_key)
         try:
             response = await fetch_feed(
                 session, url, etag=etag, last_modified=last_modified, retries=1

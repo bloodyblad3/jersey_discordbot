@@ -35,7 +35,7 @@ class RedditCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
         self._poll_lock = asyncio.Lock()
-        self._last_force_at = 0.0
+        self._last_force_at: float | None = None
         self._force_cooldown_seconds = 60.0
 
     async def cog_load(self) -> None:
@@ -123,7 +123,10 @@ class RedditCog(commands.Cog):
         async with self._poll_lock:
             if force:
                 now = time.monotonic()
-                if now - self._last_force_at < self._force_cooldown_seconds:
+                if (
+                    self._last_force_at is not None
+                    and now - self._last_force_at < self._force_cooldown_seconds
+                ):
                     log.warning("Принудительная проверка Reddit отклонена: действует cooldown")
                     return False
                 self._last_force_at = now

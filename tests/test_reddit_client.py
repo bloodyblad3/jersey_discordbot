@@ -114,7 +114,9 @@ def test_subreddit_partition_is_dynamic_and_balanced() -> None:
 
 
 @pytest.mark.asyncio
-async def test_subreddits_are_polled_in_persistent_alternating_groups(tmp_path, monkeypatch) -> None:
+async def test_subreddits_are_polled_in_persistent_alternating_groups(
+    tmp_path, monkeypatch
+) -> None:
     second_feed = {**FEED, "subreddit": "Second", "channel_id": 789}
     entries = [
         FeedEntry(

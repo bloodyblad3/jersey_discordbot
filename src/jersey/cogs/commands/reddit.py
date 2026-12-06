@@ -370,7 +370,10 @@ def _dashboard_embed(
         monthly_usage = int(snapshot.get("monthly_usage", 0))
         embed.add_field(
             name="Запросы Redlisten за месяц",
-            value=f"`{monthly_usage}/{MONTHLY_REQUEST_BUDGET}` • осталось `{max(0, MONTHLY_REQUEST_BUDGET - monthly_usage)}`",
+            value=(
+                f"`{monthly_usage}/{MONTHLY_REQUEST_BUDGET}` • осталось "
+                f"`{max(0, MONTHLY_REQUEST_BUDGET - monthly_usage)}`"
+            ),
             inline=True,
         )
         if snapshot.get("last_error"):

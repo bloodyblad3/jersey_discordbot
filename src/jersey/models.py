@@ -179,3 +179,27 @@ class GameNewsSchedulerState(SQLModel, table=True):
     id: int = Field(default=1, primary_key=True)
     last_regular_at: datetime | None = Field(default=None)
     last_daily_moscow_date: str | None = Field(default=None)
+
+class PlannerItem(SQLModel, table=True):
+    """Persistent personal notes, timers, reminders and recurring events."""
+
+    __tablename__: ClassVar[str] = "planner_items"
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    channel_id: int
+    user_id: int = Field(index=True)
+    kind: str = Field(default="reminder", index=True)
+    title: str
+    body: str = Field(default="")
+    scheduled_at: datetime | None = Field(default=None, index=True)
+    timezone: str = Field(default="UTC")
+    local_datetime: str | None = Field(default=None)
+    recurrence: str = Field(default="none")
+    status: str = Field(default="active", index=True)
+    delivery_lease_token: str | None = Field(default=None)
+    delivery_lease_until: datetime | None = Field(default=None, index=True)
+    next_attempt_at: datetime | None = Field(default=None, index=True)
+    delivery_attempts: int = Field(default=0)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    completed_at: datetime | None = Field(default=None)

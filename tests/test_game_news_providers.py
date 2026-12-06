@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
+
+import jersey.parsers.game_news.client as game_news_client
 from jersey.parsers.game_news.client import (
     _epic_timestamp,
     extract_steam_image,
@@ -99,3 +104,44 @@ def test_game_news_without_image_does_not_use_generic_game_art() -> None:
     )
 
     assert embed.image.url is None
+
+
+@pytest.mark.asyncio
+async def test_provider_failure_does_not_block_other_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeSession:
+        async def __aenter__(self) -> FakeSession:
+            return self
+
+        async def __aexit__(self, *_args: Any) -> None:
+            return None
+
+    monkeypatch.setattr(
+        game_news_client.aiohttp,
+        "ClientSession",
+        lambda **_kwargs: FakeSession(),
+    )
+    monkeypatch.setattr(
+        game_news_client.aiohttp,
+        "TCPConnector",
+        lambda **_kwargs: object(),
+    )
+
+    async def fail_steam(_session: Any, _app_id: int) -> list[dict[str, Any]]:
+        raise RuntimeError("Steam temporarily unavailable")
+
+    async def fetch_epic(
+        _session: Any, *, locale: str = "en-US"
+    ) -> list[dict[str, Any]]:
+        return [{"id": "epic:fortnite", "provider": "epic", "app_id": 0}]
+
+    monkeypatch.setattr(game_news_client, "fetch_steam_news", fail_steam)
+    monkeypatch.setattr(game_news_client, "fetch_epic_news", fetch_epic)
+
+    articles = await game_news_client.fetch_sources(
+        [
+            {"provider": "steam", "app_id": 570},
+            {"provider": "epic", "app_id": 0},
+        ]
+    )
+
+    assert [article["provider"] for article in articles] == ["epic"]

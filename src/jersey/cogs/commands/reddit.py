@@ -555,6 +555,14 @@ class RedditDashboardView(discord.ui.View):
         )
         await interaction.response.edit_message(embed=embed, view=view)
 
+    @discord.ui.button(label="Test delivery", style=discord.ButtonStyle.secondary, row=2)
+    async def test_delivery(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await _show_source_action(
+            interaction, self.bot, self.guild_id, self.owner_id, "test"
+        )
+
 
 class ResetConfigurationView(discord.ui.View):
     def __init__(self, bot: commands.Bot, guild_id: int, owner_id: int):
@@ -796,10 +804,73 @@ class SourceActionView(discord.ui.View):
                     view=channel_view,
                 )
                 return
+            elif self.action == "test":
+                subreddit = feed.subreddit
+                channel_id = feed.channel_id
             else:
                 result = f"r/{feed.subreddit} removed"
                 await session.delete(feed)
                 await session.commit()
+        if self.action == "test":
+            guild = interaction.guild
+            if guild is None:
+                await interaction.response.send_message(
+                    "Эта панель доступна только на сервере.", ephemeral=True
+                )
+                return
+            dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "sources")
+            channel = self.bot.get_channel(channel_id)
+            if channel is None:
+                try:
+                    channel = await self.bot.fetch_channel(channel_id)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    channel = None
+            if not isinstance(channel, discord.abc.Messageable):
+                await interaction.response.edit_message(
+                    embed=create_embed(
+                        title="Test delivery failed",
+                        description="The configured destination is unavailable or not messageable.",
+                        guild=guild,
+                        bot=self.bot,
+                    ),
+                    view=dashboard,
+                )
+                return
+            await interaction.response.defer()
+            test_embed = create_reddit_embed(
+                {
+                    "title": "Jersey Reddit test delivery",
+                    "summary": (
+                        "This is a test message. It does not change RSS cursors, "
+                        "the parser queue, or Reddit delivery history."
+                    ),
+                    "url": "https://www.reddit.com/",
+                    "author": "Jersey",
+                    "subreddit": subreddit,
+                    "post_id": "test-preview",
+                    "priority": "P7",
+                },
+                guild,
+                self.bot,
+            )
+            try:
+                await channel.send(
+                    embed=test_embed,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                description = f"Test message sent to <#{channel_id}>. Parser and delivery history were not modified."
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException) as error:
+                description = f"Discord rejected the test message: {type(error).__name__}"
+            await interaction.edit_original_response(
+                embed=create_embed(
+                    title="Reddit delivery test",
+                    description=description,
+                    guild=guild,
+                    bot=self.bot,
+                ),
+                view=dashboard,
+            )
+            return
         dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "sources")
         await interaction.response.edit_message(
             embed=create_embed(

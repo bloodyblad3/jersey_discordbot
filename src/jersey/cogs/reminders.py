@@ -557,11 +557,22 @@ class RemindersCog(commands.Cog):
             if body is not None:
                 item.body = body.strip()[:1000]
             if timezone is not None:
-                item.timezone = timezone.strip()
-            if when is not None:
+                timezone_name = timezone.strip()
+                try:
+                    ZoneInfo(timezone_name)
+                except (ZoneInfoNotFoundError, ValueError):
+                    await send_embed(interaction, self.bot, "❌ Неизвестный часовой пояс IANA.")
+                    return
+                item.timezone = timezone_name
+            if when is not None or (
+                timezone is not None
+                and item.local_datetime is not None
+                and item.kind in {"reminder", "event"}
+            ):
+                schedule_value = when or item.local_datetime
                 try:
                     due, local = parse_planner_schedule(
-                        when, item.timezone, item.kind, item.recurrence
+                        schedule_value, item.timezone, item.kind, item.recurrence
                     )
                 except (ValueError, ZoneInfoNotFoundError) as exc:
                     await send_embed(interaction, self.bot, f"❌ {exc}")

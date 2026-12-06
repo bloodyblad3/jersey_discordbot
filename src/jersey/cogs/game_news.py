@@ -119,7 +119,12 @@ class GameNewsCog(commands.Cog):
             "fetch",
             {"sources": sources},
             timeout_seconds=float(settings.game_news_parser_timeout_seconds),
-            env=build_child_process_environment(\n                {\n                    "LOG_LEVEL": settings.log_level,\n                    "FORTNITE_NEWS_LOCALE": settings.fortnite_news_locale,\n                }\n            ),
+            env=build_child_process_environment(
+                {
+                    "LOG_LEVEL": settings.log_level,
+                    "FORTNITE_NEWS_LOCALE": settings.fortnite_news_locale,
+                }
+            ),
         )
         raw = result.get("articles")
         if result.get("schema_version") != 1 or not isinstance(raw, list):

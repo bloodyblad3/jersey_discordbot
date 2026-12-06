@@ -305,30 +305,43 @@ class GameNewsCog(commands.Cog):
             return False
         guild = self.bot.get_guild(guild_id)
         embed = create_game_news_embed(article, str(source["game"]), guild, self.bot)
-        role_id = source.get("role_id")
-        role = guild.get_role(int(role_id)) if guild and role_id else None
-        content = role.mention if role is not None else None
-        allowed_mentions = discord.AllowedMentions(roles=[role] if role else [])
         try:
-            message = await channel.send(
-                content=content,
-                embed=embed,
-                allowed_mentions=allowed_mentions,
-            )
+            message = await channel.send(embed=embed)
         except (discord.Forbidden, discord.HTTPException):
             log.exception("Failed to publish official game news to channel_id=%s", channel_id)
             return False
 
         # Keep every official announcement pinned as a permanent channel archive.
         # A newer article must never unpin an older one.
+        pinned = False
         try:
             await message.pin(reason="Jersey Game News: официальная новость")
+            pinned = True
         except (discord.Forbidden, discord.HTTPException):
             log.exception(
                 "Published Game News message could not be pinned: channel_id=%s message_id=%s",
                 channel_id,
                 message.id,
             )
+
+        # Role notifications are separate replies, keeping the news embed clean.
+        # Reply only after the news message has been pinned successfully.
+        role_id = source.get("role_id")
+        role = guild.get_role(int(role_id)) if guild and role_id else None
+        if role is not None and pinned:
+            try:
+                await message.reply(
+                    content=role.mention,
+                    allowed_mentions=discord.AllowedMentions(roles=[role]),
+                    mention_author=False,
+                )
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception(
+                    "Failed to send Game News role reply: channel_id=%s message_id=%s role_id=%s",
+                    channel_id,
+                    message.id,
+                    role.id,
+                )
 
         async with get_session() as session:
             session.add(
@@ -438,6 +451,7 @@ class GameNewsDashboardView(discord.ui.View):
                 "• Обязательная ежедневная проверка в 03:15 по Москве\n\n"
                 "**Публикации**\n"
                 "Новые новости отправляются в выбранный канал и закрепляются. "
+                "Уведомление выбранной роли приходит отдельным ответом на новость. "
                 "Предыдущие закрепления не снимаются."
             )
             embed.add_field(

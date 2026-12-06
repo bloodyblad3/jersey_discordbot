@@ -45,6 +45,28 @@ def _component_selected_id(data: object) -> int | None:
         return None
 
 
+def validate_game_news_source_input(game: str, provider: str, raw_app_id: str) -> tuple[str, str, int]:
+    """Validate and canonicalize user input before creating a Game News source."""
+    normalized_provider = provider.strip().casefold()
+    if normalized_provider not in {"steam", "epic"}:
+        raise ValueError("Выберите источник **steam** или **epic**.")
+
+    game_name = game.strip()
+    app_id_text = raw_app_id.strip()
+    if normalized_provider == "steam":
+        if not game_name:
+            raise ValueError("Укажите название игры Steam, например **Dota 2**.")
+        if not app_id_text.isdigit() or not 1 <= int(app_id_text) <= 4294967295:
+            raise ValueError("Для Steam нужен числовой **AppID** от 1 до 4294967295. Его можно найти на странице игры в Steam.")
+        return game_name, normalized_provider, int(app_id_text)
+
+    if game_name and game_name.casefold() != "fortnite":
+        raise ValueError("Через Epic Games сейчас доступен только **Fortnite**. Очистите поле названия или укажите Fortnite.")
+    if app_id_text:
+        raise ValueError("Для Fortnite через Epic Games AppID не нужен. Оставьте поле Steam AppID пустым.")
+    return "Fortnite", normalized_provider, 0
+
+
 def _as_utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
@@ -188,7 +210,7 @@ class GameNewsCog(commands.Cog):
                     {
                         "id": row.id,
                         "guild_id": row.guild_id,
-                        "game": row.game,
+                        "game": "Fortnite" if row.provider == "epic" else row.game,
                         "provider": row.provider,
                         "app_id": row.app_id,
                         "channel_id": row.channel_id,
@@ -535,7 +557,7 @@ class GameNewsDashboardView(GameNewsView):
                 role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
                 status = "🟢 Включён" if source.enabled else "⚫ Отключён"
                 embed.add_field(
-                    name=f"{source.game} · {status}",
+                    name=f"{'Fortnite' if source.provider == 'epic' else source.game} · {status}",
                     value=f"Источник: `{source.provider}` · ID: `{source.app_id}`\nКанал: {destination}\nРоль: {role}",
                     inline=True,
                 )
@@ -928,21 +950,21 @@ class GameNewsSourcesView(GameNewsView):
 
 class GameNewsAddModal(discord.ui.Modal, title="Добавить источник Game News"):
     game = discord.ui.TextInput(
-        label="Название игры",
-        placeholder="Dota 2 / Fortnite",
-        default="Fortnite",
+        label="Название игры (обязательно для Steam)",
+        placeholder="Например: Dota 2 — для Fortnite можно оставить пустым",
+        required=False,
         max_length=50,
     )
     provider = discord.ui.TextInput(
-        label="Источник (steam или epic)",
-        placeholder="steam",
+        label="Источник: steam или epic",
+        placeholder="steam — игра по AppID; epic — только Fortnite",
         default="steam",
-        required=False,
+        required=True,
         max_length=10,
     )
     app_id = discord.ui.TextInput(
-        label="Steam AppID (для Epic оставьте пустым)",
-        placeholder="570",
+        label="Steam AppID (только для Steam)",
+        placeholder="Например: 570 — для Fortnite оставьте пустым",
         required=False,
         max_length=10,
     )
@@ -955,32 +977,22 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить источни�
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if interaction.guild is None or interaction.guild.id != self.guild_id:
             return
-        game = str(self.game.value).strip()
-        provider = str(self.provider.value or "steam").strip().casefold()
-        raw_id = str(self.app_id.value).strip()
-        if provider not in {"steam", "epic"}:
+        try:
+            game, provider, app_id = validate_game_news_source_input(
+                str(self.game.value),
+                str(self.provider.value),
+                str(self.app_id.value),
+            )
+        except ValueError as error:
             await interaction.response.send_message(
                 embed=create_embed(
-                    title="⚠️ Требуется действие",
-                    description="Источник должен быть steam или epic.",
+                    title="⚠️ Проверьте данные источника",
+                    description=str(error),
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
             )
             return
-        if provider == "steam" and (not raw_id.isdigit() or not 1 <= int(raw_id) <= 4294967295):
-            await interaction.response.send_message(
-                embed=create_embed(
-                    title="⚠️ Требуется действие",
-                    description="Для Steam укажите корректный AppID.",
-                    guild=interaction.guild,
-                ),
-                ephemeral=True,
-            )
-            return
-        app_id = int(raw_id) if provider == "steam" else 0
-        if provider == "epic":
-            game = game or "Fortnite"
         async with get_session() as session:
             existing = (
                 await session.exec(

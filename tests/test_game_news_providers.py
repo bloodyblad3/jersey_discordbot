@@ -9,6 +9,7 @@ from jersey.parsers.game_news.client import (
     _decode_fortnite_data,
     _epic_timestamp,
     _parse_epic_rss,
+    _normalize_steam_news_url,
     extract_steam_image,
     normalize_epic_post,
 )
@@ -207,3 +208,14 @@ async def test_provider_failure_does_not_block_other_provider(
     )
 
     assert [article["provider"] for article in articles] == ["epic"]
+
+
+def test_steam_news_url_encodes_spaces_without_changing_url_structure() -> None:
+    url = "https://steamstore-a.akamaihd.net/news/externalpost/PC Gamer/1823191198617027"
+    assert _normalize_steam_news_url(url) == (
+        "https://steamstore-a.akamaihd.net/news/externalpost/PC%20Gamer/1823191198617027"
+    )
+
+
+def test_steam_news_url_rejects_non_http_urls() -> None:
+    assert _normalize_steam_news_url("javascript:alert(1)") is None

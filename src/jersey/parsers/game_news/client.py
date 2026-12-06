@@ -8,7 +8,7 @@ import re
 import feedparser
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import aiohttp
 
@@ -34,6 +34,25 @@ class _TextExtractor(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         self.parts.append(data)
+
+
+def _normalize_steam_news_url(value: object) -> str | None:
+    """Validate a Steam URL while safely encoding literal spaces."""
+    if not isinstance(value, str):
+        return None
+    candidate = html.unescape(value).strip()
+    if not candidate:
+        return None
+    candidate = quote(candidate, safe=":/?#[]@!def _valid_http_url(value: object) -> str | None:
+'()*+,;=%")
+    try:
+        parsed = urlsplit(candidate)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return None
+        _ = parsed.port
+    except ValueError:
+        return None
+    return candidate
 
 
 def _valid_http_url(value: object) -> str | None:
@@ -215,17 +234,8 @@ async def fetch_steam_news(
         news_id = str(item.get("gid") or "").strip()
         url = str(item.get("url") or "").strip()
         title = str(item.get("title") or "").strip()
-        try:
-            parsed_url = urlsplit(url)
-            valid_url = (
-                parsed_url.scheme in {"http", "https"}
-                and bool(parsed_url.hostname)
-                and not any(character.isspace() for character in url)
-            )
-            _ = parsed_url.port
-        except ValueError:
-            valid_url = False
-        if not news_id or not valid_url or not title:
+        normalized_url = _normalize_steam_news_url(url)
+        if not news_id or normalized_url is None or not title:
             log.warning(
                 "Skipping Steam news item with invalid URL: app_id=%s news_id=%s url=%r",
                 app_id,
@@ -263,7 +273,7 @@ async def fetch_steam_news(
                 "provider": "steam",
                 "app_id": app_id,
                 "title": title[:256],
-                "url": url,
+                "url": normalized_url,
                 "content": clean_steam_content(item.get("contents")),
                 "image_url": image_url,
                 "author": str(item.get("author") or "Steam"),

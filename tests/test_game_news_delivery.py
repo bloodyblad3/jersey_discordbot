@@ -55,3 +55,18 @@ def test_game_news_source_pagination_clamps_invalid_page_numbers() -> None:
     assert _source_page_state(26, -1) == (0, 2)
     assert _source_page_state(26, 99) == (1, 2)
     assert _source_page_state(0, 99) == (0, 1)
+
+
+def test_game_news_component_selection_reads_snowflake_from_interaction_payload() -> None:
+    from jersey.cogs.game_news import _component_selected_id
+
+    assert _component_selected_id({"values": ["1577693013100994574"]}) == 1577693013100994574
+    assert _component_selected_id({"values": [1577693013100994574]}) == 1577693013100994574
+
+
+def test_game_news_component_selection_handles_empty_and_invalid_values() -> None:
+    from jersey.cogs.game_news import _component_selected_id
+
+    assert _component_selected_id({"values": []}) is None
+    assert _component_selected_id({"values": ["not-a-snowflake"]}) is None
+    assert _component_selected_id(None) is None

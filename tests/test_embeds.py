@@ -69,8 +69,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert len(embed.description) == 400
     assert embed.footer.text == NEWS_FOOTER
     assert any(
-        field.name == "Subreddit" and field.value == "r/WutheringWaves"
-        for field in embed.fields
+        field.name == "Subreddit" and field.value == "r/WutheringWaves" for field in embed.fields
     )
     assert embed.thumbnail.url == (
         "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg"

@@ -271,10 +271,8 @@ def _dashboard_embed(
         )
         embed.add_field(
             name="Проверка RSS",
-            value=f"• Интервал: `{settings.reddit_poll_interval_minutes} мин`
-"
-            f"• Последняя попытка: `{snapshot.get('last_attempt') or '—'}`
-"
+            value=f"• Интервал: `{settings.reddit_poll_interval_minutes} мин`\n"
+            f"• Последняя попытка: `{snapshot.get('last_attempt') or '—'}`\n"
             f"• Последний успех: `{snapshot.get('last_success') or '—'}`",
             inline=False,
         )
@@ -285,16 +283,14 @@ def _dashboard_embed(
         )
         embed.add_field(
             name="Решения • 7 дней",
-            value=f"ПРИНЯТО `{stats.get('accepted', 0)}`
-ОТКЛОНЕНО `{stats.get('rejected', 0)}`",
+            value=f"ПРИНЯТО `{stats.get('accepted', 0)}`\nОТКЛОНЕНО `{stats.get('rejected', 0)}`",
             inline=True,
         )
         embed.add_field(
             name="Очередь публикаций",
             value=(
                 f"Ожидают `{queue.get('pending', 0)}` • "
-                f"Зарезервировано `{queue.get('leased', 0)}`
-"
+                f"Зарезервировано `{queue.get('leased', 0)}`\n"
                 f"Отправлено `{queue.get('sent', 0)}` • Ошибки `{queue.get('failed', 0)}`"
             ),
             inline=False,
@@ -323,9 +319,7 @@ def _dashboard_embed(
         embed.description = "Управление игровыми сообществами и каналами для публикаций."
         if not feeds:
             embed.description += (
-                "
-
-Источники ещё не добавлены. Используйте кнопку **Добавить источник** ниже."
+                "\n\nИсточники ещё не добавлены. Используйте кнопку **Добавить источник** ниже."
             )
         subreddit_stats = snapshot.get("subreddit_stats", {})
         published_stats = snapshot.get("published_by_subreddit", {})
@@ -340,8 +334,7 @@ def _dashboard_embed(
             embed.add_field(
                 name=f"r/{feed.subreddit} • {state}",
                 value=(
-                    f"Канал: {destination}
-"
+                    f"Канал: {destination}\n"
                     f"За 30 дней: найдено `{accepted + rejected}` • "
                     f"принято `{accepted}` • отклонено `{rejected}` • "
                     f"опубликовано `{published}`"
@@ -355,11 +348,8 @@ def _dashboard_embed(
             "Настройки категорий независимы для каждого subreddit. Сначала публикация "
             "должна пройти "
             "проверку классификатора; затем выбранные категории определяют, попадёт ли "
-            "она в очередь.
-
-"
-            "**Профили:** Рекомендуемые, Только новости, Новости + утечки, Всё важное.
-"
+            "она в очередь.\n\n"
+            "**Профили:** Рекомендуемые, Только новости, Новости + утечки, Всё важное.\n"
             "Критические хотфиксы и официально подтверждённые инциденты остаются видимыми."
         )
         for feed in feeds[:20]:
@@ -385,8 +375,7 @@ def _dashboard_embed(
                 name=label,
                 value=(
                     f"Найдено `{values.get('found', 0)}` • "
-                    f"Принято `{values.get('accepted', 0)}`
-"
+                    f"Принято `{values.get('accepted', 0)}`\n"
                     f"Отклонено `{values.get('rejected', 0)}` • "
                     f"Опубликовано `{values.get('published', 0)}`"
                 ),
@@ -401,8 +390,7 @@ def _dashboard_embed(
             ]
             embed.add_field(
                 name="По subreddit • 30 дней",
-                value="
-".join(distribution)[:1024],
+                value="\n".join(distribution)[:1024],
                 inline=False,
             )
         category_stats = snapshot.get("category_stats", {})
@@ -412,8 +400,7 @@ def _dashboard_embed(
             ]
             embed.add_field(
                 name="По категориям • 30 дней",
-                value="
-".join(
+                value="\n".join(
                     f"{CATEGORY_NAMES.get(name, name)}: `{count}`" for name, count in distribution
                 )[:1024],
                 inline=False,
@@ -441,18 +428,13 @@ def _dashboard_embed(
                     for tag in tags[:12]
                 ]
                 value = (
-                    f"Включено {enabled_count}/{len(tags)}
-"
-                    + "
-".join(states)
-                    + (f"
-…и ещё {len(tags) - 12}" if len(tags) > 12 else "")
+                    f"Включено {enabled_count}/{len(tags)}\n"
+                    + "\n".join(states)
+                    + (f"\n…и ещё {len(tags) - 12}" if len(tags) > 12 else "")
                 )
             embed.add_field(name=f"r/{feed.subreddit}", value=value[:1024], inline=False)
         if not feeds:
-            embed.description += "
-
-Сначала добавьте хотя бы один subreddit."
+            embed.description += "\n\nСначала добавьте хотя бы один subreddit."
     elif section == "logs":
         recent = snapshot.get("recent", [])
         if not recent:
@@ -469,8 +451,7 @@ def _dashboard_embed(
                     or "ДРУГОЕ"
                 )
                 priority = priority_for_categories(item["categories"])
-                value = f"{decision} • {priority} • {categories}
-{item['reason'][:180]}"
+                value = f"{decision} • {priority} • {categories}\n{item['reason'][:180]}"
                 embed.add_field(
                     name=f"r/{item['subreddit']} • {item['title'][:180]}",
                     value=value[:1000],
@@ -479,19 +460,15 @@ def _dashboard_embed(
     elif section == "diagnostics":
         queue = snapshot.get("queue", {})
         embed.description = (
-            f"База парсера: {'доступна' if snapshot.get('available') else 'не создана'}
-"
-            f"Ключ Redlisten: {'настроен' if settings.redlisten_key else 'не задан'}
-"
-            f"Интервал проверки: {settings.reddit_poll_interval_minutes} мин
-"
+            f"База парсера: {'доступна' if snapshot.get('available') else 'не создана'}\n"
+            f"Ключ Redlisten: {'настроен' if settings.redlisten_key else 'не задан'}\n"
+            f"Интервал проверки: {settings.reddit_poll_interval_minutes} мин\n"
             f"Активные источники: {active}/{len(feeds)}"
         )
         embed.add_field(
             name="Очередь",
             value=(
-                "
-".join(f"{key}: `{value}`" for key, value in sorted(queue.items()))
+                "\n".join(f"{key}: `{value}`" for key, value in sorted(queue.items()))
                 or "Очередь пуста"
             ),
             inline=True,
@@ -974,7 +951,7 @@ class SourceActionView(discord.ui.View):
             await interaction.response.defer()
             test_embed = create_reddit_embed(
                 {
-                    "title": "Тестовая публикация Jersey Reddit",
+                    "title": "Jersey Reddit test delivery",
                     "summary": (
                         "Это тестовое сообщение. Оно не изменяет RSS-курсор, "
                         "очередь парсера или историю публикаций Reddit."
@@ -1203,18 +1180,15 @@ class FilterEditorView(discord.ui.View):
             title=f"REDDIT • ФИЛЬТРЫ • r/{self.subreddit}",
             description=(
                 "Изменения пока не сохранены. Нажмите **Сохранить**, чтобы применить их. "
-                "Выберите готовый профиль или отметьте категории вручную.
-
-"
+                "Выберите готовый профиль или отметьте категории вручную.\n\n"
                 + (
-                    "
-".join(f"• {label}" for label in labels)
+                    "\n".join(f"• {label}" for label in labels)
                     if labels
                     else "Дополнительные категории не выбраны."
                 )
                 + "
 
-Hotfixes and officially acknowledged service incidents remain enabled."
+Критические хотфиксы и официально подтверждённые инциденты остаются включёнными."
             ),
             bot=self.bot,
         )
@@ -1377,13 +1351,9 @@ class FlairEditorView(discord.ui.View):
     def make_embed(self) -> discord.Embed:
         pages = max(1, (len(self.tags) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
         enabled = sum(1 for tag in self.tags if normalize_flair(tag) not in self.pending_disabled)
-        description = ("Отключённые теги блокируют публикации с ними. Неизвестные и отсутствующие теги пропускаются; классификатор остаётся обязательной проверкой.
-
-Изменения применятся после нажатия **Сохранить**.")
+        description = ("Отключённые теги блокируют публикации с ними. Неизвестные и отсутствующие теги пропускаются; классификатор остаётся обязательной проверкой.\n\nИзменения применятся после нажатия **Сохранить**.")
         if not self.tags:
-            description += "
-
-В RSS пока не обнаружены flair. После следующего цикла парсера откройте этот раздел снова."
+            description += "\n\nВ RSS пока не обнаружены flair. После следующего цикла парсера откройте этот раздел снова."
         embed = create_embed(title=f"REDDIT • FLAIR • r/{self.subreddit}", description=description, bot=self.bot)
         embed.add_field(name="Состояние", value=f"Включено {enabled}/{len(self.tags)} • Отключено {len(self.tags) - enabled}", inline=True)
         embed.add_field(name="Страница", value=f"{self.page + 1}/{pages}", inline=True)
@@ -1508,12 +1478,9 @@ class TestClassificationModal(discord.ui.Modal, title="Проверка клас
         embed.add_field(
             name="Результат проверки",
             value=(
-                f"**{'ПРИНЯТО' if result.relevant else 'ОТКЛОНЕНО'}**
-"
-                f"Приоритет: {priority_for_categories(result.categories)}
-"
-                f"Категории: {category_labels}
-"
+                f"**{'ПРИНЯТО' if result.relevant else 'ОТКЛОНЕНО'}**\n"
+                f"Приоритет: {priority_for_categories(result.categories)}\n"
+                f"Категории: {category_labels}\n"
                 f"Причина: {result.reason[:700]}"
             ),
             inline=False,

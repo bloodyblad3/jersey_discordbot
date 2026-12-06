@@ -19,7 +19,7 @@ def test_epic_source_is_canonical_fortnite_without_app_id() -> None:
 
 
 def test_epic_source_rejects_wrong_game_or_steam_app_id() -> None:
-    with pytest.raises(ValueError, match="только Fortnite"):
+    with pytest.raises(ValueError, match="только.*Fortnite"):
         validate_game_news_source_input("Rocket League", "epic", "")
     with pytest.raises(ValueError, match="AppID не нужен"):
         validate_game_news_source_input("Fortnite", "epic", "123")

@@ -14,15 +14,17 @@ from jersey.utils.embeds import create_game_news_embed
 
 
 def test_steam_image_is_extracted_from_bbcode_contents() -> None:
-    assert extract_steam_image(
-        '[img]https://cdn.example.com/announcement.webp[/img]'
-    ) == "https://cdn.example.com/announcement.webp"
+    assert (
+        extract_steam_image("[img]https://cdn.example.com/announcement.webp[/img]")
+        == "https://cdn.example.com/announcement.webp"
+    )
 
 
 def test_steam_image_is_extracted_from_markdown_contents() -> None:
-    assert extract_steam_image(
-        "Patch preview ![preview](https://cdn.example.com/patch.png)"
-    ) == "https://cdn.example.com/patch.png"
+    assert (
+        extract_steam_image("Patch preview ![preview](https://cdn.example.com/patch.png)")
+        == "https://cdn.example.com/patch.png"
+    )
 
 
 def test_epic_post_normalizes_common_fields_and_image() -> None:
@@ -107,7 +109,9 @@ def test_game_news_without_image_does_not_use_generic_game_art() -> None:
 
 
 @pytest.mark.asyncio
-async def test_provider_failure_does_not_block_other_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_provider_failure_does_not_block_other_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class FakeSession:
         async def __aenter__(self) -> FakeSession:
             return self
@@ -129,9 +133,7 @@ async def test_provider_failure_does_not_block_other_provider(monkeypatch: pytes
     async def fail_steam(_session: Any, _app_id: int) -> list[dict[str, Any]]:
         raise RuntimeError("Steam temporarily unavailable")
 
-    async def fetch_epic(
-        _session: Any, *, locale: str = "en-US"
-    ) -> list[dict[str, Any]]:
+    async def fetch_epic(_session: Any, *, locale: str = "en-US") -> list[dict[str, Any]]:
         return [{"id": "epic:fortnite", "provider": "epic", "app_id": 0}]
 
     monkeypatch.setattr(game_news_client, "fetch_steam_news", fail_steam)

@@ -3,6 +3,7 @@ from __future__ import annotations
 from jersey.parsers.rss import FeedEntry
 from jersey.reddit_parser.client import select_new_entries
 from jersey.reddit_parser.flair import (
+    disabled_flairs_for_editor,
     disabled_flairs_from_json,
     extract_flair_tags,
     normalize_flair,
@@ -92,3 +93,10 @@ def test_important_post_without_flair_is_not_lost() -> None:
 
 def test_flair_normalization_collapses_separators_and_whitespace() -> None:
     assert normalize_flair("  OFF_TOPIC-tag  ") == "off topic tag"
+
+
+
+def test_legacy_allowlist_is_migrated_for_observed_tags() -> None:
+    disabled = disabled_flairs_for_editor('["News"]', ["News", "Meme", "New tag"])
+
+    assert disabled == frozenset({"meme", "new tag"})

@@ -3,6 +3,9 @@ from __future__ import annotations
 from jersey.parsers.rss import FeedEntry
 from jersey.reddit_parser.client import select_new_entries
 from jersey.reddit_parser.flair import (
+    DEFAULT_FLAIR_CATALOG,
+    default_disabled_flairs,
+    default_flair_catalog,
     disabled_flairs_for_editor,
     disabled_flairs_from_json,
     extract_flair_tags,
@@ -11,11 +14,11 @@ from jersey.reddit_parser.flair import (
 )
 
 
-def _entry(title: str, *tags: str) -> FeedEntry:
+def _entry(title: str, *tags: str, subreddit: str = "example") -> FeedEntry:
     return FeedEntry(
         id="post-1",
         title=title,
-        url="https://www.reddit.com/r/example/comments/post-1/title/",
+        url=f"https://www.reddit.com/r/{subreddit}/comments/post-1/title/",
         summary="",
         author="player",
         published=None,
@@ -91,3 +94,66 @@ def test_legacy_allowlist_is_migrated_for_observed_tags() -> None:
     disabled = disabled_flairs_for_editor('["News"]', ["News", "Meme", "New tag"])
 
     assert disabled == frozenset({"meme", "new tag"})
+
+
+
+def test_recommended_flair_catalog_covers_all_four_communities() -> None:
+    assert set(DEFAULT_FLAIR_CATALOG) == {
+        "dota2",
+        "deadlockthegame",
+        "wutheringwaves",
+        "wutheringwavesleaks",
+    }
+    assert "Fluff" in default_flair_catalog("DotA2")
+    assert "Reliable" in default_flair_catalog("WutheringWavesLeaks")
+    assert "Performance & Tech-Support" in default_flair_catalog("DeadlockTheGame")
+    assert "Official News" in default_flair_catalog("WutheringWaves")
+
+
+def test_empty_saved_policy_uses_subreddit_recommended_defaults() -> None:
+    assert "meme" in disabled_flairs_from_json("[]", "DeadlockTheGame")
+    assert "question" in disabled_flairs_from_json("[]", "DeadlockTheGame")
+    assert "screenshot" in disabled_flairs_from_json("[]", "DeadlockTheGame")
+    assert "megathread" in disabled_flairs_from_json("[]", "WutheringWavesLeaks")
+    assert not disabled_flairs_from_json("[]", "DotA2")
+    assert "fluff" not in default_disabled_flairs("DotA2")
+
+
+def test_deadlock_bug_meme_overrides_disabled_meme_flair() -> None:
+    post = _entry(
+        "New bug discovered: Trooper collision exploit",
+        "Meme",
+        subreddit="DeadlockTheGame",
+    )
+
+    assert select_new_entries([post], None, subreddit="DeadlockTheGame") == [post]
+
+
+def test_ordinary_deadlock_meme_remains_disabled() -> None:
+    post = _entry(
+        "When the enemy team sees me",
+        "Meme",
+        subreddit="DeadlockTheGame",
+    )
+
+    assert select_new_entries([post], None, subreddit="DeadlockTheGame") == []
+
+
+def test_important_leak_inside_megathread_is_not_lost() -> None:
+    post = _entry(
+        "Datamine reveals new Resonator kit",
+        "Megathread",
+        subreddit="WutheringWavesLeaks",
+    )
+
+    assert select_new_entries([post], None, subreddit="WutheringWavesLeaks") == [post]
+
+
+def test_ordinary_megathread_question_is_not_automatically_accepted() -> None:
+    post = _entry(
+        "What should I pull for?",
+        "Megathread",
+        subreddit="WutheringWavesLeaks",
+    )
+
+    assert select_new_entries([post], None, subreddit="WutheringWavesLeaks") == []

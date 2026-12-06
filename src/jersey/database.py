@@ -55,10 +55,19 @@ def _matches_initial_schema(connection: Connection) -> bool:
             return False
         if connection.execute(text("SELECT COUNT(*) FROM reaction_role_messages")).scalar_one():
             return False
-    if expected_tables - actual_tables:
+    optional_new_tables = {
+        "game_news_sources",
+        "game_news_deliveries",
+        "game_news_scheduler_state",
+    }
+    missing_tables = expected_tables - actual_tables
+    if missing_tables - optional_new_tables:
         return False
 
     for table in SQLModel.metadata.sorted_tables:
+        if table.name in missing_tables:
+            # New additive features are created by their own forward Alembic revision.
+            continue
         actual_columns = {column["name"]: column for column in inspector.get_columns(table.name)}
         expected_column_names = set(table.columns.keys())
         actual_column_names = set(actual_columns)

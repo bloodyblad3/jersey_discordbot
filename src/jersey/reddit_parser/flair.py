@@ -4,6 +4,100 @@ import json
 import re
 from collections.abc import Iterable
 
+# Curated starting catalogue based on the four tracked communities and the user's
+# Reddit overhaul brief. RSS-discovered values are merged at runtime, never discarded.
+DEFAULT_FLAIR_CATALOG: dict[str, tuple[str, ...]] = {
+    "dota2": (
+        "Fluff",
+        "Discussion",
+        "Discussion | Esports",
+        "Video",
+        "Clips | Esports",
+        "Screenshot",
+        "Screenshot | Esports",
+        "Artwork",
+        "News",
+        "Article | Esports",
+        "Shoutout",
+        "Other",
+    ),
+    "deadlockthegame": (
+        "Announcement",
+        "Meme",
+        "Meme (OC)",
+        "Weekly Feedback",
+        "Rumour",
+        "Game Feedback",
+        "Bug",
+        "Performance & Tech-Support",
+        "Suggestion",
+        "Gameplay Meta",
+        "Tips & Guides",
+        "Question",
+        "Complaint",
+        "Fluff",
+        "Video",
+        "Highlights and Lowlights",
+        "Screenshot",
+        "Fan Art",
+        "Fan Art (OC)",
+        "Cosplay/Body-Art",
+        "Community Meta",
+        "Discussion",
+        "PSA",
+        "Esports News",
+        "Esports Discussion",
+        "Tournament",
+        "Game Update",
+        "Official Content",
+    ),
+    "wutheringwaves": (
+        "General Discussion",
+        "Fluff / Meme",
+        "Media",
+        "Technical Issue / Bug",
+        "Fanart (Non-OC)",
+        "Gameplay Help",
+        "Endgame Content",
+        "Fanart (OC)",
+        "Gameplay Showcase",
+        "Official News",
+    ),
+    "wutheringwavesleaks": (
+        "Reliable",
+        "Questionable",
+        "Suspicious",
+        "Official",
+        "Speculation",
+        "Story / New Area",
+        "Clarification",
+        "Misleading",
+        "Megathread",
+        "Showcase",
+        "Concept Art",
+    ),
+}
+
+# Defaults are intentionally conservative: only clearly unwanted formats are
+# disabled. The semantic classifier remains responsible for content quality.
+DEFAULT_DISABLED_FLAIRS: dict[str, frozenset[str]] = {
+    "dota2": frozenset(),
+    "deadlockthegame": frozenset(
+        {"meme", "meme (oc)", "question", "screenshot"}
+    ),
+    "wutheringwaves": frozenset({"fluff / meme"}),
+    "wutheringwavesleaks": frozenset({"megathread"}),
+}
+
+
+def default_flair_catalog(subreddit: str) -> tuple[str, ...]:
+    return DEFAULT_FLAIR_CATALOG.get(subreddit.casefold(), ())
+
+
+def default_disabled_flairs(subreddit: str) -> frozenset[str]:
+    return DEFAULT_DISABLED_FLAIRS.get(subreddit.casefold(), frozenset())
+
+
 _SPACE_RE = re.compile(r"\s+")
 _SUBREDDIT_TAG_RE = re.compile(r"^(?:https?://(?:www\.)?reddit\.com)?/?r/[^/]+/?$", re.I)
 
@@ -28,28 +122,28 @@ def extract_flair_tags(values: Iterable[str]) -> tuple[str, ...]:
     return tuple(result)
 
 
-def disabled_flairs_from_json(value: str | None) -> frozenset[str]:
-    """Read the current deny-list format; fail open for legacy or malformed settings.
-
-    Legacy versions stored an allow-list. It is intentionally not interpreted as a
-    deny-list: until a user saves the new explicit policy, no posts are dropped by flair.
-    """
+def disabled_flairs_from_json(value: str | None, subreddit: str = "") -> frozenset[str]:
+    """Resolve explicit, legacy or default per-subreddit flair settings safely."""
     if not value:
-        return frozenset()
+        return default_disabled_flairs(subreddit)
     try:
         parsed = json.loads(value)
     except (TypeError, json.JSONDecodeError):
-        return frozenset()
-    if not isinstance(parsed, dict):
-        return frozenset()
-    disabled = parsed.get("disabled", [])
-    if not isinstance(disabled, list):
-        return frozenset()
-    return frozenset(
-        normalized
-        for item in disabled
-        if isinstance(item, str) and (normalized := normalize_flair(item))
-    )
+        return default_disabled_flairs(subreddit)
+    if isinstance(parsed, dict):
+        disabled = parsed.get("disabled", [])
+        if not isinstance(disabled, list):
+            return default_disabled_flairs(subreddit)
+        return frozenset(
+            normalized
+            for item in disabled
+            if isinstance(item, str) and (normalized := normalize_flair(item))
+        )
+    # The old schema was an allow-list. Empty means "use recommended defaults";
+    # a non-empty legacy list is converted to a deny-list in the editor.
+    if isinstance(parsed, list) and not parsed:
+        return default_disabled_flairs(subreddit)
+    return frozenset()
 
 
 def passes_flair_policy(tags: Iterable[str], disabled: frozenset[str]) -> bool:
@@ -60,18 +154,19 @@ def passes_flair_policy(tags: Iterable[str], disabled: frozenset[str]) -> bool:
 def disabled_flairs_for_editor(
     value: str | None,
     observed_tags: Iterable[str],
+    subreddit: str = "",
 ) -> frozenset[str]:
-    """Convert the legacy allow-list to a deny-list for tags observed in the feed."""
+    """Resolve defaults or convert the legacy allow-list for the editor."""
     if not value:
-        return frozenset()
+        return default_disabled_flairs(subreddit)
     try:
         parsed = json.loads(value)
     except (TypeError, json.JSONDecodeError):
-        return frozenset()
+        return default_disabled_flairs(subreddit)
     if isinstance(parsed, dict):
-        return disabled_flairs_from_json(value)
+        return disabled_flairs_from_json(value, subreddit)
     if not isinstance(parsed, list) or not parsed:
-        return frozenset()
+        return default_disabled_flairs(subreddit)
     allowed = {
         normalize_flair(item) for item in parsed if isinstance(item, str) and normalize_flair(item)
     }

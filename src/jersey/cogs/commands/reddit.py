@@ -870,12 +870,12 @@ class AddSourceModal(discord.ui.Modal, title="Добавить источник 
             self.bot, self.guild_id, self.owner_id, subreddit=subreddit, mode="add"
         )
         await interaction.response.send_message(
-            f"Выберите канал для r/{subreddit}.", view=view, ephemeral=True
+            embed=create_embed(title="➕ Добавление источника", description=f"Выберите канал для публикаций из r/{subreddit}.", guild=interaction.guild), view=view, ephemeral=True
         )
 
 
 class ChannelSelectView(discord.ui.View):
-    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️", row=1)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "sources")
 
@@ -922,7 +922,7 @@ class ChannelSelectView(discord.ui.View):
         channel_permissions = target_channel.permissions_for(bot_member)
         if not channel_permissions.send_messages or not channel_permissions.embed_links:
             await interaction.response.send_message(
-                "У бота нет прав на отправку сообщений и встраивание ссылок в этом канале.",
+                embed=create_embed(title="⚠️ Недостаточно прав", description="У бота нет прав на отправку сообщений и встраивание ссылок в этом канале.", guild=interaction.guild),
                 ephemeral=True,
             )
             return
@@ -1424,7 +1424,7 @@ class FlairSourceSelectView(discord.ui.View):
             feed = await session.get(RedditFeed, feed_id)
             if feed is None or feed.guild_id != self.guild_id:
                 await interaction.response.send_message(
-                    "Источник больше не существует.",
+                    embed=create_embed(title="⚠️ Источник недоступен", description="Источник больше не существует. Обновите список источников и попробуйте снова.", guild=interaction.guild),
                     ephemeral=True,
                 )
                 return

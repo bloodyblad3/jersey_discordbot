@@ -34,11 +34,13 @@ def clean_steam_content(value: object, limit: int = 3500) -> str:
     raw = str(value or "")
     # Steam announcements may contain HTML and Steam BBCode-like formatting.
     raw = re.sub(
-        r"\[(?:/?(?:h[1-6]|b|i|u|list|olist|\*|quote|code|hr|previewyoutube)[^]]*)\]",
+        r"\[(?:/?(?:h[1-6]|list|olist|quote|hr|previewyoutube)[^]]*)\]",
         "\n",
         raw,
         flags=re.I,
     )
+    raw = re.sub(r"\[/?(?:b|i|u|code)\]", "", raw, flags=re.I)
+    raw = raw.replace("[*]", "\n")
     parser = _TextExtractor()
     try:
         parser.feed(raw)

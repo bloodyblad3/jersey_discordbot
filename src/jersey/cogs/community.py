@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-
 from collections.abc import Mapping
 
 import discord
@@ -256,6 +255,23 @@ class RoleDraftView(discord.ui.View):
         embed = create_embed(title="🎭  Результат применения ролей", description=description)
         embed.set_footer(text="Jersey • Systems")
         await interaction.edit_original_response(embed=embed, view=None)
+
+    @discord.ui.button(label="🔄 Сбросить выбор", style=discord.ButtonStyle.secondary, row=1)
+    async def reset(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
+    ) -> None:
+        next_view = RoleDraftView(
+            self.bot,
+            self.roles,
+            owner_id=self.owner_id,
+            initial_ids=self.initial_ids,
+        )
+        await interaction.response.edit_message(
+            embed=_draft_embed(next_view.roles, next_view.selected_ids),
+            view=next_view,
+        )
 
 
 class GameRoleSelect(discord.ui.Select):

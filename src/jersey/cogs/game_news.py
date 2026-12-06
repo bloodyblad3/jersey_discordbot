@@ -72,8 +72,7 @@ def validate_game_news_source_input(
         )
     if app_id_text:
         raise ValueError(
-            "Для Fortnite через Epic Games AppID не нужен. "
-            "Оставьте поле Steam AppID пустым."
+            "Для Fortnite через Epic Games AppID не нужен. Оставьте поле Steam AppID пустым."
         )
     return "Fortnite", normalized_provider, 0
 

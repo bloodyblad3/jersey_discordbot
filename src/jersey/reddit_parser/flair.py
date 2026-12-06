@@ -4,8 +4,8 @@ import json
 import re
 from collections.abc import Iterable
 
-_SPACE_RE = re.compile(r"\\s+")
-_SUBREDDIT_TAG_RE = re.compile(r"^(?:https?://(?:www\\.)?reddit\\.com)?/?r/[^/]+/?$", re.I)
+_SPACE_RE = re.compile(r"\s+")
+_SUBREDDIT_TAG_RE = re.compile(r"^(?:https?://(?:www\.)?reddit\.com)?/?r/[^/]+/?$", re.I)
 
 
 def normalize_flair(value: str) -> str:

@@ -359,11 +359,7 @@ class RedditStateStore:
         token = uuid.uuid4().hex
         if feed_keys is not None and not feed_keys:
             return []
-        feed_filter = ""
-        feed_params: list[str] = []
-        if feed_keys is not None:
-            feed_filter = " AND feed_key IN (" + ",".join("?" for _ in feed_keys) + ")"
-            feed_params = list(feed_keys)
+        feed_json = json.dumps(feed_keys) if feed_keys is not None else None
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
@@ -374,9 +370,10 @@ class RedditStateStore:
                 WHERE attempts >= ? AND (
                     status = 'pending'
                     OR (status = 'leased' AND lease_until <= ?)
-                )"""
-                + feed_filter,
-                (max_attempts, cutoff, *feed_params),
+                )
+                AND (? IS NULL OR feed_key IN (SELECT value FROM json_each(?)))
+                """,
+                (max_attempts, cutoff, feed_json, feed_json),
             )
             rows = connection.execute(
                 """
@@ -384,13 +381,12 @@ class RedditStateStore:
                 WHERE attempts < ? AND (
                     (status = 'pending' AND (available_at IS NULL OR available_at <= ?))
                     OR (status = 'leased' AND lease_until <= ?)
-                )"""
-                + feed_filter
-                + """
+                )
+                AND (? IS NULL OR feed_key IN (SELECT value FROM json_each(?)))
                 ORDER BY sequence ASC
                 LIMIT ?
                 """,
-                (max_attempts, cutoff, cutoff, *feed_params, batch_size),
+                (max_attempts, cutoff, cutoff, feed_json, feed_json, batch_size),
             ).fetchall()
             if not rows:
                 return []

@@ -124,7 +124,7 @@ def test_unknown_nonempty_flair_can_independently_approve_post() -> None:
 
 
 def test_union_of_filters_deduplicates_same_post_id() -> None:
-    post = _entry("What should I pull for?", "Question", subreddit="DotA2")
+    post = _entry("What should I pull for?", "News", subreddit="DotA2")
 
     selected = select_new_entries([post, post], None, subreddit="DotA2")
 

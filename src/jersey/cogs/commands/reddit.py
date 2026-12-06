@@ -607,6 +607,20 @@ class ChannelSelectView(discord.ui.View):
                 "Канал должен принадлежать этому серверу.", ephemeral=True
             )
             return
+        target_channel = interaction.guild.get_channel(channel.id)
+        bot_member = interaction.guild.me
+        if not isinstance(target_channel, discord.TextChannel) or bot_member is None:
+            await interaction.response.send_message(
+                "Не удалось проверить выбранный текстовый канал.", ephemeral=True
+            )
+            return
+        channel_permissions = target_channel.permissions_for(bot_member)
+        if not channel_permissions.send_messages or not channel_permissions.embed_links:
+            await interaction.response.send_message(
+                "У бота нет прав Send Messages и Embed Links в этом канале.",
+                ephemeral=True,
+            )
+            return
         async with get_session() as session:
             feed = (
                 await session.exec(

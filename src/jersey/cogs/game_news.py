@@ -822,8 +822,12 @@ class GameNewsSourcesView(discord.ui.View):
         self.selected_id = None
         await interaction.response.send_message(f"Источник **{name}** удалён.", ephemeral=True)
 
-    @discord.ui.button(label="Изменить канал / роль", style=discord.ButtonStyle.secondary, row=2, emoji="⚙️")
-    async def edit_destination(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    @discord.ui.button(
+        label="Изменить канал / роль", style=discord.ButtonStyle.secondary, row=2, emoji="⚙️"
+    )
+    async def edit_destination(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         if not await self.interaction_check(interaction):
             return
         if self.selected_id is None:
@@ -917,7 +921,7 @@ class GameNewsDestinationView(discord.ui.View):
             interaction.guild is None
             or interaction.guild.id != self.guild_id
             or not is_guild_admin(interaction)
-        ): 
+        ):
             await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
             return
         if not self.channel_select.values:
@@ -1005,7 +1009,9 @@ class GameNewsEditDestinationView(discord.ui.View):
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.source_id)
             if source is None or source.guild_id != self.guild_id:
-                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                await interaction.response.send_message(
+                    "Источник больше не существует.", ephemeral=True
+                )
                 return
             source.channel_id = channel.id
             source.role_id = role.id if role else None
@@ -1013,7 +1019,10 @@ class GameNewsEditDestinationView(discord.ui.View):
             session.add(source)
             await session.commit()
         await interaction.response.edit_message(
-            content=f"Настройки **{name}** обновлены. Канал: {channel.mention}; роль: {role.mention if role else 'без роли'}.",
+            content=(
+                f"Настройки **{name}** обновлены. Канал: {channel.mention}; "
+                f"роль: {role.mention if role else 'без роли'}."
+            ),
             view=None,
         )
 

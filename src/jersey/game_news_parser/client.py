@@ -93,6 +93,7 @@ def extract_steam_image(value: object, clan_id: object = None) -> str | None:
             return image
     return None
 
+
 def clean_steam_content(value: object, limit: int = 3000) -> str:
     """Convert Steam HTML/BBCode into readable Discord Markdown."""
     raw = html.unescape(str(value or ""))

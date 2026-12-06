@@ -55,3 +55,30 @@ def disabled_flairs_from_json(value: str | None) -> frozenset[str]:
 def passes_flair_policy(tags: Iterable[str], disabled: frozenset[str]) -> bool:
     """Unknown and missing flair pass; only explicitly disabled tags are rejected."""
     return not any(normalize_flair(tag) in disabled for tag in tags)
+
+
+def disabled_flairs_for_editor(
+    value: str | None,
+    observed_tags: Iterable[str],
+) -> frozenset[str]:
+    """Convert the legacy allow-list to a deny-list for tags observed in the feed."""
+    if not value:
+        return frozenset()
+    try:
+        parsed = json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return frozenset()
+    if isinstance(parsed, dict):
+        return disabled_flairs_from_json(value)
+    if not isinstance(parsed, list) or not parsed:
+        return frozenset()
+    allowed = {
+        normalize_flair(item)
+        for item in parsed
+        if isinstance(item, str) and normalize_flair(item)
+    }
+    return frozenset(
+        normalized
+        for tag in observed_tags
+        if (normalized := normalize_flair(tag)) and normalized not in allowed
+    )

@@ -29,6 +29,7 @@ def upgrade() -> None:
         sa.Column("timezone", sa.String(), nullable=False, server_default="UTC"),
         sa.Column("local_datetime", sa.String(), nullable=True),
         sa.Column("recurrence", sa.String(), nullable=False, server_default="none"),
+        sa.Column("recurrence_anchor_day", sa.Integer(), nullable=True),
         sa.Column("status", sa.String(), nullable=False, server_default="active"),
         sa.Column("delivery_lease_token", sa.String(), nullable=True),
         sa.Column("delivery_lease_until", sa.DateTime(timezone=True), nullable=True),

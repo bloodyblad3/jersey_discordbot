@@ -18,7 +18,7 @@ from jersey.database import get_session
 from jersey.models import RedditFeed
 from jersey.parsers.rss import FeedEntry
 from jersey.permissions import can_manage_reddit
-from jersey.reddit_parser.relevance import classify_entry
+from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
 from jersey.utils.embeds import create_embed, create_reddit_embed
 from jersey.utils.subreddit import normalize_subreddit
 
@@ -387,7 +387,8 @@ def _dashboard_embed(
             for item in recent[:10]:
                 decision = "🟢 ACCEPT" if item["decision"] == "ACCEPT" else "🔴 REJECT"
                 categories = ", ".join(item["categories"]) or "OTHER"
-                value = f"{decision} • {categories}\n{item['reason'][:180]}"
+                priority = priority_for_categories(item["categories"])
+                value = f"{decision} • {priority} • {categories}\n{item['reason'][:180]}"
                 embed.add_field(
                     name=f"r/{item['subreddit']} • {item['title'][:180]}",
                     value=value[:1000],
@@ -1000,6 +1001,7 @@ class TestClassificationModal(discord.ui.Modal, title="Test Reddit classificatio
             name="Test result",
             value=(
                 f"**{'ACCEPT' if result.relevant else 'REJECT'}**\n"
+                f"Priority: {priority_for_categories(result.categories)}\n"
                 f"Categories: {', '.join(sorted(result.categories))}\n"
                 f"Reason: {result.reason[:700]}"
             ),

@@ -646,6 +646,26 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     return Relevance(frozenset(category_hits), score, ", ".join(evidence))
 
 
+def priority_for_categories(categories: typing.Iterable[str]) -> str:
+    """Map accepted classifier categories to the user's P0-P7 priority scale."""
+    values = set(categories)
+    if values & {"OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "HOTFIX"}:
+        return "P0"
+    if values & {"PATCH_NOTES", "LEAK", "DATAMINE", "UPCOMING_CONTENT"}:
+        return "P1"
+    if values & {"GAME_DISCOVERY", "GAMEPLAY_FINDING", "BUG_FIXES", "KNOWN_ISSUES"}:
+        return "P2"
+    if values & {"ESPORTS_NEWS", "ROSTER_CHANGE"}:
+        return "P3"
+    if "GUIDE" in values:
+        return "P4"
+    if "MEME" in values:
+        return "P5"
+    if values & {"DISCUSSION", "QUESTION"}:
+        return "P6"
+    return "P7"
+
+
 def is_relevant(entry: FeedEntryLike) -> bool:
     """Compatibility wrapper used by existing parser callers."""
     return classify_entry(entry).relevant

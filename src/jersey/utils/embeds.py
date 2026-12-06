@@ -138,6 +138,23 @@ def create_reddit_embed(
         ]
         if labels:
             embed.add_field(name="Topic", value=", ".join(labels)[:1024], inline=True)
+    priority = post.get("priority")
+    if isinstance(priority, str) and priority:
+        priority_labels = {
+            "P0": "Critical",
+            "P1": "High",
+            "P2": "Important",
+            "P3": "Esports",
+            "P4": "Useful guide",
+            "P5": "Quality meme",
+            "P6": "Discussion",
+            "P7": "Low relevance",
+        }
+        embed.add_field(
+            name="Priority",
+            value=f"{priority} • {priority_labels.get(priority, priority)}",
+            inline=True,
+        )
     published = post.get("published")
     if isinstance(published, str) and published:
         embed.add_field(name="Published", value=published[:100], inline=True)

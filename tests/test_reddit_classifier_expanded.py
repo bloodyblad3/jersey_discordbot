@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from jersey.parsers.rss import FeedEntry
-from jersey.reddit_parser.relevance import classify_entry
+from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
 
 
 def _entry(title: str, summary: str = "") -> FeedEntry:
@@ -69,3 +69,14 @@ def test_ordinary_meme_remains_rejected() -> None:
     result = classify_entry(_entry("Funny meme about patch notes"))
 
     assert not result.relevant
+
+
+def test_priority_mapping_uses_the_requested_p0_to_p7_scale() -> None:
+    assert priority_for_categories({"OFFICIAL_NEWS"}) == "P0"
+    assert priority_for_categories({"LEAK"}) == "P1"
+    assert priority_for_categories({"GAMEPLAY_FINDING"}) == "P2"
+    assert priority_for_categories({"ESPORTS_NEWS"}) == "P3"
+    assert priority_for_categories({"GUIDE"}) == "P4"
+    assert priority_for_categories({"MEME"}) == "P5"
+    assert priority_for_categories({"DISCUSSION"}) == "P6"
+    assert priority_for_categories({"OTHER"}) == "P7"

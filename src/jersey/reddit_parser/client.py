@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote, urlparse
 import aiohttp
 
 from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
-from jersey.reddit_parser.relevance import classify_entry
+from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
 from jersey.reddit_parser.relevance import is_relevant as is_relevant
 from jersey.reddit_parser.state import RedditStateStore
 
@@ -254,6 +254,7 @@ async def fetch_reddit_posts(
                 classification = classify_entry(entry)
                 post["classifier_categories"] = sorted(classification.categories)
                 post["classifier_reason"] = classification.reason
+                post["priority"] = priority_for_categories(classification.categories)
                 total_queued += int(store.enqueue(feed_key, post))
 
             # Move the cursor only after every relevant entry in the returned window

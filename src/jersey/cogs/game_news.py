@@ -384,7 +384,7 @@ class GameNewsCog(commands.Cog):
             if existing is not None:
                 await interaction.response.send_message(
                     embed=create_embed(
-                        "ИСТОЧНИК УЖЕ ДОБАВЛЕН",
+                        "Источник уже добавлен",
                         f"Steam AppID **{app_id}** уже настроен как **{existing.game}**.",
                         interaction.guild,
                         bot=self.bot,
@@ -471,7 +471,7 @@ class GameNewsCog(commands.Cog):
             if source is None or source.guild_id != interaction.guild.id:
                 await interaction.response.send_message(
                     embed=create_embed(
-                        "ИСТОЧНИК НЕ НАЙДЕН",
+                        "Источник не найден",
                         "Проверьте ID через `/news list`.",
                         interaction.guild,
                         bot=self.bot,
@@ -510,7 +510,7 @@ class GameNewsCog(commands.Cog):
             if source is None or source.guild_id != interaction.guild.id:
                 await interaction.response.send_message(
                     embed=create_embed(
-                        "ИСТОЧНИК НЕ НАЙДЕН",
+                        "Источник не найден",
                         "Проверьте ID через /news list.",
                         interaction.guild,
                         bot=self.bot,
@@ -548,7 +548,7 @@ class GameNewsCog(commands.Cog):
             if source is None or source.guild_id != interaction.guild.id:
                 await interaction.response.send_message(
                     embed=create_embed(
-                        "ИСТОЧНИК НЕ НАЙДЕН",
+                        "Источник не найден",
                         "Проверьте ID через /news list.",
                         interaction.guild,
                         bot=self.bot,
@@ -601,7 +601,7 @@ class GameNewsCog(commands.Cog):
             )
         else:
             embed = create_embed(
-                "GAME NEWS • ПРОВЕРКА НЕ ЗАПУЩЕНА",
+                "Game News • Проверка не запущена",
                 "Нет активных источников, другой цикл уже выполняется либо действует ограничение Force.",
                 interaction.guild,
                 bot=self.bot,
@@ -843,7 +843,7 @@ class GameNewsSourcesView(discord.ui.View):
                 )
             ).all()
         embed = create_embed(
-            "GAME NEWS • ИСТОЧНИКИ",
+            "Game News • Источники",
             "Выберите источник в списке, чтобы включить, отключить или удалить его.",
             self.cog.bot.get_guild(self.guild_id),
             bot=self.cog.bot,
@@ -1053,7 +1053,7 @@ class GameNewsDestinationView(discord.ui.View):
             )
             await session.commit()
         embed = create_embed(
-            "GAME NEWS • ИСТОЧНИК ДОБАВЛЕН",
+            "Game News • Источник добавлен",
             f"**{self.game}** теперь отслеживается через Steam.\\n"
             f"Канал: {channel.mention}\\nРоль: {role.mention if role else 'Без упоминания'}",
             interaction.guild,

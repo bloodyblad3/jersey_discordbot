@@ -41,6 +41,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
             "subreddit": "DotA2",
             "post_id": "post-1",
             "flair": "News",
+            "published": "2026-12-06T07:52:42+00:00",
         },
         None,
         _fake_bot(),
@@ -49,9 +50,13 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
     assert embed.url == "https://reddit.com/r/example/1"
     assert embed.author.name == "u/poster"
     assert embed.image.url == "https://example.com/image.png"
-    assert embed.footer.text == NEWS_FOOTER
+    assert embed.footer.text == f"{NEWS_FOOTER} • r/DotA2"
     assert any(field.name == "Сообщество" and field.value == "r/DotA2" for field in embed.fields)
     assert any(field.name == "Тег (flair)" and field.value == "News" for field in embed.fields)
+    assert any(
+        field.name == "Опубликовано" and field.value == "06.12.2026 • 07:52 UTC"
+        for field in embed.fields
+    )
     assert embed.thumbnail.url == "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg"
 
 

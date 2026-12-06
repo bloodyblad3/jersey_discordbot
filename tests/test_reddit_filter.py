@@ -1,5 +1,5 @@
-from jersey.parsers.rss import FeedEntry
 from jersey.parsers.reddit.client import is_relevant
+from jersey.parsers.rss import FeedEntry
 
 
 def make_entry(title: str, categories: tuple[str, ...] = ()) -> FeedEntry:

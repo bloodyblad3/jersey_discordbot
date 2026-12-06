@@ -609,7 +609,6 @@ class GameNewsCog(commands.Cog):
         await interaction.followup.send(embed=embed, ephemeral=True)
 
 
-
 class GameNewsDashboardView(discord.ui.View):
     def __init__(self, cog: GameNewsCog, guild_id: int, owner_id: int) -> None:
         super().__init__(timeout=600)
@@ -966,7 +965,6 @@ class GameNewsDestinationView(discord.ui.View):
         await interaction.response.edit_message(embed=embed, view=None)
 
 
-
 class GameNewsEditDestinationView(discord.ui.View):
     def __init__(self, cog: GameNewsCog, guild_id: int, source_id: int) -> None:
         super().__init__(timeout=300)
@@ -1025,8 +1023,6 @@ class GameNewsEditDestinationView(discord.ui.View):
             ),
             view=None,
         )
-
-
 
 
 async def setup(bot: commands.Bot) -> None:

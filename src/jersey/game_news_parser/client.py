@@ -102,8 +102,7 @@ async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
         {
             int(source["app_id"])
             for source in sources
-            if str(source.get("provider", "steam")) == "steam"
-            and int(source.get("app_id", 0)) > 0
+            if str(source.get("provider", "steam")) == "steam" and int(source.get("app_id", 0)) > 0
         }
     )
     timeout = aiohttp.ClientTimeout(total=35, connect=10)

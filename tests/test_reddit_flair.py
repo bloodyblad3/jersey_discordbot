@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from jersey.parsers.rss import FeedEntry
 from jersey.reddit_parser.client import select_new_entries
+from jersey.reddit_parser.relevance import classify_entry
 from jersey.reddit_parser.flair import (
     DEFAULT_FLAIR_CATALOG,
     default_disabled_flairs,
@@ -66,6 +67,46 @@ def test_rss_selection_applies_flair_policy_after_content_classification() -> No
     assert select_new_entries([post], None, flair_policy_json='{"disabled":["Meme"]}') == []
 
 
+def test_enabled_flair_can_approve_post_rejected_by_semantic_filter() -> None:
+    post = _entry("What should I pull for?", "Question", subreddit="DotA2")
+
+    assert not classify_entry(post).relevant
+    assert select_new_entries([post], None, subreddit="DotA2") == [post]
+
+
+def test_semantic_filter_can_approve_post_with_disabled_flair() -> None:
+    post = _entry(
+        "Developers announce a new character",
+        "Meme",
+        subreddit="DeadlockTheGame",
+    )
+
+    assert classify_entry(post).relevant
+    assert select_new_entries([post], None, subreddit="DeadlockTheGame") == [post]
+
+
+def test_flair_filter_is_independent_of_semantic_category_settings() -> None:
+    post = _entry("What should I pull for?", "News", subreddit="DotA2")
+
+    assert not classify_entry(post).relevant
+    assert select_new_entries([post], None, enabled_categories=set(), subreddit="DotA2") == [post]
+
+
+def test_missing_flair_does_not_approve_semantically_rejected_post() -> None:
+    post = _entry("What should I pull for?", subreddit="DotA2")
+
+    assert not classify_entry(post).relevant
+    assert select_new_entries([post], None, subreddit="DotA2") == []
+
+
+def test_union_of_filters_deduplicates_same_post_id() -> None:
+    post = _entry("What should I pull for?", "Question", subreddit="DotA2")
+
+    selected = select_new_entries([post, post], None, subreddit="DotA2")
+
+    assert selected == [post]
+
+
 def test_important_post_with_unknown_flair_is_not_lost() -> None:
     post = _entry(
         "Developers announce a new character",
@@ -114,8 +155,8 @@ def test_empty_saved_policy_uses_subreddit_recommended_defaults() -> None:
     assert "question" in disabled_flairs_from_json("[]", "DeadlockTheGame")
     assert "screenshot" in disabled_flairs_from_json("[]", "DeadlockTheGame")
     assert "megathread" in disabled_flairs_from_json("[]", "WutheringWavesLeaks")
-    assert "meme (oc)" not in disabled_flairs_from_json("[]", "DeadlockTheGame")
-    assert "fluff / meme" not in disabled_flairs_from_json("[]", "WutheringWaves")
+    assert "meme (oc)" in disabled_flairs_from_json("[]", "DeadlockTheGame")
+    assert "fluff / meme" in disabled_flairs_from_json("[]", "WutheringWaves")
     assert not disabled_flairs_from_json("[]", "DotA2")
     assert "fluff" not in default_disabled_flairs("DotA2")
 

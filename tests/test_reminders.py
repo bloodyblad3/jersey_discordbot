@@ -60,7 +60,7 @@ def test_reminder_group_exposes_create_list_and_cancel() -> None:
         if command.name == "remind"
     )
     assert isinstance(group, app_commands.Group)
-    assert {command.name for command in group.commands} == {"create", "list", "cancel"}
+    assert {command.name for command in group.commands} == {"create", "list", "cancel", "panel", "planner_cancel"}
 
 
 def test_reminder_rejects_naive_comparison_datetime() -> None:
@@ -216,5 +216,78 @@ async def test_expired_reminder_lease_can_be_reclaimed(tmp_path) -> None:
             assert reminder is not None
             assert reminder.delivery_lease_token == "worker-after-crash"
             assert reminder.delivery_attempts == 2
+    finally:
+        await engine.dispose()
+
+
+
+def test_planner_parser_supports_notes_and_relative_timers() -> None:
+    from jersey.cogs.reminders import parse_planner_schedule
+
+    assert parse_planner_schedule("", "UTC", "note", "none") == (None, None)
+    due, local = parse_planner_schedule("in 20m", "UTC", "timer", "none")
+    assert due is not None and due.tzinfo is UTC
+    assert local is not None and local.tzinfo is None
+    with pytest.raises(ValueError):
+        parse_planner_schedule("in 0m", "UTC", "timer", "none")
+    with pytest.raises(ValueError):
+        parse_planner_schedule("", "UTC", "note", "daily")
+
+
+@pytest.mark.parametrize(
+    ("recurrence", "expected"),
+    [
+        ("daily", datetime(2027, 1, 2, 9, 0)),
+        ("weekly", datetime(2027, 1, 8, 9, 0)),
+        ("monthly", datetime(2027, 2, 28, 9, 0)),
+        ("yearly", datetime(2028, 1, 1, 9, 0)),
+    ],
+)
+def test_planner_recurrence_keeps_local_wall_time(recurrence, expected) -> None:
+    from jersey.cogs.reminders import next_planner_occurrence
+
+    due, local = next_planner_occurrence(
+        datetime(2027, 1, 1, 9, 0),
+        "UTC",
+        recurrence,
+    )
+    assert local == expected
+    assert due == expected.replace(tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_planner_due_claims_are_atomic_and_retryable(tmp_path) -> None:
+    from jersey.cogs.reminders import _claim_due_planner_ids
+    from jersey.models import PlannerItem
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'planner.sqlite3'}")
+    async with engine.begin() as connection:
+        await connection.run_sync(cast(Any, PlannerItem).__table__.create)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    now = datetime.now(UTC)
+    async with factory() as session:
+        session.add_all([
+            PlannerItem(
+                guild_id=1, channel_id=2, user_id=index, kind="reminder",
+                title=f"Planner {index}", scheduled_at=now - timedelta(seconds=1),
+                timezone="UTC", local_datetime=now.isoformat(timespec="minutes"),
+            )
+            for index in range(3)
+        ])
+        await session.commit()
+
+    async def claim(worker: int) -> list[int]:
+        async with factory() as session:
+            return await _claim_due_planner_ids(
+                session, now=now, lease_token=f"planner-{worker}",
+                lease_until=now + timedelta(minutes=5), batch_size=2,
+            )
+
+    try:
+        batches = await asyncio.gather(claim(1), claim(2))
+        claimed = [item_id for batch in batches for item_id in batch]
+        assert len(claimed) == 3
+        assert len(set(claimed)) == 3
+        assert await claim(3) == []
     finally:
         await engine.dispose()

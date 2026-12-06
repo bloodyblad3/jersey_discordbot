@@ -123,33 +123,42 @@ def test_extract_steam_image_does_not_duplicate_clan_id() -> None:
 
 
 def test_extract_steam_image_resolves_clan_image_macro_with_clan_id() -> None:
-    assert extract_steam_image(
-        "[img]{STEAM_CLAN_IMAGE}/image.png[/img]", "45549498"
-    ) == "https://clan.akamai.steamstatic.com/images/45549498/image.png"
+    assert (
+        extract_steam_image("[img]{STEAM_CLAN_IMAGE}/image.png[/img]", "45549498")
+        == "https://clan.akamai.steamstatic.com/images/45549498/image.png"
+    )
 
 
 def test_extract_steam_image_does_not_duplicate_clan_id_for_either_macro() -> None:
     expected = "https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png"
-    assert extract_steam_image(
-        "[img]{STEAM_CLAN_IMAGE}/45549498/abcdef123.png[/img]", "103582791"
-    ) == expected
-    assert extract_steam_image(
-        "[img]{STEAM_CLAN_LOC_IMAGE}/45549498/abcdef123.png[/img]", "103582791"
-    ) == expected
+    assert (
+        extract_steam_image("[img]{STEAM_CLAN_IMAGE}/45549498/abcdef123.png[/img]", "103582791")
+        == expected
+    )
+    assert (
+        extract_steam_image("[img]{STEAM_CLAN_LOC_IMAGE}/45549498/abcdef123.png[/img]", "103582791")
+        == expected
+    )
 
 
 
 def test_extract_page_image_reads_open_graph_and_twitter_metadata() -> None:
-    assert extract_page_image(
-        '<html><head><meta property="og:image" content="https://cdn.example.com/og.png">'
-        '<meta name="twitter:image" content="https://cdn.example.com/twitter.png"></head></html>'
-    ) == "https://cdn.example.com/og.png"
+    assert (
+        extract_page_image(
+            '<html><head><meta property="og:image" content="https://cdn.example.com/og.png">'
+            '<meta name="twitter:image" content="https://cdn.example.com/twitter.png"></head></html>'
+        )
+        == "https://cdn.example.com/og.png"
+    )
 
 
 def test_extract_page_image_accepts_reversed_meta_attribute_order() -> None:
-    assert extract_page_image(
-        '<meta content="https://cdn.example.com/preview.jpg" property="og:image">'
-    ) == "https://cdn.example.com/preview.jpg"
+    assert (
+        extract_page_image(
+            '<meta content="https://cdn.example.com/preview.jpg" property="og:image">'
+        )
+        == "https://cdn.example.com/preview.jpg"
+    )
 
 
 def test_extract_page_image_ignores_invalid_metadata() -> None:

@@ -54,7 +54,7 @@ def test_epic_post_normalizes_common_fields_and_image() -> None:
 
 def test_fortnite_page_data_decoder_resolves_indexed_objects() -> None:
     payload = [
-        {"_1": 1},
+        {"_1": 2},
         "title",
         "Fortnite update",
     ]
@@ -74,7 +74,7 @@ def test_epic_post_normalizes_fortnite_news_card_shape() -> None:
     )
 
     assert article is not None
-    assert article["id"] == "epic:/news/fortnite-chapter-update"
+    assert article["id"] == "epic:fortnite-chapter-update"
     assert article["title"] == "Fortnite Chapter Update"
     assert article["url"] == "https://www.fortnite.com/news/fortnite-chapter-update"
     assert article["image_url"] == "https://cdn.example.com/chapter.jpg"

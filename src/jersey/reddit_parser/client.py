@@ -339,9 +339,7 @@ async def fetch_reddit_posts(
                     )
                 elif classification.relevant:
                     tags = extract_flair_tags(entry.categories)
-                    disabled_tags = [
-                        tag for tag in tags if normalize_flair(tag) in disabled_flairs
-                    ]
+                    disabled_tags = [tag for tag in tags if normalize_flair(tag) in disabled_flairs]
                     if disabled_tags:
                         reason = (
                             f"flair disabled by this subreddit policy: {', '.join(disabled_tags)}"
@@ -410,6 +408,7 @@ async def fetch_reddit_posts(
         len(claimed),
     )
     return claimed
+
 
 async def run_fetch_from_environment(
     payload: dict[str, Any], database_path: str

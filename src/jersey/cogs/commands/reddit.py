@@ -736,16 +736,12 @@ class RedditDashboardView(discord.ui.View):
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "test")
 
     @discord.ui.button(label="Force • сейчас", style=discord.ButtonStyle.primary, row=3)
-    async def force_poll(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def force_poll(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = self.bot.get_cog("RedditCog")
         poll = getattr(cog, "poll_once", None) if cog is not None else None
         if poll is None:
-            await interaction.followup.send(
-                "Парсер Reddit сейчас недоступен.", ephemeral=True
-            )
+            await interaction.followup.send("Парсер Reddit сейчас недоступен.", ephemeral=True)
             return
         try:
             started = await poll(force=True)

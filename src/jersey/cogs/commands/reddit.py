@@ -295,8 +295,7 @@ def _dashboard_embed(
         embed.description = "Управление игровыми сообществами и каналами для публикаций."
         if not feeds:
             embed.description += (
-                "\n\nИсточники ещё не добавлены. Используйте кнопку "
-                "**Добавить источник** ниже."
+                "\n\nИсточники ещё не добавлены. Используйте кнопку **Добавить источник** ниже."
             )
         subreddit_stats = snapshot.get("subreddit_stats", {})
         published_stats = snapshot.get("published_by_subreddit", {})
@@ -409,9 +408,10 @@ def _dashboard_embed(
         else:
             for item in recent[:10]:
                 decision = "🟢 ПРИНЯТО" if item["decision"] == "ACCEPT" else "🔴 ОТКЛОНЕНО"
-                categories = ", ".join(
-                    CATEGORY_NAMES.get(name, name) for name in item["categories"]
-                ) or "ДРУГОЕ"
+                categories = (
+                    ", ".join(CATEGORY_NAMES.get(name, name) for name in item["categories"])
+                    or "ДРУГОЕ"
+                )
                 priority = priority_for_categories(item["categories"])
                 value = f"{decision} • {priority} • {categories}\n{item['reason'][:180]}"
                 embed.add_field(
@@ -517,9 +517,7 @@ class RedditDashboardView(discord.ui.View):
         await self.render(interaction, "filters")
 
     @discord.ui.button(label="Статистика", style=discord.ButtonStyle.secondary, row=0)
-    async def statistics(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def statistics(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "statistics")
 
     @discord.ui.button(label="Теги (flair)", style=discord.ButtonStyle.secondary, row=1)
@@ -537,9 +535,7 @@ class RedditDashboardView(discord.ui.View):
         await self.render(interaction, "diagnostics")
 
     @discord.ui.button(label="Добавить источник", style=discord.ButtonStyle.success, row=1)
-    async def add_source(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def add_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(
             AddSourceModal(self.bot, self.guild_id, self.owner_id)
         )
@@ -613,7 +609,6 @@ class ResetConfigurationView(discord.ui.View):
     @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "overview")
-
 
     def __init__(self, bot: commands.Bot, guild_id: int, owner_id: int):
         super().__init__(timeout=180)
@@ -706,7 +701,6 @@ class ChannelSelectView(discord.ui.View):
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "sources")
 
-
     def __init__(
         self,
         bot: commands.Bot,
@@ -793,7 +787,6 @@ class SourceActionView(discord.ui.View):
     @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "sources")
-
 
     def __init__(
         self,
@@ -976,7 +969,6 @@ class FilterSourceSelectView(discord.ui.View):
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "filters")
 
-
     def __init__(
         self,
         bot: commands.Bot,
@@ -1038,7 +1030,6 @@ class FilterEditorView(discord.ui.View):
             ),
             view=view,
         )
-
 
     def __init__(
         self,

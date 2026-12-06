@@ -19,9 +19,7 @@ def build_child_process_environment(
     env = os.environ.copy()
     source_path = str(Path(__file__).resolve().parents[2])
     existing_pythonpath = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = os.pathsep.join(
-        part for part in (source_path, existing_pythonpath) if part
-    )
+    env["PYTHONPATH"] = os.pathsep.join(part for part in (source_path, existing_pythonpath) if part)
     env.setdefault("PYTHONIOENCODING", "utf-8")
     if overrides:
         env.update({key: str(value) for key, value in overrides.items()})

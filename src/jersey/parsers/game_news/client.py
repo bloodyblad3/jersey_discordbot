@@ -288,7 +288,6 @@ async def fetch_steam_news(
     return result
 
 
-
 def _first_text(item: dict[str, Any], *keys: str) -> str:
     for key in keys:
         value = item.get(key)

@@ -650,7 +650,7 @@ class GameNewsSourcesView(discord.ui.View):
             await session.commit()
             status = "включён" if source.enabled else "отключён"
             name = source.game
-        await interaction.response.send_message(f"Источник **{name}** {status}.", ephemeral=True)
+        await interaction.response.send_message(embed=create_embed(title="✅ Настройки обновлены", description=f"Источник **{name}** {status}.", guild=interaction.guild), ephemeral=True)
 
     @discord.ui.button(label="Удалить", style=discord.ButtonStyle.danger, row=1)
     async def remove(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -668,7 +668,7 @@ class GameNewsSourcesView(discord.ui.View):
             await session.delete(source)
             await session.commit()
         self.selected_id = None
-        await interaction.response.send_message(f"Источник **{name}** удалён.", ephemeral=True)
+        await interaction.response.send_message(embed=create_embed(title="🗑️ Источник удалён", description=f"Источник **{name}** удалён.", guild=interaction.guild), ephemeral=True)
 
     @discord.ui.button(
         label="Изменить канал / роль", style=discord.ButtonStyle.secondary, row=2, emoji="⚙️"
@@ -687,7 +687,7 @@ class GameNewsSourcesView(discord.ui.View):
             await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник не найден.", guild=interaction.guild), ephemeral=True)
             return
         await interaction.response.send_message(
-            f"Изменение назначения для **{source.game}**. Выберите новый канал и роль.",
+            embed=create_embed(title="⚙️ Настройка назначения", description=f"Изменение назначения для **{source.game}**. Выберите новый канал и роль.", guild=interaction.guild),
             view=GameNewsEditDestinationView(self.cog, self.guild_id, source.id),
             ephemeral=True,
         )
@@ -728,11 +728,11 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить игру в Gam
             ).first()
         if existing:
             await interaction.response.send_message(
-                f"Этот AppID уже добавлен как {existing.game}.", ephemeral=True
+                embed=create_embed(title="⚠️ Игра уже добавлена", description=f"Этот AppID уже добавлен как **{existing.game}**.", guild=interaction.guild), ephemeral=True
             )
             return
         await interaction.response.send_message(
-            "Выберите канал новостей и необязательную роль.",
+            embed=create_embed(title="📢 Настройка публикаций", description="Выберите канал новостей и необязательную роль.", guild=interaction.guild),
             view=GameNewsDestinationView(self.cog, self.guild_id, game, int(raw_id)),
             ephemeral=True,
         )

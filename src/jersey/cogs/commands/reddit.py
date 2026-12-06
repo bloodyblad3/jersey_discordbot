@@ -618,61 +618,61 @@ class RedditDashboardView(discord.ui.View):
         embed = _dashboard_embed(self.section, guild, self.bot, feeds, snapshot)
         await interaction.response.edit_message(embed=embed, view=self)
 
-    @discord.ui.button(label="Обзор", style=discord.ButtonStyle.primary, row=0)
+    @discord.ui.button(label="Обзор", style=discord.ButtonStyle.primary, emoji="🏠", row=0)
     async def overview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "overview")
 
-    @discord.ui.button(label="Источники", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Источники", style=discord.ButtonStyle.secondary, emoji="📰", row=0)
     async def sources(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "sources")
 
-    @discord.ui.button(label="Фильтры", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Фильтры", style=discord.ButtonStyle.secondary, emoji="🎛️", row=0)
     async def filters(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "filters")
 
-    @discord.ui.button(label="Статистика", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Статистика", style=discord.ButtonStyle.secondary, emoji="📊", row=0)
     async def statistics(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "statistics")
 
-    @discord.ui.button(label="Теги (flair)", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Теги (flair)", style=discord.ButtonStyle.secondary, emoji="🏷️", row=1)
     async def flair(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "flair")
 
-    @discord.ui.button(label="Журнал", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Журнал", style=discord.ButtonStyle.secondary, emoji="📜", row=0)
     async def logs(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "logs")
 
-    @discord.ui.button(label="Диагностика", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Диагностика", style=discord.ButtonStyle.secondary, emoji="🩺", row=1)
     async def diagnostics(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await self.render(interaction, "diagnostics")
 
-    @discord.ui.button(label="Добавить источник", style=discord.ButtonStyle.success, row=1)
+    @discord.ui.button(label="Добавить источник", style=discord.ButtonStyle.success, emoji="➕", row=1)
     async def add_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(
             AddSourceModal(self.bot, self.guild_id, self.owner_id)
         )
 
-    @discord.ui.button(label="Вкл. / выкл.", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Вкл. / выкл.", style=discord.ButtonStyle.secondary, emoji="🔄", row=1)
     async def toggle_source(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "toggle")
 
-    @discord.ui.button(label="Изменить канал", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Изменить канал", style=discord.ButtonStyle.secondary, emoji="📢", row=1)
     async def change_channel(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "channel")
 
-    @discord.ui.button(label="Удалить источник", style=discord.ButtonStyle.danger, row=2)
+    @discord.ui.button(label="Удалить источник", style=discord.ButtonStyle.danger, emoji="🗑️", row=2)
     async def remove_source(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "remove")
 
-    @discord.ui.button(label="Настроить фильтры", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Настроить фильтры", style=discord.ButtonStyle.secondary, emoji="🎚️", row=2)
     async def edit_filters(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
@@ -689,13 +689,13 @@ class RedditDashboardView(discord.ui.View):
         )
         await interaction.response.edit_message(embed=embed, view=view)
 
-    @discord.ui.button(label="Проверить классификацию", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Проверить классификацию", style=discord.ButtonStyle.secondary, emoji="🔎", row=2)
     async def test_classification(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await interaction.response.send_modal(TestClassificationModal(self.bot, interaction.guild))
 
-    @discord.ui.button(label="Сбросить настройки", style=discord.ButtonStyle.danger, row=2)
+    @discord.ui.button(label="Сбросить настройки", style=discord.ButtonStyle.danger, emoji="♻️", row=2)
     async def reset_configuration(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
@@ -713,7 +713,7 @@ class RedditDashboardView(discord.ui.View):
         )
         await interaction.response.edit_message(embed=embed, view=view)
 
-    @discord.ui.button(label="Настроить flair", style=discord.ButtonStyle.secondary, row=3)
+    @discord.ui.button(label="Настроить flair", style=discord.ButtonStyle.secondary, emoji="🏷️", row=3)
     async def edit_flairs(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
@@ -732,13 +732,13 @@ class RedditDashboardView(discord.ui.View):
             view=view,
         )
 
-    @discord.ui.button(label="Проверить отправку", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Проверить отправку", style=discord.ButtonStyle.secondary, emoji="📨", row=2)
     async def test_delivery(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "test")
 
-    @discord.ui.button(label="Force • следующий источник", style=discord.ButtonStyle.primary, row=3)
+    @discord.ui.button(label="Force • следующий источник", style=discord.ButtonStyle.primary, emoji="⚡", row=3)
     async def force_poll(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = self.bot.get_cog("RedditCog")
@@ -811,7 +811,7 @@ class ResetConfigurationView(discord.ui.View):
             return False
         return True
 
-    @discord.ui.button(label="Подтвердить сброс", style=discord.ButtonStyle.danger, row=0)
+    @discord.ui.button(label="Подтвердить сброс", style=discord.ButtonStyle.danger, emoji="⚠️", row=0)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         async with get_session() as session:
             feeds = (
@@ -837,7 +837,7 @@ class ResetConfigurationView(discord.ui.View):
             view=dashboard,
         )
 
-    @discord.ui.button(label="Отмена", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Отмена", style=discord.ButtonStyle.secondary, emoji="✖️", row=0)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         guild = interaction.guild
         if guild is None:
@@ -1422,6 +1422,7 @@ class FlairSourceSelectView(discord.ui.View):
         back = discord.ui.Button(
             label="Назад",
             style=discord.ButtonStyle.secondary,
+            emoji="↩️",
             row=1,
         )
         back.callback = self._back

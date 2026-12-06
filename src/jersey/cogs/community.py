@@ -71,6 +71,12 @@ def _safe_self_assignable(role: discord.Role, bot_member: discord.Member) -> boo
         or permissions.kick_members
         or permissions.ban_members
         or permissions.moderate_members
+        or permissions.manage_nicknames
+        or permissions.manage_events
+        or permissions.manage_threads
+        or permissions.manage_expressions
+        or permissions.view_audit_log
+        or permissions.mention_everyone
     )
     return (
         not role.is_default() and not role.managed and role < bot_member.top_role and not privileged

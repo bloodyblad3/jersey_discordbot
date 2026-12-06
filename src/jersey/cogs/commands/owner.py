@@ -50,12 +50,12 @@ class OwnerCommandsCog(commands.Cog):
             embed.add_field(
                 name="Администрирование",
                 value=(
-                    "\`/reddit add\`, \`/reddit list\`, \`/reddit remove\`, \`/reddit status\` · Reddit-ленты\n"
-                    "\`/news add/list/edit/toggle/remove/force\` · официальные новости игр\n"
-                    "\`/roles game add\`, \`/roles game remove\` · игровые роли\n"
-                    "\`/roles join set/clear\` · роль новичка\n"
-                    "\`/roles give\` · выдать роль участнику\n"
-                    "\`/create embed\` · опубликовать Embed-сообщение"
+                    "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
+                    "`/news add/list/edit/toggle/remove/force` · официальные новости игр\n"
+                    "`/roles game add`, `/roles game remove` · игровые роли\n"
+                    "`/roles join set/clear` · роль новичка\n"
+                    "`/roles give` · выдать роль участнику\n"
+                    "`/create embed` · опубликовать Embed-сообщение"
                 ),
                 inline=False,
             )

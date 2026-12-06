@@ -74,8 +74,8 @@ async def send_embed(
 
 _GAME_THUMBNAILS = {
     "dota2": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/header.jpg",
-    "wutheringwaves": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3513350/header.jpg",
-    "wutheringwavesleaks": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3513350/header.jpg",
+    "wutheringwaves": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536",
+    "wutheringwavesleaks": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536",
     "deadlockthegame": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1422450/header.jpg",
 }
 

@@ -72,12 +72,7 @@ def _safe_self_assignable(role: discord.Role, bot_member: discord.Member) -> boo
         or permissions.ban_members
         or permissions.moderate_members
     )
-    return (
-        not role.is_default()
-        and not role.managed
-        and role < bot_member.top_role
-        and not privileged
-    )
+    return not role.is_default() and not role.managed and role < bot_member.top_role and not privileged
 
 
 def _draft_embed(
@@ -124,11 +119,15 @@ class RoleDraftSelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         if interaction.user.id != self.draft_view.owner_id:
-            await send_embed(interaction, self.draft_view.bot, "Это меню выбора принадлежит другому участнику.")
+            await send_embed(
+                interaction, self.draft_view.bot, "Это меню выбора принадлежит другому участнику."
+            )
             return
         values = _selected_role_ids(interaction.data)
         if values is None or not set(values).issubset(self.draft_view.role_ids):
-            await send_embed(interaction, self.draft_view.bot, "Не удалось проверить выбранные роли.")
+            await send_embed(
+                interaction, self.draft_view.bot, "Не удалось проверить выбранные роли."
+            )
             return
         next_view = RoleDraftView(
             self.draft_view.bot,
@@ -231,10 +230,14 @@ class RoleDraftView(discord.ui.View):
                     continue
                 try:
                     if wants_role:
-                        await member.add_roles(role, reason="Member applied Jersey game-role selection")
+                        await member.add_roles(
+                            role, reason="Member applied Jersey game-role selection"
+                        )
                         granted.append(label)
                     else:
-                        await member.remove_roles(role, reason="Member synchronized Jersey game-role selection")
+                        await member.remove_roles(
+                            role, reason="Member synchronized Jersey game-role selection"
+                        )
                         removed.append(label)
                 except discord.Forbidden:
                     failed.append(f"{label} — Discord запретил изменение")

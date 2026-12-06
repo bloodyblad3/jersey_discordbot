@@ -39,6 +39,7 @@ CATEGORY_LABELS: tuple[tuple[str, str], ...] = (
     ("GAMEPLAY_FINDING", "Gameplay discoveries"),
     ("ESPORTS_NEWS", "Esports news"),
     ("ROSTER_CHANGE", "Roster changes"),
+    ("GUIDE", "Useful guides with new information"),
 )
 CATEGORY_NAMES = {key: label for key, label in CATEGORY_LABELS}
 RECOMMENDED_CATEGORIES = {key for key, _ in CATEGORY_LABELS}

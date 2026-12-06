@@ -65,6 +65,19 @@ def test_meme_demonstrating_a_concrete_exploit_is_not_rejected_as_noise() -> Non
     assert "GAMEPLAY_FINDING" in result.categories or "BUG_FIXES" in result.categories
 
 
+def test_useful_guide_with_new_mechanic_is_accepted_as_p4() -> None:
+    result = classify_entry(
+        _entry(
+            "Advanced guide: new hidden mechanic and combo discovered",
+            "This tutorial explains an undocumented interaction and how to reproduce it.",
+        )
+    )
+
+    assert result.relevant
+    assert "GUIDE" in result.categories
+    assert priority_for_categories(result.categories) == "P4"
+
+
 def test_ordinary_meme_remains_rejected() -> None:
     result = classify_entry(_entry("Funny meme about patch notes"))
 

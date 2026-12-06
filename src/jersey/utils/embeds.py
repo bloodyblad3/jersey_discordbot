@@ -128,6 +128,7 @@ def create_reddit_embed(
         "GAMEPLAY_FINDING": "Gameplay discovery",
         "ESPORTS_NEWS": "Esports news",
         "ROSTER_CHANGE": "Roster change",
+        "GUIDE": "Useful guide",
     }
     raw_categories = post.get("classifier_categories")
     if isinstance(raw_categories, list):

@@ -19,6 +19,7 @@ _SIGNAL_CATEGORIES = frozenset(
         "GAMEPLAY_FINDING",
         "ESPORTS_NEWS",
         "ROSTER_CHANGE",
+        "GUIDE",
     }
 )
 
@@ -353,6 +354,19 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             re.I,
         ),
     ),
+    "GUIDE": (
+        re.compile(
+            r"\b(?:guide|tutorial|tips?)\b.{0,100}\b"
+            r"(?:new|hidden|undocumented|advanced|previously unknown|"
+            r"mechanic|strategy|tech|combo|interaction)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:new|hidden|undocumented|advanced)\b.{0,100}\b"
+            r"(?:guide|tutorial|tips?)\b",
+            re.I,
+        ),
+    ),
 }
 
 _GAME_CONTEXT = re.compile(
@@ -450,6 +464,7 @@ _HARD_EVIDENCE = frozenset(
         "GAMEPLAY_FINDING",
         "ESPORTS_NEWS",
         "ROSTER_CHANGE",
+        "GUIDE",
     }
 )
 
@@ -607,7 +622,8 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     # A meme label, screenshot or guide title is not overridden by a coincidental
     # word such as "patch". A factual summary containing the actual change is.
     technical_finding = bool(
-        category_hits & {"BUG_FIXES", "GAME_DISCOVERY", "GAMEPLAY_FINDING", "HOTFIX"}
+        category_hits
+        & {"BUG_FIXES", "GAME_DISCOVERY", "GAMEPLAY_FINDING", "HOTFIX", "GUIDE"}
     )
     if noise_reasons and not summary_hits and not technical_finding:
         return _reject("content type: " + ", ".join(noise_reasons))

@@ -96,7 +96,6 @@ def test_legacy_allowlist_is_migrated_for_observed_tags() -> None:
     assert disabled == frozenset({"meme", "new tag"})
 
 
-
 def test_recommended_flair_catalog_covers_all_four_communities() -> None:
     assert set(DEFAULT_FLAIR_CATALOG) == {
         "dota2",
@@ -157,7 +156,6 @@ def test_ordinary_megathread_question_is_not_automatically_accepted() -> None:
     )
 
     assert select_new_entries([post], None, subreddit="WutheringWavesLeaks") == []
-
 
 
 def test_legacy_allowlist_is_respected_by_parser_until_migrated() -> None:

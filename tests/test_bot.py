@@ -42,6 +42,7 @@ def test_bot_restart_flag_defaults_to_false() -> None:
 def test_expected_extensions_are_registered() -> None:
     assert set(EXTENSIONS) == {
         "jersey.cogs.reddit",
+        "jersey.cogs.game_news",
         "jersey.cogs.community",
         "jersey.cogs.commands.reddit",
         "jersey.cogs.commands.roles",

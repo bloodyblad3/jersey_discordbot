@@ -1042,9 +1042,7 @@ class FilterEditorView(discord.ui.View):
 
     def _build_items(self) -> None:
         self.clear_items()
-        back = discord.ui.Button(
-            label="Назад", style=discord.ButtonStyle.secondary, row=3
-        )
+        back = discord.ui.Button(label="Назад", style=discord.ButtonStyle.secondary, row=3)
         back.callback = self._back
         self.add_item(back)
         options = [

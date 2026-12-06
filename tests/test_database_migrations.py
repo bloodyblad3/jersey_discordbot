@@ -290,6 +290,7 @@ def test_reddit_controls_migration_preserves_feeds_and_adds_safe_defaults() -> N
     finally:
         engine.dispose()
 
+
 def test_partially_added_reminder_columns_are_not_mistaken_for_legacy_baseline() -> None:
     engine = create_engine("sqlite://")
     try:

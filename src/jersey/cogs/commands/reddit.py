@@ -133,7 +133,8 @@ async def _get_feeds(guild_id: int) -> list[RedditFeed]:
         return list(
             (
                 await session.exec(
-                    select(RedditFeed).where(RedditFeed.guild_id == guild_id)
+                    select(RedditFeed)
+                    .where(RedditFeed.guild_id == guild_id)
                     .order_by(RedditFeed.subreddit)
                 )
             ).all()
@@ -355,9 +356,7 @@ class RedditDashboardView(discord.ui.View):
         await self.render(interaction, "diagnostics")
 
     @discord.ui.button(label="Add source", style=discord.ButtonStyle.success, row=1)
-    async def add_source(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def add_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(
             AddSourceModal(self.bot, self.guild_id, self.owner_id)
         )
@@ -470,8 +469,7 @@ class ChannelSelectView(discord.ui.View):
         async with get_session() as session:
             feed = (
                 await session.exec(
-                    select(RedditFeed)
-                    .where(
+                    select(RedditFeed).where(
                         RedditFeed.guild_id == self.guild_id,
                         RedditFeed.subreddit == self.subreddit,
                     )
@@ -659,6 +657,7 @@ class FilterEditorView(discord.ui.View):
             ("Everything important", "important", 2),
         ):
             button = discord.ui.Button(label=label, style=discord.ButtonStyle.secondary, row=row)
+
             async def callback(interaction: discord.Interaction, p: str = preset) -> None:
                 if not await self.interaction_check(interaction):
                     return
@@ -671,6 +670,7 @@ class FilterEditorView(discord.ui.View):
                     pending=updated,
                 )
                 await interaction.response.edit_message(embed=view.make_embed(), view=view)
+
             button.callback = callback
             self.add_item(button)
 
@@ -733,14 +733,18 @@ class FilterEditorView(discord.ui.View):
         async with get_session() as session:
             feed = await session.get(RedditFeed, self.feed_id)
             if feed is None or feed.guild_id != self.guild_id:
-                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                await interaction.response.send_message(
+                    "Источник больше не существует.", ephemeral=True
+                )
                 return
             feed.filter_categories_json = json.dumps(sorted(self.pending or set()))
             session.add(feed)
             await session.commit()
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message("Эта панель доступна только на сервере.", ephemeral=True)
+            await interaction.response.send_message(
+                "Эта панель доступна только на сервере.", ephemeral=True
+            )
             return
         dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "filters")
         feeds = await _get_feeds(self.guild_id)
@@ -755,7 +759,9 @@ class FilterEditorView(discord.ui.View):
             return
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message("Эта панель доступна только на сервере.", ephemeral=True)
+            await interaction.response.send_message(
+                "Эта панель доступна только на сервере.", ephemeral=True
+            )
             return
         dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "filters")
         feeds = await _get_feeds(self.guild_id)

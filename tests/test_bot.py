@@ -53,16 +53,18 @@ def test_expected_extensions_are_registered() -> None:
 
 
 def test_slash_commands_are_grouped_by_purpose() -> None:
-    reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
+    reddit = next(
+        command for command in RedditCommandsCog.__cog_app_commands__ if command.name == "reddit"
+    )
+    assert isinstance(reddit, app_commands.Command)
+    assert reddit.default_permissions is not None
+    assert reddit.default_permissions.administrator
+    assert reddit.guild_only
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
 
-    assert {command.name for command in reddit.commands} == {
-        "add",
-        "list",
-        "remove",
-        "status",
-    }
+    assert reddit.name == "reddit"
+    assert reddit.description == "Open the Jersey Reddit control center"
     role_groups = {
         command.name: command
         for command in roles.commands
@@ -113,14 +115,13 @@ def test_bot_controls_are_server_owner_only() -> None:
 def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
     from jersey.permissions import can_manage_reddit, can_manage_roles
 
-    reddit = _group(RedditCommandsCog.__cog_app_commands__, "reddit")
-    assert all(
-        isinstance(command, app_commands.Command)
-        and command.default_permissions is not None
-        and command.default_permissions.administrator
-        and can_manage_reddit in command.checks
-        for command in reddit.commands
+    reddit = next(
+        command for command in RedditCommandsCog.__cog_app_commands__ if command.name == "reddit"
     )
+    assert isinstance(reddit, app_commands.Command)
+    assert reddit.default_permissions is not None
+    assert reddit.default_permissions.administrator
+    assert can_manage_reddit in reddit.checks
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
     give = _command(roles, "give")
     assert can_manage_roles in give.checks

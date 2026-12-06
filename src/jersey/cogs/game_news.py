@@ -51,13 +51,9 @@ def _select_articles_for_delivery(
         and article["id"]
     ]
     valid.sort(key=lambda item: int(item["published_at"]), reverse=True)
-    selected = [
-        article for article in valid if int(article["published_at"]) >= cutoff
-    ]
+    selected = [article for article in valid if int(article["published_at"]) >= cutoff]
     if not has_previous_delivery:
-        historical = [
-            article for article in valid if int(article["published_at"]) < cutoff
-        ]
+        historical = [article for article in valid if int(article["published_at"]) < cutoff]
         if historical:
             selected.append(historical[0])
     return selected
@@ -221,9 +217,7 @@ class GameNewsCog(commands.Cog):
             published = 0
             for source in sources:
                 source_articles = [
-                    article
-                    for article in articles
-                    if article.get("app_id") == source["app_id"]
+                    article for article in articles if article.get("app_id") == source["app_id"]
                 ]
                 for article in await self._select_source_articles(source, source_articles):
                     if await self._deliver(source, article):

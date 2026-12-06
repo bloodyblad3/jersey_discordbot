@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from jersey.parsers.rss import FeedEntry, HTTPFeedResponse, RSSFetchError
 from jersey.parsers.reddit import client
 from jersey.parsers.reddit.state import RedditStateStore
+from jersey.parsers.rss import FeedEntry, HTTPFeedResponse, RSSFetchError
 
 FEED = {
     "guild_id": 123,

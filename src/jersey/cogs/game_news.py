@@ -673,8 +673,7 @@ class GameNewsSourcesView(GameNewsView):
                     label=f"{source.game[:75]} · #{source.id}",
                     value=str(source.id),
                     description=(
-                        f"AppID {source.app_id} · "
-                        f"{'Включён' if source.enabled else 'Отключён'}"
+                        f"AppID {source.app_id} · {'Включён' if source.enabled else 'Отключён'}"
                     ),
                     default=source.id == self.selected_id,
                 )

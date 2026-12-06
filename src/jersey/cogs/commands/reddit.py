@@ -744,7 +744,17 @@ class RedditDashboardView(discord.ui.View):
         cog = self.bot.get_cog("RedditCog")
         poll = getattr(cog, "poll_once", None) if cog is not None else None
         if poll is None:
-            await interaction.followup.send("Парсер Reddit сейчас недоступен.", ephemeral=True)
+            embed = create_embed(
+                title="REDDIT • ПАРСЕР НЕДОСТУПЕН",
+                description=(
+                    "Не удалось получить доступ к Reddit-парсеру. "
+                    "Проверьте, загружен ли **RedditCog**, и повторите попытку."
+                ),
+                guild=interaction.guild,
+                bot=self.bot,
+            )
+            embed.add_field(name="Статус", value="\u26a0\ufe0f Не запущено", inline=True)
+            await interaction.followup.send(embed=embed, ephemeral=True)
             return
         try:
             started = await poll(force=True)
@@ -752,16 +762,36 @@ class RedditDashboardView(discord.ui.View):
             log.exception("Не удалось запустить принудительную проверку Reddit")
             started = False
         if started:
-            message = (
-                "Принудительная проверка завершена. Проверен следующий subreddit; "
-                "обычное расписание и очередь публикаций сохранены."
+            embed = create_embed(
+                title="REDDIT • ПРИНУДИТЕЛЬНАЯ ПРОВЕРКА",
+                description=(
+                    "\u2705 **Проверка завершена успешно.**\n"
+                    "Принудительно проверен следующий источник по очереди."
+                ),
+                guild=interaction.guild,
+                bot=self.bot,
+            )
+            embed.add_field(name="Расписание", value="Не изменено", inline=True)
+            embed.add_field(name="Очередь публикаций", value="Сохранена", inline=True)
+            embed.add_field(
+                name="Режим",
+                value="Force • следующий источник",
+                inline=False,
             )
         else:
-            message = (
-                "Проверка не запущена: возможно, другой цикл уже выполняется, "
-                "нет активных источников или действует защита от частых Force-запусков."
+            embed = create_embed(
+                title="REDDIT • ПРОВЕРКА НЕ ЗАПУЩЕНА",
+                description=(
+                    "\u26a0\ufe0f **Не удалось начать принудительную проверку.**\n"
+                    "Возможно, другой цикл уже выполняется, нет активных источников "
+                    "или действует защита от частых Force-запусков."
+                ),
+                guild=interaction.guild,
+                bot=self.bot,
             )
-        await interaction.followup.send(message, ephemeral=True)
+            embed.add_field(name="Расписание", value="Не изменено", inline=True)
+            embed.add_field(name="Очередь публикаций", value="Не затронута", inline=True)
+        await interaction.followup.send(embed=embed, ephemeral=True)
 
 
 class ResetConfigurationView(discord.ui.View):

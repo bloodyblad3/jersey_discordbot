@@ -534,7 +534,7 @@ class GameNewsDashboardView(GameNewsView):
                 status = "🟢 Включён" if source.enabled else "⚫ Отключён"
                 embed.add_field(
                     name=f"{source.game} · {status}",
-                    value=f"AppID: `{source.app_id}`\nКанал: {destination}\nРоль: {role}",
+                    value=f"Источник: `{source.provider}` · ID: `{source.app_id}`\nКанал: {destination}\nРоль: {role}",
                     inline=True,
                 )
             if len(sources) > 20:
@@ -744,7 +744,7 @@ class GameNewsSourcesView(GameNewsView):
             role = f"<@&{selected.role_id}>" if selected.role_id else "Без роли"
             description += (
                 f"\n\n**Выбранный источник: {selected.game}**\n"
-                f"Steam AppID: `{selected.app_id}` · "
+                f"Источник: `{selected.provider}` · ID: `{selected.app_id}` · "
                 f"Канал: <#{selected.channel_id}> · Роль: {role}\n"
                 f"Состояние: {'🟢 Включён' if selected.enabled else '⚫ Отключён'}"
             )
@@ -762,7 +762,7 @@ class GameNewsSourcesView(GameNewsView):
             embed.add_field(
                 name=f"{marker} #{source.id} · {source.game[:200]}",
                 value=(
-                    f"AppID: `{source.app_id}` · "
+                    f"Источник: `{source.provider}` · ID: `{source.app_id}` · "
                     f"{'🟢 Включён' if source.enabled else '⚫ Отключён'}\n"
                     f"Канал: {destination} · Роль: {role}"
                 ),

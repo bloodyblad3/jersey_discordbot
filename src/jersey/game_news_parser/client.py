@@ -20,11 +20,11 @@ class _TextExtractor(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"p", "br", "div", "li", "h1", "h2", "h3", "tr"}:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"p", "div", "li", "h1", "h2", "h3", "tr"}:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
         self.parts.append(data)
@@ -33,22 +33,27 @@ class _TextExtractor(HTMLParser):
 def clean_steam_content(value: object, limit: int = 3500) -> str:
     raw = str(value or "")
     # Steam announcements may contain HTML and Steam BBCode-like formatting.
-    raw = re.sub(r"\\[(?:/?(?:h[1-6]|b|i|u|list|olist|\*|quote|code|hr|previewyoutube)[^]]*)\\]", "\\n", raw, flags=re.I)
+    raw = re.sub(
+        r"\[(?:/?(?:h[1-6]|b|i|u|list|olist|\*|quote|code|hr|previewyoutube)[^]]*)\]",
+        "\n",
+        raw,
+        flags=re.I,
+    )
     parser = _TextExtractor()
     try:
         parser.feed(raw)
         text = "".join(parser.parts)
     except Exception:
         text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
-    text = html.unescape(text).replace("\\r", "")
-    lines = [re.sub(r"[ \\t]+", " ", line).strip() for line in text.splitlines()]
+    text = html.unescape(text).replace("\r", "")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
     compact: list[str] = []
     for line in lines:
         if line and (not compact or compact[-1]):
             compact.append(line)
         elif compact and compact[-1]:
             compact.append("")
-    result = "\\n".join(compact).strip()
+    result = "\n".join(compact).strip()
     if len(result) > limit:
         result = result[: limit - 1].rsplit(" ", 1)[0].rstrip() + "…"
     return result
@@ -77,6 +82,10 @@ async def fetch_steam_news(
         title = str(item.get("title") or "").strip()
         if not news_id or not url.startswith("https://") or not title:
             continue
+        try:
+            published_at = int(item.get("date") or 0)
+        except (TypeError, ValueError):
+            published_at = 0
         result.append(
             {
                 "id": news_id,
@@ -85,7 +94,7 @@ async def fetch_steam_news(
                 "url": url,
                 "content": clean_steam_content(item.get("contents")),
                 "author": str(item.get("author") or "Steam"),
-                "published_at": int(item.get("date") or 0),
+                "published_at": published_at,
                 "feed_label": str(item.get("feedlabel") or item.get("feedname") or "News"),
             }
         )
@@ -93,7 +102,14 @@ async def fetch_steam_news(
 
 
 async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    app_ids = sorted({int(source["app_id"]) for source in sources if int(source.get("app_id", 0)) > 0})
+    app_ids = sorted(
+        {
+            int(source["app_id"])
+            for source in sources
+            if str(source.get("provider", "steam")) == "steam"
+            and int(source.get("app_id", 0)) > 0
+        }
+    )
     timeout = aiohttp.ClientTimeout(total=35, connect=10)
     connector = aiohttp.TCPConnector(limit=5, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
@@ -103,6 +119,8 @@ async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
         )
     articles: list[dict[str, Any]] = []
     for app_id, result in zip(app_ids, results, strict=True):
+        if isinstance(result, asyncio.CancelledError):
+            raise result
         if isinstance(result, BaseException):
             log.warning("Steam news fetch failed for app_id=%s: %s", app_id, result)
             continue

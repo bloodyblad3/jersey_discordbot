@@ -103,18 +103,17 @@ def test_missing_cursor_processes_the_entire_current_rss_window() -> None:
     assert [entry.id for entry in selected] == [f"post-{index}" for index in range(50, 0, -1)]
 
 
-def test_subreddit_partition_is_dynamic_and_balanced() -> None:
-    groups = client._partition_subreddits(["Gamma", "Alpha", "Beta", "Delta", "Epsilon"])
+def test_subreddit_partition_is_dynamic_and_isolates_each_source() -> None:
+    groups = client._partition_subreddits(
+        ["Gamma", "Alpha", "Beta", "Delta", "Epsilon", "Alpha"]
+    )
 
-    flattened = [subreddit for group in groups for subreddit in group]
-    assert set(flattened) == {"alpha", "beta", "gamma", "delta", "epsilon"}
-    assert len(flattened) == len(set(flattened))
-    assert len(groups) == 2
-    assert abs(len(groups[0]) - len(groups[1])) <= 1
+    assert groups == [["alpha"], ["beta"], ["delta"], ["epsilon"], ["gamma"]]
+    assert all(len(group) == 1 for group in groups)
 
 
 @pytest.mark.asyncio
-async def test_subreddits_are_polled_in_persistent_alternating_groups(
+async def test_subreddits_are_polled_one_at_a_time_in_persistent_rotation(
     tmp_path, monkeypatch
 ) -> None:
     second_feed = {**FEED, "subreddit": "Second", "channel_id": 789}
@@ -160,8 +159,10 @@ async def test_subreddits_are_polled_in_persistent_alternating_groups(
     assert fetch_mock.await_count == 2
     first_url = fetch_mock.await_args_list[0].args[1]
     second_url = fetch_mock.await_args_list[1].args[1]
-    assert "api.redlisten.com/r/example/new.rss" in first_url
-    assert "api.redlisten.com/r/second/new.rss" in second_url
+    assert first_url.startswith("https://api.redlisten.com/r/example/new.rss?")
+    assert second_url.startswith("https://api.redlisten.com/r/second/new.rss?")
+    assert "+" not in first_url.split("/r/", 1)[1].split("/new.rss", 1)[0]
+    assert "+" not in second_url.split("/r/", 1)[1].split("/new.rss", 1)[0]
     assert {post["subreddit"] for post in first_posts} == {"Example"}
     assert {post["subreddit"] for post in second_posts} == {"Second"}
 

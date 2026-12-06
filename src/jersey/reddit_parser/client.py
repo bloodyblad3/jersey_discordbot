@@ -103,11 +103,11 @@ def _feed_key(feed: dict[str, Any]) -> str:
 
 
 def _partition_subreddits(subreddits: list[str]) -> list[list[str]]:
-    """Split active communities into two balanced, deterministic polling groups.
+    """Return one dynamically discovered subreddit per RSS request.
 
-    The partition is derived only from the configured subreddit names. Adding,
-    disabling or removing a source therefore needs no code/configuration change.
-    Per-feed cursors and the durable queue protect posts when membership changes.
+    A combined Redlisten response has a shared 50-entry cap. Keeping each
+    subreddit isolated prevents a busy community from starving quieter feeds.
+    The returned order is deterministic; the persisted scheduler rotates it.
     """
     unique = sorted(
         {
@@ -116,9 +116,7 @@ def _partition_subreddits(subreddits: list[str]) -> list[list[str]]:
             if str(subreddit).removeprefix("r/").strip("/")
         }
     )
-    if len(unique) <= 1:
-        return [unique] if unique else []
-    return [group for group in (unique[::2], unique[1::2]) if group]
+    return [[subreddit] for subreddit in unique]
 
 
 def _normalise_post(feed: dict[str, Any], entry: FeedEntry) -> dict[str, Any]:
@@ -186,18 +184,18 @@ async def fetch_reddit_posts(
     selected_feeds_by_subreddit = {
         subreddit: feeds_by_subreddit[subreddit] for subreddit in selected_subreddits
     }
-    communities = "+".join(quote(subreddit, safe="") for subreddit in selected_subreddits)
+    subreddit = selected_subreddits[0]
     url = (
-        f"https://api.redlisten.com/r/{communities}/new.rss"
+        f"https://api.redlisten.com/r/{quote(subreddit, safe='')}/new.rss"
         f"?limit={MAX_ENTRIES_PER_FEED}&key={quote(token, safe='')}"
     )
     cache_key = hashlib.sha256(url.encode("utf-8")).hexdigest()
     log.info(
-        "Starting Reddit RSS fetch: group=%d/%d, subreddits=%s, destinations=%d, "
+        "Starting Reddit RSS fetch: source=%d/%d, subreddit=%s, destinations=%d, "
         "force=%s, limit=%d",
         group_index + 1,
         len(groups),
-        ",".join(selected_subreddits),
+        subreddit,
         sum(len(group) for group in selected_feeds_by_subreddit.values()),
         force,
         MAX_ENTRIES_PER_FEED,
@@ -228,7 +226,7 @@ async def fetch_reddit_posts(
             return store.claim_pending(feed_keys=all_feed_keys)
         if response.status == 304:
             log.info(
-                "Reddit RSS group %d/%d has not changed (HTTP 304)",
+                "Reddit RSS source %d/%d has not changed (HTTP 304)",
                 group_index + 1,
                 len(groups),
             )
@@ -253,6 +251,10 @@ async def fetch_reddit_posts(
     unrouted = 0
     for entry in entries:
         subreddit = _entry_subreddit(entry)
+        if subreddit is None and len(selected_subreddits) == 1:
+            # A dedicated /r/<name>/ feed is already scoped by the provider;
+            # some RSS variants omit subreddit metadata from individual items.
+            subreddit = selected_subreddits[0]
         if subreddit not in entries_by_subreddit:
             unrouted += 1
             log.debug("Skipping RSS entry with unknown subreddit route: %s", entry.id)
@@ -402,9 +404,10 @@ async def fetch_reddit_posts(
     # This keeps delivery independent from the RSS polling rotation.
     claimed = store.claim_pending(feed_keys=all_feed_keys)
     log.info(
-        "Reddit fetch complete: group=%d/%d, leased=%d post(s) for Discord delivery",
+        "Reddit fetch complete: source=%d/%d, subreddit=%s, leased=%d post(s) for Discord delivery",
         group_index + 1,
         len(groups),
+        subreddit,
         len(claimed),
     )
     return claimed

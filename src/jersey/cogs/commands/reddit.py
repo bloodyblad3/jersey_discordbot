@@ -735,7 +735,7 @@ class RedditDashboardView(discord.ui.View):
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "test")
 
-    @discord.ui.button(label="Force • сейчас", style=discord.ButtonStyle.primary, row=3)
+    @discord.ui.button(label="Force • следующий источник", style=discord.ButtonStyle.primary, row=3)
     async def force_poll(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = self.bot.get_cog("RedditCog")
@@ -750,7 +750,7 @@ class RedditDashboardView(discord.ui.View):
             started = False
         if started:
             message = (
-                "Принудительная проверка завершена. Проверена следующая группа источников; "
+                "Принудительная проверка завершена. Проверен следующий subreddit; "
                 "обычное расписание и очередь публикаций сохранены."
             )
         else:

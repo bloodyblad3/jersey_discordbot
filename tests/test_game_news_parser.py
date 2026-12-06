@@ -59,3 +59,47 @@ def test_extract_steam_image_accepts_https_image() -> None:
         extract_steam_image("[img]https://cdn.example.com/news.png[/img]")
         == "https://cdn.example.com/news.png"
     )
+
+
+def test_clean_steam_content_removes_p_tags_and_preserves_paragraphs() -> None:
+    result = clean_steam_content(
+        "[p]First paragraph.[/p][p]Second paragraph.[/p]"
+    )
+
+    assert result == "First paragraph.\nSecond paragraph."
+    assert "[p]" not in result
+
+
+def test_clean_steam_content_converts_steam_table_markup() -> None:
+    result = clean_steam_content(
+        '[table equalcells="1"][tr][th]Mode[/th][th]Details[/th][/tr]'
+        '[tr][td]Default[/td][td]Launcher[/td][/tr][/table]'
+    )
+
+    assert "Mode" in result
+    assert "Details" in result
+    assert "Default" in result
+    assert "Launcher" in result
+    assert "[table" not in result
+    assert "[td]" not in result
+
+
+def test_extract_steam_image_supports_img_src_bbcode_attribute() -> None:
+    image = extract_steam_image(
+        '[img src="{STEAM_CLAN_IMAGE}/45549498/abcdef123.png"][/img]'
+    )
+
+    assert image == (
+        "https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png"
+    )
+
+
+def test_extract_steam_image_does_not_duplicate_clan_id() -> None:
+    image = extract_steam_image(
+        "[img]{STEAM_CLAN_LOC_IMAGE}/45549498/abcdef123.png[/img]",
+        "103582791",
+    )
+
+    assert image == (
+        "https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png"
+    )

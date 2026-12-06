@@ -41,7 +41,7 @@ Jersey — Discord-бот для игровых серверов. Он соби�
 
 ## Архитектура и структура проекта
 
-Оба независимых парсера находятся в общем каталоге `src/jersey/parsers/`: `reddit/` отвечает за Reddit и Redlisten, `game_news/` — за официальные игровые новости Steam, а `rss.py` содержит общий RSS-инструментарий. Каждый парсер запускается отдельным Python-процессом через `python -m jersey.parsers.reddit` или `python -m jersey.parsers.game_news`; их очереди, настройки, расписания и алгоритмы остаются независимыми. Discord-модули `cogs/reddit.py` и `cogs/game_news.py` только управляют запуском, настройками и доставкой.
+Оба независимых парсера находятся в общем каталоге `src/jersey/parsers/`: `reddit/` отвечает за Reddit и Redlisten, `game_news/` — за официальные игровые новости Steam и Epic Games, а `rss.py` содержит общий RSS-инструментарий. Каждый парсер запускается отдельным Python-процессом через `python -m jersey.parsers.reddit` или `python -m jersey.parsers.game_news`; их очереди, настройки, расписания и алгоритмы остаются независимыми. Discord-модули `cogs/reddit.py` и `cogs/game_news.py` только управляют запуском, настройками и доставкой.
 
 ## Структура проекта
 
@@ -52,7 +52,7 @@ src/jersey/
 ├── cogs/                 # Discord-команды, панели и события
 ├── parsers/
 │   ├── reddit/           # Независимый Reddit RSS-парсер
-│   ├── game_news/        # Независимый парсер официальных новостей Steam
+│   ├── game_news/        # Независимый мульти-provider парсер Steam / Epic Games
 │   └── rss.py            # Общие RSS/Atom-модели и инструменты
 ├── services/             # Запуск дочерних процессов и прикладные сервисы
 ├── models/               # Модели и работа с данными

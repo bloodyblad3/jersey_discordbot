@@ -62,3 +62,40 @@ def test_selected_role_id_uses_each_interaction_payload() -> None:
     assert community._selected_role_id({}) is None
     assert community._selected_role_id({"values": []}) is None
     assert community._selected_role_id({"values": ["not-a-role"]}) is None
+
+
+
+def test_game_role_select_supports_batch_selection_without_immediate_changes() -> None:
+    roles = [{"id": 123, "label": "Dota 2"}, {"id": 456, "label": "Deadlock"}]
+    view = community.GameRoleView(None, roles)  # type: ignore[arg-type]
+    select = view.children[0]
+    assert isinstance(select, community.GameRoleSelect)
+    assert select.min_values == 0
+    assert select.max_values == 2
+    assert select.custom_id == "jersey:game_roles"
+
+
+def test_role_selection_reads_multiple_values_from_interaction_payload() -> None:
+    assert community._selected_role_ids({"values": ["123", "456"]}) == [123, 456]
+    assert community._selected_role_ids({"values": []}) == []
+    assert community._selected_role_ids({"values": ["123", "bad"]}) is None
+
+
+def test_role_draft_is_user_scoped_and_limits_changes_to_panel_roles() -> None:
+    roles = [{"id": 123, "label": "Dota 2"}, {"id": 456, "label": "Deadlock"}]
+    view = community.RoleDraftView(
+        None,  # type: ignore[arg-type]
+        roles,
+        owner_id=100,
+        initial_ids={123},
+        selected_ids={456},
+    )
+    assert view.owner_id == 100
+    assert view.initial_ids == {123}
+    assert view.selected_ids == {456}
+    assert view.role_ids == {123, 456}
+    assert view.timeout == 300
+    assert {item.label for item in view.children if hasattr(item, "label")} >= {
+        "Применить",
+        "Сбросить выбор",
+    }

@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+from jersey.parsers.game_news.client import (
+    _epic_timestamp,
+    extract_steam_image,
+    normalize_epic_post,
+)
+from jersey.utils.embeds import create_game_news_embed
+
+
+def test_steam_image_is_extracted_from_bbcode_contents() -> None:
+    assert extract_steam_image(
+        '[img]https://cdn.example.com/announcement.webp[/img]'
+    ) == "https://cdn.example.com/announcement.webp"
+
+
+def test_steam_image_is_extracted_from_markdown_contents() -> None:
+    assert extract_steam_image(
+        "Patch preview ![preview](https://cdn.example.com/patch.png)"
+    ) == "https://cdn.example.com/patch.png"
+
+
+def test_epic_post_normalizes_common_fields_and_image() -> None:
+    article = normalize_epic_post(
+        {
+            "title": "Fortnite update",
+            "slug": "fortnite-update",
+            "date": "2026-12-05T12:30:00Z",
+            "url": "https://www.fortnite.com/news/fortnite-update",
+            "description": "<p>New content</p>",
+            "shareImage": "https://cdn.example.com/fortnite.jpg",
+            "categories": [{"name": "Battle Royale"}],
+        }
+    )
+
+    assert article is not None
+    assert article["id"] == "epic:fortnite-update"
+    assert article["provider"] == "epic"
+    assert article["app_id"] == 0
+    assert article["title"] == "Fortnite update"
+    assert article["published_at"] == 1796473800
+    assert article["url"] == "https://www.fortnite.com/news/fortnite-update"
+    assert article["image_url"] == "https://cdn.example.com/fortnite.jpg"
+    assert article["feed_label"] == "Battle Royale"
+
+
+def test_epic_post_without_image_remains_publishable() -> None:
+    article = normalize_epic_post(
+        {
+            "title": "Fortnite update",
+            "slug": "fortnite-update",
+            "date": "2026-12-05T12:30:00Z",
+        }
+    )
+
+    assert article is not None
+    assert article["image_url"] is None
+
+
+def test_epic_post_rejects_missing_identity() -> None:
+    assert normalize_epic_post({"description": "No title or slug"}) is None
+
+
+def test_epic_timestamp_accepts_unix_milliseconds_and_iso_dates() -> None:
+    assert _epic_timestamp(1796473800000) == 1796473800
+    assert _epic_timestamp("2026-12-05T12:30:00Z") == 1796473800
+
+
+def test_epic_embed_uses_epic_brand_and_article_image() -> None:
+    article = normalize_epic_post(
+        {
+            "title": "Fortnite update",
+            "slug": "fortnite-update",
+            "date": "2026-12-05T12:30:00Z",
+            "shareImage": "https://cdn.example.com/fortnite.jpg",
+        }
+    )
+    assert article is not None
+
+    embed = create_game_news_embed(article, "Fortnite", None)
+
+    assert embed.author.name == "Fortnite • Epic Games"
+    assert embed.image.url == "https://cdn.example.com/fortnite.jpg"
+    assert embed.footer.text == "Jersey • News • Fortnite"
+
+
+def test_game_news_without_image_does_not_use_generic_game_art() -> None:
+    embed = create_game_news_embed(
+        {
+            "id": "steam-1",
+            "provider": "steam",
+            "app_id": 3513350,
+            "title": "Wuthering Waves update",
+            "url": "https://store.steampowered.com/news/app/3513350/view/123",
+            "image_url": None,
+        },
+        "Wuthering Waves",
+        None,
+    )
+
+    assert embed.image.url is None

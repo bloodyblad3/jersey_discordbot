@@ -46,14 +46,8 @@ def clean_steam_content(value: object, limit: int = 3500) -> str:
     except Exception:
         text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
     text = html.unescape(text).replace("\r", "")
-    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
-    compact: list[str] = []
-    for line in lines:
-        if line and (not compact or compact[-1]):
-            compact.append(line)
-        elif compact and compact[-1]:
-            compact.append("")
-    result = "\n".join(compact).strip()
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    result = "\n".join(line for line in lines if line).strip()
     if len(result) > limit:
         result = result[: limit - 1].rsplit(" ", 1)[0].rstrip() + "…"
     return result

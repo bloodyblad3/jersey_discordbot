@@ -11,8 +11,8 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-from jersey.reddit_parser.client import run_fetch_from_environment
-from jersey.reddit_parser.state import RedditStateStore
+from jersey.parsers.reddit.client import run_fetch_from_environment
+from jersey.parsers.reddit.state import RedditStateStore
 
 
 def _read_input() -> dict[str, Any]:

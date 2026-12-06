@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from jersey.parsers.rss import FeedEntry
-from jersey.reddit_parser.client import select_new_entries
-from jersey.reddit_parser.flair import (
+from jersey.parsers.reddit.client import select_new_entries
+from jersey.parsers.reddit.flair import (
     DEFAULT_FLAIR_CATALOG,
     default_disabled_flairs,
     default_flair_catalog,
@@ -12,7 +11,8 @@ from jersey.reddit_parser.flair import (
     normalize_flair,
     passes_flair_policy,
 )
-from jersey.reddit_parser.relevance import classify_entry
+from jersey.parsers.reddit.relevance import classify_entry
+from jersey.parsers.rss import FeedEntry
 
 
 def _entry(title: str, *tags: str, subreddit: str = "example") -> FeedEntry:

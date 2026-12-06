@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import time
-from pathlib import Path
 from typing import Any, TypeGuard
 
 import discord
@@ -16,7 +14,11 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditDelivery, RedditFeed
-from jersey.services.process import ProcessExecutionError, run_json_process
+from jersey.services.process import (
+    ProcessExecutionError,
+    build_child_process_environment,
+    run_json_process,
+)
 from jersey.utils.embeds import create_reddit_embed
 from jersey.utils.subreddit import normalize_subreddit
 
@@ -77,40 +79,20 @@ class RedditCog(commands.Cog):
     async def check_feeds_error(self, error: BaseException) -> None:
         log.error("Reddit polling task stopped unexpectedly", exc_info=error)
 
-    def _parser_environment(self) -> dict[str, str]:
-        inherited_keys = (
-            "PATH",
-            "PYTHONPATH",
-            "PYTHONHOME",
-            "SYSTEMROOT",
-            "WINDIR",
-            "TEMP",
-            "TMP",
-            "TMPDIR",
-            "LANG",
-            "LC_ALL",
-            "TZ",
-            "SSL_CERT_FILE",
-            "SSL_CERT_DIR",
-        )
-        env = {key: os.environ[key] for key in inherited_keys if key in os.environ}
-        src_path = str(Path(__file__).resolve().parents[2])
-        existing_pythonpath = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [src_path, existing_pythonpath]))
-        env["REDDIT_STATE_DB"] = str(settings.reddit_state_db)
-        env["PYTHONIOENCODING"] = "utf-8"
-        env["REDLISTEN_KEY"] = settings.redlisten_key
-        env["LOG_LEVEL"] = settings.log_level
-        return env
-
     async def _run_parser(self, operation: str, payload: JSONDict) -> JSONDict:
         log.info("[R10] Запуск Reddit-парсера: операция %s", operation)
         result = await run_json_process(
-            "jersey.reddit_parser",
+            "jersey.parsers.reddit",
             operation,
             payload,
             timeout_seconds=float(settings.reddit_parser_timeout_seconds),
-            env=self._parser_environment(),
+            env=build_child_process_environment(
+                {
+                    "REDDIT_STATE_DB": str(settings.reddit_state_db),
+                    "REDLISTEN_KEY": settings.redlisten_key,
+                    "LOG_LEVEL": settings.log_level,
+                }
+            ),
         )
         log.info("[R11] Reddit-парсер завершил операцию %s", operation)
         return result

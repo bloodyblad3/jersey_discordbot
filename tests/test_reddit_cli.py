@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from jersey.reddit_parser.cli import _load_parser_environment
+from jersey.parsers.reddit.cli import _load_parser_environment
 
 
 def test_standalone_cli_loads_only_parser_settings(tmp_path, monkeypatch) -> None:
@@ -43,7 +43,7 @@ def test_json_output_uses_utf8_even_with_legacy_stdout_encoding(monkeypatch) -> 
     import io
     import json
 
-    from jersey.reddit_parser import cli
+    from jersey.parsers.reddit import cli
 
     buffer = io.BytesIO()
     legacy_stdout = io.TextIOWrapper(buffer, encoding="cp1252")

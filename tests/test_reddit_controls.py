@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from jersey.parsers.reddit.client import select_new_entries
+from jersey.parsers.reddit.state import RedditStateStore
 from jersey.parsers.rss import FeedEntry
-from jersey.reddit_parser.client import select_new_entries
-from jersey.reddit_parser.state import RedditStateStore
 
 
 def _entry(post_id: str, title: str, summary: str = "") -> FeedEntry:

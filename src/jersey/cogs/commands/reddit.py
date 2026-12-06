@@ -16,17 +16,17 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditFeed
-from jersey.parsers.rss import FeedEntry
-from jersey.permissions import can_manage_reddit
-from jersey.reddit_parser.client import MONTHLY_REQUEST_BUDGET
-from jersey.reddit_parser.flair import (
+from jersey.parsers.reddit.client import MONTHLY_REQUEST_BUDGET
+from jersey.parsers.reddit.flair import (
     default_disabled_flairs,
     default_flair_catalog,
     disabled_flairs_for_editor,
     extract_flair_tags,
     normalize_flair,
 )
-from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
+from jersey.parsers.reddit.relevance import classify_entry, priority_for_categories
+from jersey.parsers.rss import FeedEntry
+from jersey.permissions import can_manage_reddit
 from jersey.utils.embeds import create_embed, create_reddit_embed
 from jersey.utils.subreddit import normalize_subreddit
 

@@ -7,7 +7,7 @@ import logging
 import sys
 from typing import Any
 
-from jersey.game_news_parser.client import fetch_sources
+from jersey.parsers.game_news.client import fetch_sources
 
 
 def main(argv: list[str] | None = None) -> int:

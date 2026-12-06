@@ -11,17 +11,17 @@ from urllib.parse import quote, unquote, urlparse
 
 import aiohttp
 
-from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
-from jersey.reddit_parser.flair import (
+from jersey.parsers.reddit.flair import (
     disabled_flairs_from_json,
     extract_flair_tags,
     known_flairs_from_json,
     normalize_flair,
     passes_flair_policy,
 )
-from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
-from jersey.reddit_parser.relevance import is_relevant as is_relevant
-from jersey.reddit_parser.state import RedditStateStore
+from jersey.parsers.reddit.relevance import classify_entry, priority_for_categories
+from jersey.parsers.reddit.relevance import is_relevant as is_relevant
+from jersey.parsers.reddit.state import RedditStateStore
+from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
 
 log = logging.getLogger(__name__)
 MONTHLY_REQUEST_BUDGET = 980

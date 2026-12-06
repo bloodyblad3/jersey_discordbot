@@ -72,7 +72,9 @@ def _safe_self_assignable(role: discord.Role, bot_member: discord.Member) -> boo
         or permissions.ban_members
         or permissions.moderate_members
     )
-    return not role.is_default() and not role.managed and role < bot_member.top_role and not privileged
+    return (
+        not role.is_default() and not role.managed and role < bot_member.top_role and not privileged
+    )
 
 
 def _draft_embed(

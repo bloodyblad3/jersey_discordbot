@@ -60,7 +60,13 @@ def test_reminder_group_exposes_create_list_and_cancel() -> None:
         if command.name == "remind"
     )
     assert isinstance(group, app_commands.Group)
-    assert {command.name for command in group.commands} == {"create", "list", "cancel", "panel", "planner_cancel"}
+    assert {command.name for command in group.commands} == {
+        "create",
+        "list",
+        "cancel",
+        "panel",
+        "planner_cancel",
+    }
 
 
 def test_reminder_rejects_naive_comparison_datetime() -> None:
@@ -220,7 +226,6 @@ async def test_expired_reminder_lease_can_be_reclaimed(tmp_path) -> None:
         await engine.dispose()
 
 
-
 def test_planner_parser_supports_notes_and_relative_timers() -> None:
     from jersey.cogs.reminders import parse_planner_schedule
 
@@ -266,21 +271,31 @@ async def test_planner_due_claims_are_atomic_and_retryable(tmp_path) -> None:
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     now = datetime.now(UTC)
     async with factory() as session:
-        session.add_all([
-            PlannerItem(
-                guild_id=1, channel_id=2, user_id=index, kind="reminder",
-                title=f"Planner {index}", scheduled_at=now - timedelta(seconds=1),
-                timezone="UTC", local_datetime=now.isoformat(timespec="minutes"),
-            )
-            for index in range(3)
-        ])
+        session.add_all(
+            [
+                PlannerItem(
+                    guild_id=1,
+                    channel_id=2,
+                    user_id=index,
+                    kind="reminder",
+                    title=f"Planner {index}",
+                    scheduled_at=now - timedelta(seconds=1),
+                    timezone="UTC",
+                    local_datetime=now.isoformat(timespec="minutes"),
+                )
+                for index in range(3)
+            ]
+        )
         await session.commit()
 
     async def claim(worker: int) -> list[int]:
         async with factory() as session:
             return await _claim_due_planner_ids(
-                session, now=now, lease_token=f"planner-{worker}",
-                lease_until=now + timedelta(minutes=5), batch_size=2,
+                session,
+                now=now,
+                lease_token=f"planner-{worker}",
+                lease_until=now + timedelta(minutes=5),
+                batch_size=2,
             )
 
     try:

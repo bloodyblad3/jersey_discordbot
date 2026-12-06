@@ -3,6 +3,7 @@
 Revision ID: 0007_planner_items
 Revises: 0006_add_game_news
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -41,7 +42,9 @@ def upgrade() -> None:
     op.create_index("ix_planner_items_kind", "planner_items", ["kind"])
     op.create_index("ix_planner_items_scheduled_at", "planner_items", ["scheduled_at"])
     op.create_index("ix_planner_items_status", "planner_items", ["status"])
-    op.create_index("ix_planner_items_delivery_lease_until", "planner_items", ["delivery_lease_until"])
+    op.create_index(
+        "ix_planner_items_delivery_lease_until", "planner_items", ["delivery_lease_until"]
+    )
     op.create_index(
         "ix_planner_items_due",
         "planner_items",

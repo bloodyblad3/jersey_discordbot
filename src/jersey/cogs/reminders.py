@@ -164,8 +164,9 @@ async def _claim_due_reminder_ids(
     return claimed_ids
 
 
-
-def parse_planner_schedule(value: str, timezone_name: str, kind: str, recurrence: str) -> tuple[datetime | None, datetime | None]:
+def parse_planner_schedule(
+    value: str, timezone_name: str, kind: str, recurrence: str
+) -> tuple[datetime | None, datetime | None]:
     try:
         ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -182,19 +183,28 @@ def parse_planner_schedule(value: str, timezone_name: str, kind: str, recurrence
         if recurrence != "none":
             raise ValueError("Таймеры не поддерживают повторение.")
         import re
+
         match = re.fullmatch(r"in\s+(\d+)\s*(m|min|h|d)", value.strip().casefold())
         if match is None:
             raise ValueError("Таймер укажи как: in 20m, in 2h или in 1d.")
         amount, unit = int(match.group(1)), match.group(2)
         if not 1 <= amount <= 365:
             raise ValueError("Интервал таймера должен быть от 1 до 365 единиц.")
-        delta = timedelta(minutes=amount) if unit in {"m", "min"} else timedelta(hours=amount) if unit == "h" else timedelta(days=amount)
+        delta = (
+            timedelta(minutes=amount)
+            if unit in {"m", "min"}
+            else timedelta(hours=amount)
+            if unit == "h"
+            else timedelta(days=amount)
+        )
         due = datetime.now(UTC) + delta
         return due, due.replace(tzinfo=None)
     return parse_reminder_time(value, timezone_name)
 
 
-def next_planner_occurrence(local_value: datetime, timezone_name: str, recurrence: str) -> tuple[datetime, datetime]:
+def next_planner_occurrence(
+    local_value: datetime, timezone_name: str, recurrence: str
+) -> tuple[datetime, datetime]:
     zone = ZoneInfo(timezone_name)
     if recurrence == "daily":
         local = local_value + timedelta(days=1)
@@ -203,10 +213,14 @@ def next_planner_occurrence(local_value: datetime, timezone_name: str, recurrenc
     elif recurrence == "monthly":
         year = local_value.year + local_value.month // 12
         month = local_value.month % 12 + 1
-        local = local_value.replace(year=year, month=month, day=min(local_value.day, calendar.monthrange(year, month)[1]))
+        local = local_value.replace(
+            year=year, month=month, day=min(local_value.day, calendar.monthrange(year, month)[1])
+        )
     elif recurrence == "yearly":
         year = local_value.year + 1
-        local = local_value.replace(year=year, day=min(local_value.day, calendar.monthrange(year, local_value.month)[1]))
+        local = local_value.replace(
+            year=year, day=min(local_value.day, calendar.monthrange(year, local_value.month)[1])
+        )
     else:
         raise ValueError("Unknown recurrence")
     due = local.replace(tzinfo=zone).astimezone(UTC)
@@ -215,31 +229,61 @@ def next_planner_occurrence(local_value: datetime, timezone_name: str, recurrenc
     return due, local
 
 
-async def _claim_due_planner_ids(session: AsyncSession, *, now: datetime, lease_token: str, lease_until: datetime, batch_size: int = 50) -> list[int]:
+async def _claim_due_planner_ids(
+    session: AsyncSession,
+    *,
+    now: datetime,
+    lease_token: str,
+    lease_until: datetime,
+    batch_size: int = 50,
+) -> list[int]:
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
-    await session.exec(update(PlannerItem).where(
-        col(PlannerItem.status) == "active",
-        col(PlannerItem.delivery_attempts) >= 8,
-        (col(PlannerItem.delivery_lease_until).is_(None)) | (col(PlannerItem.delivery_lease_until) <= now),
-    ).values(status="failed", delivery_lease_token=None, delivery_lease_until=None, next_attempt_at=None))
-    due_ids = select(col(PlannerItem.id)).where(
-        col(PlannerItem.status) == "active",
-        col(PlannerItem.scheduled_at).is_not(None),
-        col(PlannerItem.scheduled_at) <= now,
-        (col(PlannerItem.next_attempt_at).is_(None)) | (col(PlannerItem.next_attempt_at) <= now),
-        (col(PlannerItem.delivery_lease_until).is_(None)) | (col(PlannerItem.delivery_lease_until) <= now),
-        col(PlannerItem.delivery_attempts) < 8,
-    ).order_by(col(PlannerItem.scheduled_at)).limit(min(batch_size, 100))
-    result = await session.exec(update(PlannerItem).where(
-        col(PlannerItem.id).in_(due_ids),
-        col(PlannerItem.status) == "active",
-        (col(PlannerItem.delivery_lease_until).is_(None)) | (col(PlannerItem.delivery_lease_until) <= now),
-    ).values(
-        delivery_lease_token=lease_token,
-        delivery_lease_until=lease_until,
-        delivery_attempts=col(PlannerItem.delivery_attempts) + 1,
-    ).returning(col(PlannerItem.id)))
+    await session.exec(
+        update(PlannerItem)
+        .where(
+            col(PlannerItem.status) == "active",
+            col(PlannerItem.delivery_attempts) >= 8,
+            (col(PlannerItem.delivery_lease_until).is_(None))
+            | (col(PlannerItem.delivery_lease_until) <= now),
+        )
+        .values(
+            status="failed",
+            delivery_lease_token=None,
+            delivery_lease_until=None,
+            next_attempt_at=None,
+        )
+    )
+    due_ids = (
+        select(col(PlannerItem.id))
+        .where(
+            col(PlannerItem.status) == "active",
+            col(PlannerItem.scheduled_at).is_not(None),
+            col(PlannerItem.scheduled_at) <= now,
+            (col(PlannerItem.next_attempt_at).is_(None))
+            | (col(PlannerItem.next_attempt_at) <= now),
+            (col(PlannerItem.delivery_lease_until).is_(None))
+            | (col(PlannerItem.delivery_lease_until) <= now),
+            col(PlannerItem.delivery_attempts) < 8,
+        )
+        .order_by(col(PlannerItem.scheduled_at))
+        .limit(min(batch_size, 100))
+    )
+    result = await session.exec(
+        update(PlannerItem)
+        .where(
+            col(PlannerItem.id).in_(due_ids),
+            col(PlannerItem.status) == "active",
+            (col(PlannerItem.delivery_lease_until).is_(None))
+            | (col(PlannerItem.delivery_lease_until) <= now),
+        )
+        .values(
+            delivery_lease_token=lease_token,
+            delivery_lease_until=lease_until,
+            delivery_attempts=col(PlannerItem.delivery_attempts) + 1,
+        )
+        .returning(col(PlannerItem.id))
+    )
     claimed = [int(value) for value in result.scalars().all()]
     await session.commit()
     return claimed
@@ -325,7 +369,9 @@ class PlannerKindSelect(discord.ui.Select):
             min_values=1,
             max_values=1,
             options=[
-                discord.SelectOption(label="Напоминание", value="reminder", emoji="⏰", default=True),
+                discord.SelectOption(
+                    label="Напоминание", value="reminder", emoji="⏰", default=True
+                ),
                 discord.SelectOption(label="Таймер", value="timer", emoji="⏱️"),
                 discord.SelectOption(label="Событие", value="event", emoji="📅"),
                 discord.SelectOption(label="Заметка", value="note", emoji="📝"),
@@ -353,9 +399,7 @@ class PlannerPanelView(discord.ui.View):
         await interaction.response.send_modal(PlannerItemModal(self.cog, self.selected_kind))
 
     @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary)
-    async def list_items(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def list_items(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
@@ -410,7 +454,9 @@ class RemindersCog(commands.Cog):
         self.dispatch_due_reminders.cancel()
         self.dispatch_due_planner_items.cancel()
 
-    @remind.command(name="panel", description="Открыть личный планировщик заметок, таймеров и событий")
+    @remind.command(
+        name="panel", description="Открыть личный планировщик заметок, таймеров и событий"
+    )
     @app_commands.guild_only()
     async def planner_panel(self, interaction: discord.Interaction) -> None:
         embed = create_embed(
@@ -423,7 +469,9 @@ class RemindersCog(commands.Cog):
             ),
         )
         embed.set_footer(text="Jersey • Systems  ·  Твои записи видны только тебе")
-        await interaction.response.send_message(embed=embed, view=PlannerPanelView(self), ephemeral=True)
+        await interaction.response.send_message(
+            embed=embed, view=PlannerPanelView(self), ephemeral=True
+        )
 
     @remind.command(name="planner_cancel", description="Отменить свою запись планировщика")
     @app_commands.guild_only()
@@ -431,15 +479,21 @@ class RemindersCog(commands.Cog):
         if interaction.guild_id is None:
             return
         async with get_session() as session:
-            item = (await session.exec(select(PlannerItem).where(
-                PlannerItem.id == item_id, PlannerItem.guild_id == interaction.guild_id
-            ))).first()
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == item_id, PlannerItem.guild_id == interaction.guild_id
+                    )
+                )
+            ).first()
             if item is None:
                 await send_embed(interaction, self.bot, "Запись не найдена.")
                 return
             is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
             if item.user_id != interaction.user.id and not is_admin:
-                await send_embed(interaction, self.bot, "Отменить чужую запись может только администратор.")
+                await send_embed(
+                    interaction, self.bot, "Отменить чужую запись может только администратор."
+                )
                 return
             if item.status != "active":
                 await send_embed(interaction, self.bot, "Эта запись уже завершена или отменена.")
@@ -481,7 +535,9 @@ class RemindersCog(commands.Cog):
                 return
             is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
             if item.user_id != interaction.user.id and not is_admin:
-                await send_embed(interaction, self.bot, "Изменять чужие записи может только администратор.")
+                await send_embed(
+                    interaction, self.bot, "Изменять чужие записи может только администратор."
+                )
                 return
             if item.status != "active":
                 await send_embed(interaction, self.bot, "Изменять можно только активные записи.")
@@ -489,7 +545,9 @@ class RemindersCog(commands.Cog):
             if title is not None:
                 clean_title = title.strip()
                 if not clean_title or len(clean_title) > 180:
-                    await send_embed(interaction, self.bot, "Название должно содержать от 1 до 180 символов.")
+                    await send_embed(
+                        interaction, self.bot, "Название должно содержать от 1 до 180 символов."
+                    )
                     return
                 item.title = clean_title
             if body is not None:
@@ -533,7 +591,9 @@ class RemindersCog(commands.Cog):
                 return
             is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
             if item.user_id != interaction.user.id and not is_admin:
-                await send_embed(interaction, self.bot, "Удалять чужие записи может только администратор.")
+                await send_embed(
+                    interaction, self.bot, "Удалять чужие записи может только администратор."
+                )
                 return
             await session.delete(item)
             await session.commit()
@@ -827,29 +887,39 @@ class RemindersCog(commands.Cog):
             session.add(reminder)
             await session.commit()
 
-
     @tasks.loop(seconds=30)
     async def dispatch_due_planner_items(self) -> None:
         now = datetime.now(UTC)
         token = uuid.uuid4().hex
         async with get_session() as session:
             item_ids = await _claim_due_planner_ids(
-                session, now=now, lease_token=token,
-                lease_until=now + timedelta(minutes=5), batch_size=50,
+                session,
+                now=now,
+                lease_token=token,
+                lease_until=now + timedelta(minutes=5),
+                batch_size=50,
             )
         for item_id in item_ids:
             await self._dispatch_planner_item(item_id, token)
 
     async def _dispatch_planner_item(self, item_id: int, token: str) -> None:
         async with get_session() as session:
-            item = (await session.exec(select(PlannerItem).where(
-                PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
-            ))).first()
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
+                    )
+                )
+            ).first()
             if item is None:
                 return
             channel_id, user_id = item.channel_id, item.user_id
             title, body, kind = item.title, item.body, item.kind
-            timezone_name, local_text, recurrence = item.timezone, item.local_datetime, item.recurrence
+            timezone_name, local_text, recurrence = (
+                item.timezone,
+                item.local_datetime,
+                item.recurrence,
+            )
         channel = self.bot.get_channel(channel_id)
         if channel is None:
             try:
@@ -865,12 +935,14 @@ class RemindersCog(commands.Cog):
             return
         embed = create_embed(
             title={"timer": "⏱️  Таймер", "event": "📅  Событие"}.get(kind, "⏰  Напоминание"),
-            description=f"**{discord.utils.escape_markdown(title)}**" + (f"\n\n{discord.utils.escape_markdown(body)}" if body else ""),
+            description=f"**{discord.utils.escape_markdown(title)}**"
+            + (f"\n\n{discord.utils.escape_markdown(body)}" if body else ""),
         )
         embed.set_footer(text="Jersey • Systems  ·  Планировщик")
         try:
             await channel.send(
-                content=f"<@{user_id}>", embed=embed,
+                content=f"<@{user_id}>",
+                embed=embed,
                 allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),
             )
         except (discord.Forbidden, discord.HTTPException):
@@ -887,9 +959,13 @@ class RemindersCog(commands.Cog):
                 await self._finish_planner_item(item_id, token, "failed")
                 return
             async with get_session() as session:
-                item = (await session.exec(select(PlannerItem).where(
-                    PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
-                ))).first()
+                item = (
+                    await session.exec(
+                        select(PlannerItem).where(
+                            PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
+                        )
+                    )
+                ).first()
                 if item is not None:
                     item.scheduled_at = next_due
                     item.local_datetime = next_local.isoformat(timespec="minutes")
@@ -904,9 +980,13 @@ class RemindersCog(commands.Cog):
 
     async def _finish_planner_item(self, item_id: int, token: str, status: str) -> None:
         async with get_session() as session:
-            item = (await session.exec(select(PlannerItem).where(
-                PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
-            ))).first()
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
+                    )
+                )
+            ).first()
             if item is not None:
                 item.status = status
                 item.completed_at = datetime.now(UTC)
@@ -918,9 +998,13 @@ class RemindersCog(commands.Cog):
     async def _retry_planner_item(self, item_id: int, token: str) -> None:
         now = datetime.now(UTC)
         async with get_session() as session:
-            item = (await session.exec(select(PlannerItem).where(
-                PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
-            ))).first()
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
+                    )
+                )
+            ).first()
             if item is None:
                 return
             attempts = item.delivery_attempts
@@ -930,7 +1014,9 @@ class RemindersCog(commands.Cog):
                 item.status = "failed"
                 item.next_attempt_at = None
             else:
-                item.next_attempt_at = now + timedelta(seconds=min(30 * (2 ** (attempts - 1)), 3600))
+                item.next_attempt_at = now + timedelta(
+                    seconds=min(30 * (2 ** (attempts - 1)), 3600)
+                )
             session.add(item)
             await session.commit()
 

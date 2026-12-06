@@ -180,6 +180,7 @@ class GameNewsSchedulerState(SQLModel, table=True):
     last_regular_at: datetime | None = Field(default=None)
     last_daily_moscow_date: str | None = Field(default=None)
 
+
 class PlannerItem(SQLModel, table=True):
     """Persistent personal notes, timers, reminders and recurring events."""
 

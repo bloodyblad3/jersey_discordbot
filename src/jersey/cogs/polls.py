@@ -292,7 +292,6 @@ class PollBrowserView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
 
-
 class PollCreationModal(discord.ui.Modal, title="Создать голосование"):
     title_input = discord.ui.TextInput(label="Вопрос", max_length=200)
     options_input = discord.ui.TextInput(
@@ -300,8 +299,12 @@ class PollCreationModal(discord.ui.Modal, title="Создать голосова
         style=discord.TextStyle.paragraph,
         max_length=1000,
     )
-    duration_input = discord.ui.TextInput(label="Длительность в часах (0 = без срока)", default="24", max_length=3)
-    multiple_input = discord.ui.TextInput(label="Несколько вариантов? yes / no", default="no", max_length=3)
+    duration_input = discord.ui.TextInput(
+        label="Длительность в часах (0 = без срока)", default="24", max_length=3
+    )
+    multiple_input = discord.ui.TextInput(
+        label="Несколько вариантов? yes / no", default="no", max_length=3
+    )
 
     def __init__(self, cog: PollsCog) -> None:
         super().__init__(timeout=300)
@@ -309,8 +312,14 @@ class PollCreationModal(discord.ui.Modal, title="Создать голосова
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         channel = interaction.channel
-        if interaction.guild is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
-            await send_embed(interaction, self.cog.bot, "Создавать голосования можно только в текстовом канале сервера.")
+        if interaction.guild is None or not isinstance(
+            channel, (discord.TextChannel, discord.Thread)
+        ):
+            await send_embed(
+                interaction,
+                self.cog.bot,
+                "Создавать голосования можно только в текстовом канале сервера.",
+            )
             return
         try:
             duration = int(str(self.duration_input.value).strip())
@@ -318,11 +327,15 @@ class PollCreationModal(discord.ui.Modal, title="Создать голосова
                 raise ValueError
             options = parse_poll_options(str(self.options_input.value))
         except ValueError:
-            await send_embed(interaction, self.cog.bot, "Проверь варианты и длительность: от 0 до 720 часов.")
+            await send_embed(
+                interaction, self.cog.bot, "Проверь варианты и длительность: от 0 до 720 часов."
+            )
             return
         multiple_raw = str(self.multiple_input.value).strip().casefold()
         if multiple_raw not in {"yes", "no", "да", "нет"}:
-            await send_embed(interaction, self.cog.bot, "Для нескольких вариантов укажи yes или no.")
+            await send_embed(
+                interaction, self.cog.bot, "Для нескольких вариантов укажи yes или no."
+            )
             return
         await self.cog.publish_poll(
             interaction,
@@ -340,7 +353,9 @@ class PollPanelView(discord.ui.View):
         self.cog = cog
 
     @discord.ui.button(label="＋ Создать голосование", style=discord.ButtonStyle.primary)
-    async def create_poll(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def create_poll(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await interaction.response.send_modal(PollCreationModal(self.cog))
 
     @discord.ui.button(label="Мои голосования", style=discord.ButtonStyle.secondary)
@@ -349,19 +364,26 @@ class PollPanelView(discord.ui.View):
             await send_embed(interaction, self.cog.bot, "Голосования доступны только на сервере.")
             return
         async with get_session() as session:
-            polls = (await session.exec(
-                select(Poll).where(
-                    Poll.guild_id == interaction.guild_id,
-                    Poll.creator_id == interaction.user.id,
-                ).order_by(Poll.created_at.desc()).limit(10)
-            )).all()
+            polls = (
+                await session.exec(
+                    select(Poll)
+                    .where(
+                        Poll.guild_id == interaction.guild_id,
+                        Poll.creator_id == interaction.user.id,
+                    )
+                    .order_by(Poll.created_at.desc())
+                    .limit(10)
+                )
+            ).all()
         if not polls:
             await send_embed(interaction, self.cog.bot, "У тебя пока нет голосований.")
             return
         lines = []
         for poll in polls:
             status = "🟢 Открыто" if not poll.is_closed else "⚫ Завершено"
-            lines.append(f"**#{poll.id} · {discord.utils.escape_markdown(poll.title)}**\n{status} · <#{poll.channel_id}>")
+            lines.append(
+                f"**#{poll.id} · {discord.utils.escape_markdown(poll.title)}**\n{status} · <#{poll.channel_id}>"
+            )
         embed = create_embed(title="📊  Твои голосования", description="\n\n".join(lines))
         embed.set_footer(text="Jersey • Systems")
         await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -414,7 +436,9 @@ class PollsCog(commands.Cog):
             return
         clean_title = title.strip()
         if not clean_title or len(clean_title) > 200:
-            await send_embed(interaction, self.bot, "Название должно содержать от 1 до 200 символов.")
+            await send_embed(
+                interaction, self.bot, "Название должно содержать от 1 до 200 символов."
+            )
             return
         ends_at = datetime.now(UTC) + timedelta(hours=duration_hours) if duration_hours else None
         await interaction.response.defer(ephemeral=True)
@@ -423,10 +447,14 @@ class PollsCog(commands.Cog):
         try:
             async with get_session() as session:
                 poll = Poll(
-                    guild_id=guild.id, channel_id=channel.id, message_id=None,
-                    creator_id=interaction.user.id, title=clean_title,
+                    guild_id=guild.id,
+                    channel_id=channel.id,
+                    message_id=None,
+                    creator_id=interaction.user.id,
+                    title=clean_title,
                     options_json=json.dumps(options, ensure_ascii=False),
-                    allow_multiple=allow_multiple, ends_at=ends_at,
+                    allow_multiple=allow_multiple,
+                    ends_at=ends_at,
                 )
                 session.add(poll)
                 await session.flush()
@@ -435,7 +463,9 @@ class PollsCog(commands.Cog):
                 poll_id = poll.id
                 view = PollView(self.bot, poll_id, options, allow_multiple)
                 message = await channel.send(
-                    embed=build_poll_embed(clean_title, options, [0] * len(options), ends_at=ends_at, closed=False),
+                    embed=build_poll_embed(
+                        clean_title, options, [0] * len(options), ends_at=ends_at, closed=False
+                    ),
                     view=view,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
@@ -451,8 +481,12 @@ class PollsCog(commands.Cog):
             await send_embed(interaction, self.bot, "❌ Не удалось создать голосование.")
             return
         if poll_id is not None and message is not None:
-            self.bot.add_view(PollView(self.bot, poll_id, options, allow_multiple), message_id=message.id)
-            await send_embed(interaction, self.bot, f"✅ Голосование #{poll_id} опубликовано: {message.jump_url}")
+            self.bot.add_view(
+                PollView(self.bot, poll_id, options, allow_multiple), message_id=message.id
+            )
+            await send_embed(
+                interaction, self.bot, f"✅ Голосование #{poll_id} опубликовано: {message.jump_url}"
+            )
 
     @poll.command(name="panel", description="Открыть панель создания и управления голосованиями")
     @app_commands.guild_only()
@@ -463,7 +497,9 @@ class PollsCog(commands.Cog):
             "Голос можно изменить повторным выбором. Завершённые результаты остаются доступны.",
         )
         embed.set_footer(text="Jersey • Systems")
-        await interaction.response.send_message(embed=embed, view=PollPanelView(self), ephemeral=True)
+        await interaction.response.send_message(
+            embed=embed, view=PollPanelView(self), ephemeral=True
+        )
 
     @poll.command(name="results", description="Посмотреть результаты голосования")
     @app_commands.guild_only()
@@ -471,17 +507,24 @@ class PollsCog(commands.Cog):
         if interaction.guild_id is None:
             return
         async with get_session() as session:
-            poll = (await session.exec(select(Poll).where(
-                Poll.id == poll_id, Poll.guild_id == interaction.guild_id
-            ))).first()
+            poll = (
+                await session.exec(
+                    select(Poll).where(Poll.id == poll_id, Poll.guild_id == interaction.guild_id)
+                )
+            ).first()
             if poll is None:
                 await send_embed(interaction, self.bot, "Голосование не найдено.")
                 return
-            options = load_json_string_list(poll.options_json, min_items=2, max_items=10, max_item_length=100, unique=True)
+            options = load_json_string_list(
+                poll.options_json, min_items=2, max_items=10, max_item_length=100, unique=True
+            )
             votes = (await session.exec(select(PollVote).where(PollVote.poll_id == poll_id))).all()
             embed = build_poll_embed(
-                poll.title, options, _vote_counts(options, votes),
-                ends_at=poll.ends_at, closed=poll.is_closed,
+                poll.title,
+                options,
+                _vote_counts(options, votes),
+                ends_at=poll.ends_at,
+                closed=poll.is_closed,
             )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 

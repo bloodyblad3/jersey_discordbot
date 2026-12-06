@@ -473,8 +473,8 @@ def _dashboard_embed(
     elif section == "flair":
         embed.description = (
             "Настройки применяются отдельно к каждому subreddit. "
-            "Отключённый тег блокирует публикацию с этим тегом; неизвестные и отсутствующие "
-            "теги пропускаются, а окончательное решение всё равно принимает классификатор. "
+            "Отключённый тег блокирует публикацию. Неизвестные и отсутствующие теги "
+            "сами по себе не одобряют пост: его может пропустить семантический фильтр. "
             "Показаны известные теги сообщества и новые значения, обнаруженные в RSS."
         )
         catalog = snapshot.get("flair_catalog", {})
@@ -1674,7 +1674,10 @@ class FlairEditorView(discord.ui.View):
                 )
                 return
             feed.allowed_flairs_json = json.dumps(
-                {"disabled": sorted(self.pending_disabled)},
+                {
+                    "disabled": sorted(self.pending_disabled),
+                    "known": list(dict.fromkeys(self.tags)),
+                },
                 ensure_ascii=False,
             )
             session.add(feed)

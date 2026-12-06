@@ -205,9 +205,7 @@ def parse_planner_schedule(
         )
         due = datetime.now(UTC) + delta
         return due, due.replace(tzinfo=None)
-    return parse_reminder_time(
-        value, timezone_name, yearly=recurrence == "yearly"
-    )
+    return parse_reminder_time(value, timezone_name, yearly=recurrence == "yearly")
 
 
 def _planner_anchor_day(value: str, local: datetime | None) -> int | None:

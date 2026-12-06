@@ -401,6 +401,83 @@ class GameNewsCog(commands.Cog):
             ephemeral=True,
         )
 
+    @news_group.command(name="edit", description="Изменить канал и роль источника")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.check(is_guild_admin)
+    async def edit_source(
+        self,
+        interaction: discord.Interaction,
+        source_id: app_commands.Range[int, 1, 2147483647],
+        channel: discord.TextChannel,
+        role: discord.Role | None = None,
+    ) -> None:
+        if interaction.guild is None:
+            return
+        async with get_session() as session:
+            source = await session.get(GameNewsSource, int(source_id))
+            if source is None or source.guild_id != interaction.guild.id:
+                await interaction.response.send_message(
+                    embed=create_embed(
+                        "ИСТОЧНИК НЕ НАЙДЕН",
+                        "Проверьте ID через /news list.",
+                        interaction.guild,
+                        bot=self.bot,
+                    ),
+                    ephemeral=True,
+                )
+                return
+            source.channel_id = channel.id
+            source.role_id = role.id if role else None
+            session.add(source)
+            await session.commit()
+        embed = create_embed(
+            "GAME NEWS • НАСТРОЙКИ ОБНОВЛЕНЫ",
+            f"Настройки источника **{source.game}** сохранены.",
+            interaction.guild,
+            bot=self.bot,
+        )
+        embed.add_field(name="Канал", value=channel.mention, inline=True)
+        embed.add_field(name="Роль", value=role.mention if role else "Без упоминания", inline=True)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @news_group.command(name="toggle", description="Включить или отключить источник")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.check(is_guild_admin)
+    async def toggle_source(
+        self,
+        interaction: discord.Interaction,
+        source_id: app_commands.Range[int, 1, 2147483647],
+    ) -> None:
+        if interaction.guild is None:
+            return
+        async with get_session() as session:
+            source = await session.get(GameNewsSource, int(source_id))
+            if source is None or source.guild_id != interaction.guild.id:
+                await interaction.response.send_message(
+                    embed=create_embed(
+                        "ИСТОЧНИК НЕ НАЙДЕН",
+                        "Проверьте ID через /news list.",
+                        interaction.guild,
+                        bot=self.bot,
+                    ),
+                    ephemeral=True,
+                )
+                return
+            source.enabled = not source.enabled
+            enabled = source.enabled
+            game = source.game
+            session.add(source)
+            await session.commit()
+        embed = create_embed(
+            "GAME NEWS • ИСТОЧНИК ОБНОВЛЁН",
+            f"Источник **{game}** теперь {'включён' if enabled else 'отключён'}.",
+            interaction.guild,
+            bot=self.bot,
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
     @news_group.command(name="force", description="Немедленно проверить официальные игровые новости")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)

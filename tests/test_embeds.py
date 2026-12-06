@@ -58,7 +58,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
         field.name == "Опубликовано" and field.value == "06.12.2026 • 07:52 UTC"
         for field in embed.fields
     )
-    assert embed.thumbnail.url == "https://cdn.akamai.steamstatic.com/steam/apps/570/header.jpg"
+    assert embed.thumbnail.url == "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/header.jpg"
 
 
 def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
@@ -80,7 +80,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
         field.name == "Сообщество" and field.value == "r/WutheringWaves" for field in embed.fields
     )
     assert embed.thumbnail.url == (
-        "https://cdn.akamai.steamstatic.com/steam/apps/3513350/header.jpg"
+        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3513350/header.jpg"
     )
 
 

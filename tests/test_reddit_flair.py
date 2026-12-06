@@ -112,7 +112,7 @@ def test_both_filters_approving_same_post_still_enqueue_one_candidate() -> None:
     assert selected == [post]
 
 
-def test_unknown_nonempty_flair_can_independently_approve_post() -> None:
+def test_unknown_nonempty_flair_is_neutral_not_an_independent_approval() -> None:
     post = _entry(
         "What should I pull for?",
         "A newly introduced community tag",
@@ -120,7 +120,18 @@ def test_unknown_nonempty_flair_can_independently_approve_post() -> None:
     )
 
     assert not classify_entry(post).relevant
-    assert select_new_entries([post], None, subreddit="DotA2") == [post]
+    assert select_new_entries([post], None, subreddit="DotA2") == []
+
+
+def test_observed_flair_can_approve_after_user_saves_it_in_editor() -> None:
+    post = _entry(
+        "What should I pull for?",
+        "A newly introduced community tag",
+        subreddit="DotA2",
+    )
+    policy = '{"disabled":[],"known":["A newly introduced community tag"]}'
+
+    assert select_new_entries([post], None, flair_policy_json=policy, subreddit="DotA2") == [post]
 
 
 def test_union_of_filters_deduplicates_same_post_id() -> None:

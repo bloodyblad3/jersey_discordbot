@@ -918,7 +918,7 @@ class TemporaryVoiceCog(commands.Cog):
     async def cog_unload(self) -> None:
         self.cleanup_rooms.cancel()
 
-    @voice.command(name="voice", description="Открыть панель своей временной комнаты")
+    @voice.command(name="panel", description="Открыть панель своей временной комнаты")
     @app_commands.guild_only()
     async def voice_panel(self, interaction: discord.Interaction) -> None:
         if not isinstance(interaction.user, discord.Member):

@@ -75,7 +75,7 @@ def test_filter_editor_preserves_custom_saved_policy() -> None:
         channel_id=10,
         filter_categories_json='["LEAK", "DATAMINE"]',
     )
-    view = FilterEditorView(bot=None, guild_id=1, owner_id=2, feed=feed)
+    view = FilterEditorView(bot=cast(commands.Bot, None), guild_id=1, owner_id=2, feed=feed)
 
     assert view.pending == {"LEAK", "DATAMINE"}
     assert {option.value for option in view.category_select.options if option.default} == {

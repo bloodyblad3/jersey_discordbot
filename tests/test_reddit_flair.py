@@ -114,6 +114,8 @@ def test_empty_saved_policy_uses_subreddit_recommended_defaults() -> None:
     assert "question" in disabled_flairs_from_json("[]", "DeadlockTheGame")
     assert "screenshot" in disabled_flairs_from_json("[]", "DeadlockTheGame")
     assert "megathread" in disabled_flairs_from_json("[]", "WutheringWavesLeaks")
+    assert "meme (oc)" not in disabled_flairs_from_json("[]", "DeadlockTheGame")
+    assert "fluff / meme" not in disabled_flairs_from_json("[]", "WutheringWaves")
     assert not disabled_flairs_from_json("[]", "DotA2")
     assert "fluff" not in default_disabled_flairs("DotA2")
 

@@ -357,7 +357,7 @@ def normalize_epic_post(
     category_value = item.get("categories") or item.get("category") or item.get("tags") or []
     if isinstance(category_value, list):
         category = ", ".join(
-            str(entry.get("name") or entry.get("title") or "")
+            str(entry.get("name") or entry.get("title") or entry.get("label") or "")
             if isinstance(entry, dict)
             else str(entry)
             for entry in category_value

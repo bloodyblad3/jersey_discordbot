@@ -23,7 +23,7 @@ from jersey.reddit_parser.relevance import is_relevant as is_relevant
 from jersey.reddit_parser.state import RedditStateStore
 
 log = logging.getLogger(__name__)
-MONTHLY_REQUEST_BUDGET = 950
+MONTHLY_REQUEST_BUDGET = 980
 MAX_ENTRIES_PER_FEED = 50
 
 
@@ -102,6 +102,27 @@ def _feed_key(feed: dict[str, Any]) -> str:
     return f"{int(feed['guild_id'])}:{str(feed['subreddit']).casefold()}"
 
 
+
+
+def _partition_subreddits(subreddits: list[str]) -> list[list[str]]:
+    """Split active communities into two balanced, deterministic polling groups.
+
+    The partition is derived only from the configured subreddit names. Adding,
+    disabling or removing a source therefore needs no code/configuration change.
+    Per-feed cursors and the durable queue protect posts when membership changes.
+    """
+    unique = sorted(
+        {
+            str(subreddit).removeprefix("r/").strip("/").casefold()
+            for subreddit in subreddits
+            if str(subreddit).removeprefix("r/").strip("/")
+        }
+    )
+    if len(unique) <= 1:
+        return [unique] if unique else []
+    return [group for group in (unique[::2], unique[1::2]) if group]
+
+
 def _normalise_post(feed: dict[str, Any], entry: FeedEntry) -> dict[str, Any]:
     return {
         **entry.to_dict(),
@@ -132,6 +153,7 @@ async def fetch_reddit_posts(
     store: RedditStateStore,
     *,
     concurrency: int = 1,
+    force: bool = False,
 ) -> list[dict[str, Any]]:
     if not feeds:
         pending = store.claim_pending()
@@ -145,6 +167,7 @@ async def fetch_reddit_posts(
         raise ValueError("REDLISTEN_KEY is required to fetch Reddit RSS feeds")
 
     feeds_by_subreddit: dict[str, list[dict[str, Any]]] = {}
+    all_feed_keys: list[str] = []
     for feed in feeds:
         subreddit = str(feed["subreddit"]).removeprefix("r/").strip("/")
         if not subreddit:
@@ -152,25 +175,34 @@ async def fetch_reddit_posts(
             continue
         key = subreddit.casefold()
         feeds_by_subreddit.setdefault(key, []).append(feed)
-        store.seed_cursor(_feed_key(feed), feed.get("last_post_id"))
+        feed_key = _feed_key(feed)
+        all_feed_keys.append(feed_key)
+        store.seed_cursor(feed_key, feed.get("last_post_id"))
 
-    if not feeds_by_subreddit:
-        return store.claim_pending(feed_keys=[_feed_key(feed) for feed in feeds])
+    groups = _partition_subreddits(list(feeds_by_subreddit))
+    if not groups:
+        return store.claim_pending(feed_keys=all_feed_keys)
 
-    communities = "+".join(
-        quote(str(group[0]["subreddit"]).removeprefix("r/").strip("/"), safe="")
-        for group in feeds_by_subreddit.values()
-    )
+    group_index = store.get_poll_group_index(len(groups))
+    selected_subreddits = groups[group_index]
+    selected_feeds_by_subreddit = {
+        subreddit: feeds_by_subreddit[subreddit] for subreddit in selected_subreddits
+    }
+    communities = "+".join(quote(subreddit, safe="") for subreddit in selected_subreddits)
     url = (
         f"https://api.redlisten.com/r/{communities}/new.rss"
         f"?limit={MAX_ENTRIES_PER_FEED}&key={quote(token, safe='')}"
     )
     cache_key = hashlib.sha256(url.encode("utf-8")).hexdigest()
     log.info(
-        "Starting Reddit RSS fetch: %d configured destination(s), %d unique subreddit(s), "
-        "one combined request",
-        len(feeds),
-        len(feeds_by_subreddit),
+        "Starting Reddit RSS fetch: group=%d/%d, subreddits=%s, destinations=%d, "
+        "force=%s, limit=%d",
+        group_index + 1,
+        len(groups),
+        ",".join(selected_subreddits),
+        sum(len(group) for group in selected_feeds_by_subreddit.values()),
+        force,
+        MAX_ENTRIES_PER_FEED,
     )
     if not store.reserve_monthly_request(MONTHLY_REQUEST_BUDGET):
         log.error(
@@ -180,12 +212,14 @@ async def fetch_reddit_posts(
             MONTHLY_REQUEST_BUDGET,
         )
         store.record_fetch_result(success=False, error="Monthly request safety budget exhausted")
-        return store.claim_pending(feed_keys=[_feed_key(feed) for feed in feeds])
+        return store.claim_pending(feed_keys=all_feed_keys)
 
     timeout = aiohttp.ClientTimeout(total=30, connect=7, sock_read=20)
     connector = aiohttp.TCPConnector(limit=max(concurrency, 1))
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
-        etag, last_modified = store.get_http_cache(cache_key)
+        etag, last_modified = (
+            (None, None) if force else store.get_http_cache(cache_key)
+        )
         try:
             response = await fetch_feed(
                 session, url, etag=etag, last_modified=last_modified, retries=1
@@ -193,13 +227,18 @@ async def fetch_reddit_posts(
         except RSSFetchError as exc:
             # Never persist or log provider exception text: request URLs may carry API keys.
             error_type = type(exc).__name__
-            log.warning("Combined Reddit RSS feed temporarily unavailable (%s)", error_type)
+            log.warning("Reddit RSS group fetch temporarily unavailable (%s)", error_type)
             store.record_fetch_result(success=False, error=f"RSS fetch failed ({error_type})")
-            return store.claim_pending(feed_keys=[_feed_key(feed) for feed in feeds])
+            return store.claim_pending(feed_keys=all_feed_keys)
         if response.status == 304:
-            log.info("Combined Reddit RSS feed has not changed (HTTP 304)")
+            log.info(
+                "Reddit RSS group %d/%d has not changed (HTTP 304)",
+                group_index + 1,
+                len(groups),
+            )
             store.record_fetch_result(success=True)
-            return store.claim_pending(feed_keys=[_feed_key(feed) for feed in feeds])
+            store.advance_poll_group_index(len(groups), group_index)
+            return store.claim_pending(feed_keys=all_feed_keys)
         if response.etag or response.last_modified:
             store.update_http_cache(cache_key, response.etag, response.last_modified)
         try:
@@ -209,11 +248,11 @@ async def fetch_reddit_posts(
             store.record_fetch_result(
                 success=False, error=f"Invalid RSS response: {type(exc).__name__}"
             )
-            return store.claim_pending(feed_keys=[_feed_key(feed) for feed in feeds])
+            return store.claim_pending(feed_keys=all_feed_keys)
         store.record_fetch_result(success=True)
 
     entries_by_subreddit: dict[str, list[FeedEntry]] = {
-        subreddit: [] for subreddit in feeds_by_subreddit
+        subreddit: [] for subreddit in selected_subreddits
     }
     unrouted = 0
     for entry in entries:
@@ -224,9 +263,9 @@ async def fetch_reddit_posts(
             continue
         entries_by_subreddit[subreddit].append(entry)
     if unrouted:
-        log.warning("Could not route %d entr(y/ies) from the combined RSS feed", unrouted)
+        log.warning("Could not route %d entr(y/ies) from the selected RSS group", unrouted)
 
-    for subreddit, destination_feeds in feeds_by_subreddit.items():
+    for subreddit, destination_feeds in selected_feeds_by_subreddit.items():
         community_entries = entries_by_subreddit[subreddit]
         classifications = [classify_entry(entry) for entry in community_entries]
         relevant_count = sum(result.relevant for result in classifications)
@@ -252,10 +291,10 @@ async def fetch_reddit_posts(
             cursor = store.get_cursor(feed_key)
             enabled_categories = _enabled_categories(feed)
             flair_policy_json = feed.get("allowed_flairs_json")
-            subreddit = str(feed["subreddit"])
+            subreddit_name = str(feed["subreddit"])
             disabled_flairs = disabled_flairs_from_json(
                 str(flair_policy_json) if flair_policy_json is not None else None,
-                subreddit,
+                subreddit_name,
             )
             boundary = next(
                 (
@@ -271,8 +310,9 @@ async def fetch_reddit_posts(
             selected_by_id: dict[str, FeedEntry] = {}
             filter_sources_by_id: dict[str, tuple[str, ...]] = {}
             for entry in community_entries[:boundary]:
-                evaluation = _evaluate_entry_filters(entry, enabled_categories, disabled_flairs)
-                _, semantic_accepted, flair_accepted = evaluation
+                _, semantic_accepted, flair_accepted = _evaluate_entry_filters(
+                    entry, enabled_categories, disabled_flairs
+                )
                 if semantic_accepted or flair_accepted:
                     selected_by_id.setdefault(entry.id, entry)
                     sources = tuple(
@@ -303,7 +343,9 @@ async def fetch_reddit_posts(
                     )
                 elif classification.relevant:
                     tags = extract_flair_tags(entry.categories)
-                    disabled_tags = [tag for tag in tags if normalize_flair(tag) in disabled_flairs]
+                    disabled_tags = [
+                        tag for tag in tags if normalize_flair(tag) in disabled_flairs
+                    ]
                     if disabled_tags:
                         reason = (
                             f"flair disabled by this subreddit policy: {', '.join(disabled_tags)}"
@@ -313,7 +355,7 @@ async def fetch_reddit_posts(
                 store.record_classification(
                     feed_key=feed_key,
                     post_id=entry.id,
-                    subreddit=str(feed["subreddit"]),
+                    subreddit=subreddit_name,
                     title=entry.title,
                     url=entry.url,
                     rss_tags=list(entry.categories),
@@ -331,9 +373,8 @@ async def fetch_reddit_posts(
                 post["priority"] = priority_for_categories(classification.categories)
                 total_queued += int(store.enqueue(feed_key, post))
 
-            # Move the cursor only after every relevant entry in the returned window
-            # has been durably inserted. If enqueue fails, this line is not reached;
-            # the next poll safely re-processes the same window and SQLite dedupes it.
+            # Advance each feed cursor only after every entry in the returned
+            # window has been durably inserted. SQLite deduplicates safe replays.
             if community_entries:
                 if cursor and not any(entry.id == cursor for entry in community_entries):
                     log.warning(
@@ -360,10 +401,19 @@ async def fetch_reddit_posts(
         for sample in rejected_samples:
             log.debug("r/%s: excluded RSS sample %s", destination_feeds[0]["subreddit"], sample)
 
-    claimed = store.claim_pending(feed_keys=[_feed_key(feed) for feed in feeds])
-    log.info("Reddit fetch complete: leased %d post(s) for Discord delivery", len(claimed))
+    # Rotate only after a successful response and durable processing. A failed
+    # request is retried on the next cycle instead of silently skipping its group.
+    store.advance_poll_group_index(len(groups), group_index)
+    # Claim pending posts for every enabled feed, not only the group fetched now.
+    # This keeps delivery independent from the RSS polling rotation.
+    claimed = store.claim_pending(feed_keys=all_feed_keys)
+    log.info(
+        "Reddit fetch complete: group=%d/%d, leased=%d post(s) for Discord delivery",
+        group_index + 1,
+        len(groups),
+        len(claimed),
+    )
     return claimed
-
 
 async def run_fetch_from_environment(
     payload: dict[str, Any], database_path: str
@@ -373,4 +423,4 @@ async def run_fetch_from_environment(
     feeds = payload.get("feeds", [])
     if not isinstance(feeds, list):
         raise ValueError("Input JSON field 'feeds' must be an array")
-    return await fetch_reddit_posts(feeds, token, store)
+    return await fetch_reddit_posts(feeds, token, store, force=bool(payload.get("force", False)))

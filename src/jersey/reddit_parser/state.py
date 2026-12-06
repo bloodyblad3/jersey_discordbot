@@ -56,6 +56,10 @@ class RedditStateStore:
                     month TEXT PRIMARY KEY,
                     request_count INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS reddit_poll_scheduler (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    next_group_index INTEGER NOT NULL DEFAULT 0
+                );
                 CREATE TABLE IF NOT EXISTS reddit_fetch_status (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     last_attempt_at TEXT,
@@ -139,6 +143,34 @@ class RedditStateStore:
                 ON CONFLICT(feed_key) DO UPDATE SET post_id = excluded.post_id
                 """,
                 (feed_key, post_id),
+            )
+
+
+    def get_poll_group_index(self, group_count: int) -> int:
+        """Return the persisted next group without advancing the round-robin pointer."""
+        if group_count <= 0:
+            raise ValueError("group_count must be positive")
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO reddit_poll_scheduler(id, next_group_index) VALUES (1, 0)"
+            )
+            row = connection.execute(
+                "SELECT next_group_index FROM reddit_poll_scheduler WHERE id = 1"
+            ).fetchone()
+        return int(row["next_group_index"]) % group_count
+
+    def advance_poll_group_index(self, group_count: int, current_index: int) -> None:
+        """Persist the group after a successful fetch so failures retry the same group."""
+        if group_count <= 0:
+            raise ValueError("group_count must be positive")
+        next_index = (int(current_index) + 1) % group_count
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO reddit_poll_scheduler(id, next_group_index) VALUES (1, ?)
+                ON CONFLICT(id) DO UPDATE SET next_group_index = excluded.next_group_index
+                """,
+                (next_index,),
             )
 
     def get_http_cache(self, url: str) -> tuple[str | None, str | None]:

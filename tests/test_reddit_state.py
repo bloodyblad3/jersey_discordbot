@@ -81,10 +81,10 @@ def test_monthly_request_budget_keeps_reserved_requests(tmp_path) -> None:
 
     store = RedditStateStore(tmp_path / "reddit.sqlite3")
     now = datetime(2026, 12, 3, tzinfo=UTC)
-    for _ in range(950):
-        assert store.reserve_monthly_request(950, now)
-    assert store.get_monthly_request_count(now) == 950
-    assert not store.reserve_monthly_request(950, now)
+    for _ in range(980):
+        assert store.reserve_monthly_request(980, now)
+    assert store.get_monthly_request_count(now) == 980
+    assert not store.reserve_monthly_request(980, now)
     next_month = datetime(2027, 1, 1, tzinfo=UTC)
     assert store.get_monthly_request_count(next_month) == 0
     assert store.reserve_monthly_request(950, next_month)
@@ -152,3 +152,25 @@ def test_retry_limit_moves_record_to_failed_without_deleting_payload(tmp_path) -
         ).fetchone()
     assert row[0] == "failed"
     assert '"post_id": "post-1"' in row[1]
+
+
+
+def test_poll_group_rotation_persists_across_store_instances(tmp_path) -> None:
+    database = tmp_path / "scheduler.sqlite3"
+    first = RedditStateStore(database)
+
+    assert first.get_poll_group_index(2) == 0
+    first.advance_poll_group_index(2, 0)
+    second = RedditStateStore(database)
+    assert second.get_poll_group_index(2) == 1
+    second.advance_poll_group_index(2, 1)
+    assert RedditStateStore(database).get_poll_group_index(2) == 0
+
+
+def test_poll_group_rotation_adapts_when_group_count_changes(tmp_path) -> None:
+    store = RedditStateStore(tmp_path / "scheduler-resize.sqlite3")
+    store.advance_poll_group_index(2, 1)
+
+    assert store.get_poll_group_index(3) == 0
+    store.advance_poll_group_index(3, 0)
+    assert store.get_poll_group_index(3) == 1

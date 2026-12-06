@@ -18,6 +18,7 @@ from jersey.database import get_session
 from jersey.models import RedditFeed
 from jersey.parsers.rss import FeedEntry
 from jersey.permissions import can_manage_reddit
+from jersey.reddit_parser.client import MONTHLY_REQUEST_BUDGET
 from jersey.reddit_parser.flair import (
     default_disabled_flairs,
     default_flair_catalog,
@@ -369,7 +370,7 @@ def _dashboard_embed(
         monthly_usage = int(snapshot.get("monthly_usage", 0))
         embed.add_field(
             name="Запросы Redlisten за месяц",
-            value=f"`{monthly_usage}/950` • осталось `{max(0, 950 - monthly_usage)}`",
+            value=f"`{monthly_usage}/{MONTHLY_REQUEST_BUDGET}` • осталось `{max(0, MONTHLY_REQUEST_BUDGET - monthly_usage)}`",
             inline=True,
         )
         if snapshot.get("last_error"):
@@ -730,6 +731,36 @@ class RedditDashboardView(discord.ui.View):
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "test")
+
+
+    @discord.ui.button(label="Force • сейчас", style=discord.ButtonStyle.primary, row=3)
+    async def force_poll(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        cog = self.bot.get_cog("RedditCog")
+        poll = getattr(cog, "poll_once", None) if cog is not None else None
+        if poll is None:
+            await interaction.followup.send(
+                "Парсер Reddit сейчас недоступен.", ephemeral=True
+            )
+            return
+        try:
+            started = await poll(force=True)
+        except Exception:
+            log.exception("Не удалось запустить принудительную проверку Reddit")
+            started = False
+        if started:
+            message = (
+                "Принудительная проверка завершена. Проверена следующая группа источников; "
+                "обычное расписание и очередь публикаций сохранены."
+            )
+        else:
+            message = (
+                "Проверка не запущена: возможно, другой цикл уже выполняется, "
+                "нет активных источников или действует защита от частых Force-запусков."
+            )
+        await interaction.followup.send(message, ephemeral=True)
 
 
 class ResetConfigurationView(discord.ui.View):

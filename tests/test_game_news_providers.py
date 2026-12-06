@@ -105,9 +105,7 @@ def test_fortnite_rss_fallback_normalizes_article_and_image() -> None:
     assert len(articles) == 1
     assert articles[0]["id"] == "epic:fortnite-rss-update"
     assert articles[0]["title"] == "Fortnite RSS update"
-    assert articles[0]["url"] == (
-        "https://www.fortnite.com/news/fortnite-rss-update?lang=en-US"
-    )
+    assert articles[0]["url"] == "https://www.fortnite.com/news/fortnite-rss-update?lang=en-US"
     assert articles[0]["image_url"] == "https://cdn.example.com/fortnite-rss.jpg"
     assert articles[0]["feed_label"] == "Battle Royale"
     assert articles[0]["published_at"] == 1796473800

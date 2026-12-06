@@ -97,9 +97,7 @@ def test_flair_source_selector_has_back_navigation() -> None:
             channel_id=10,
         )
     ]
-    view = FlairSourceSelectView(
-        bot=cast(commands.Bot, None), guild_id=1, owner_id=2, feeds=feeds
-    )
+    view = FlairSourceSelectView(bot=cast(commands.Bot, None), guild_id=1, owner_id=2, feeds=feeds)
 
     assert [option.label for option in view.selector.options] == ["r/WutheringWaves"]
     assert any(getattr(item, "label", None) == "Назад" for item in view.children)

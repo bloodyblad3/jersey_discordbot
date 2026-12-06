@@ -244,7 +244,9 @@ async def fetch_reddit_posts(
             )
             new_entry_ids = {entry.id for entry in community_entries[:boundary]}
             selected = select_new_entries(
-                community_entries, cursor, enabled_categories,
+                community_entries,
+                cursor,
+                enabled_categories,
                 str(flair_policy_json) if flair_policy_json is not None else None,
             )
             selected_ids = {entry.id for entry in selected}
@@ -256,13 +258,10 @@ async def fetch_reddit_posts(
                 reason = classification.reason
                 if classification.relevant and not allowed:
                     tags = extract_flair_tags(entry.categories)
-                    disabled_tags = [
-                        tag for tag in tags if normalize_flair(tag) in disabled_flairs
-                    ]
+                    disabled_tags = [tag for tag in tags if normalize_flair(tag) in disabled_flairs]
                     if disabled_tags:
                         reason = (
-                            "flair disabled by this subreddit policy: "
-                            f"{', '.join(disabled_tags)}"
+                            f"flair disabled by this subreddit policy: {', '.join(disabled_tags)}"
                         )
                     else:
                         reason = "filtered by this subreddit category policy"

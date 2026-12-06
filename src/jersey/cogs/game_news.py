@@ -608,7 +608,7 @@ class GameNewsSourcesView(discord.ui.View):
             role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
             embed.add_field(
                 name=f"#{source.id} · {source.game}",
-                value=f"AppID: {source.app_id} · Канал: <#{source.channel_id}>\\nРоль: {role} · {'🟢 Включён' if source.enabled else '⚫ Отключён'}",
+                value=f"AppID: {source.app_id} · Канал: <#{source.channel_id}>\nРоль: {role} · {'🟢 Включён' if source.enabled else '⚫ Отключён'}",
                 inline=False,
             )
         embed.set_footer(text=f"Jersey • Systems  ·  {len(sources)} источник(ов)")
@@ -628,7 +628,7 @@ class GameNewsSourcesView(discord.ui.View):
         role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
         embed = create_embed(
             f"Game News • {source.game}",
-            f"Steam AppID: {source.app_id}\\nКанал: <#{source.channel_id}>\\nРоль: {role}\\n"
+            f"Steam AppID: {source.app_id}\nКанал: <#{source.channel_id}>\nРоль: {role}\n"
             f"Состояние: {'🟢 Включён' if source.enabled else '⚫ Отключён'}",
             interaction.guild,
             bot=self.cog.bot,
@@ -808,8 +808,8 @@ class GameNewsDestinationView(discord.ui.View):
             await session.commit()
         embed = create_embed(
             "Game News • Источник добавлен",
-            f"**{self.game}** теперь отслеживается через Steam.\\n"
-            f"Канал: {channel.mention}\\nРоль: {role.mention if role else 'Без упоминания'}",
+            f"**{self.game}** теперь отслеживается через Steam.\n"
+            f"Канал: {channel.mention}\nРоль: {role.mention if role else 'Без упоминания'}",
             interaction.guild,
             bot=self.cog.bot,
         )

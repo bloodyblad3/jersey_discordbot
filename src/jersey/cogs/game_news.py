@@ -276,7 +276,8 @@ class GameNewsCog(commands.Cog):
 
     async def _deliver(self, source: JSONDict, article: JSONDict) -> bool:
         source_id = int(source["id"])
-        guild_id = int(source["guild_id"])        article_id = str(article.get("id") or "")
+        guild_id = int(source["guild_id"])
+        article_id = str(article.get("id") or "")
         if not article_id:
             return False
         async with get_session() as session:

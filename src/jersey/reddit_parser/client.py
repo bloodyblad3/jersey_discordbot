@@ -89,6 +89,7 @@ def _normalise_post(feed: dict[str, Any], entry: FeedEntry) -> dict[str, Any]:
         "subreddit": str(feed["subreddit"]),
         "channel_id": int(feed["channel_id"]),
         "feed_key": _feed_key(feed),
+        "flair": ", ".join(extract_flair_tags(entry.categories)),
     }
 
 

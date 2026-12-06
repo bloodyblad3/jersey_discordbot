@@ -85,10 +85,61 @@ DEFAULT_FLAIR_CATALOG: dict[str, tuple[str, ...]] = {
 # Defaults are intentionally conservative: only clearly unwanted formats are
 # disabled. The semantic classifier remains responsible for content quality.
 DEFAULT_DISABLED_FLAIRS: dict[str, frozenset[str]] = {
-    "dota2": frozenset(),
-    "deadlockthegame": frozenset({"meme", "meme (oc)", "question", "screenshot"}),
-    "wutheringwaves": frozenset({"fluff / meme"}),
-    "wutheringwavesleaks": frozenset({"megathread"}),
+    # Only news-oriented DotA2 labels independently approve a post by default.
+    # Fluff is not rejected by the semantic classifier; it simply cannot bypass it.
+    "dota2": frozenset(
+        {
+            "fluff",
+            "discussion",
+            "discussion | esports",
+            "video",
+            "clips | esports",
+            "screenshot",
+            "screenshot | esports",
+            "artwork",
+            "shoutout",
+            "other",
+            "question",
+            "complaint",
+            "bug",
+            "suggestion",
+        }
+    ),
+    "deadlockthegame": frozenset(
+        {
+            "meme",
+            "meme (oc)",
+            "weekly feedback",
+            "game feedback",
+            "suggestion",
+            "question",
+            "complaint",
+            "fluff",
+            "video",
+            "highlights and lowlights",
+            "screenshot",
+            "fan art",
+            "fan art (oc)",
+            "cosplay/body-art",
+            "community meta",
+            "discussion",
+            "esports discussion",
+        }
+    ),
+    "wutheringwaves": frozenset(
+        {
+            "general discussion",
+            "fluff / meme",
+            "media",
+            "fanart (non-oc)",
+            "gameplay help",
+            "fanart (oc)",
+            "gameplay showcase",
+        }
+    ),
+    "wutheringwavesleaks": frozenset(
+        {"misleading", "megathread", "showcase", "concept art"}
+    ),
 }
 
 

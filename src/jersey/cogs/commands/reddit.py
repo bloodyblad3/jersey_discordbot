@@ -208,8 +208,7 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
         empty["published_by_subreddit"] = published_by_subreddit
         empty["category_stats"] = category_stats
         empty["flair_catalog"] = {
-            subreddit: sorted(tags, key=str.casefold)
-            for subreddit, tags in flair_catalog.items()
+            subreddit: sorted(tags, key=str.casefold) for subreddit, tags in flair_catalog.items()
         }
         empty["recent"] = [
             {
@@ -417,10 +416,7 @@ def _dashboard_embed(
         for feed in feeds[:20]:
             tags = catalog.get(feed.subreddit.casefold(), [])
             disabled = disabled_flairs_from_json(feed.allowed_flairs_json)
-            enabled_count = sum(
-                1 for tag in tags
-                if normalize_flair(tag) not in disabled
-            )
+            enabled_count = sum(1 for tag in tags if normalize_flair(tag) not in disabled)
             if not tags:
                 value = (
                     "Пока нет обнаруженных тегов. После получения публикаций "
@@ -1461,11 +1457,7 @@ class FlairEditorView(discord.ui.View):
 
     def make_embed(self) -> discord.Embed:
         page_count = max(1, (len(self.tags) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
-        enabled = sum(
-            1
-            for tag in self.tags
-            if normalize_flair(tag) not in self.pending_disabled
-        )
+        enabled = sum(1 for tag in self.tags if normalize_flair(tag) not in self.pending_disabled)
         description = (
             "Отключённые теги блокируют публикации с ними. Неизвестные и отсутствующие "
             "теги пропускаются; классификатор остаётся обязательной проверкой.\n\n"
@@ -1483,10 +1475,7 @@ class FlairEditorView(discord.ui.View):
         )
         embed.add_field(
             name="Состояние",
-            value=(
-                f"Включено {enabled}/{len(self.tags)} • "
-                f"Отключено {len(self.tags) - enabled}"
-            ),
+            value=(f"Включено {enabled}/{len(self.tags)} • Отключено {len(self.tags) - enabled}"),
             inline=True,
         )
         embed.add_field(

@@ -49,10 +49,13 @@ def _valid_http_url(value: object) -> str | None:
 
 def _resolve_steam_image(value: str, clan_id: object = None) -> str | None:
     image = html.unescape(value).strip().strip("\"'")
-    if image.startswith(("{STEAM_CLAN_IMAGE}", "{STEAM_CLAN_LOC_IMAGE}")):
+    if image.startswith("{STEAM_CLAN_LOC_IMAGE}"):
         path = image.split("}", 1)[1].lstrip("/")
-        # Steam's placeholder already contains the image path (usually
-        # <clanid>/<filename>); do not prepend the article clanid again.
+        if not path or not str(clan_id or "").isdigit():
+            return None
+        image = f"https://clan.akamai.steamstatic.com/images/{int(clan_id)}/{path}"
+    elif image.startswith("{STEAM_CLAN_IMAGE}"):
+        path = image.split("}", 1)[1].lstrip("/")
         if not path:
             return None
         image = f"https://clan.akamai.steamstatic.com/images/{path}"
@@ -63,11 +66,12 @@ def _resolve_steam_image(value: str, clan_id: object = None) -> str | None:
 
 def extract_steam_image(value: object, clan_id: object = None) -> str | None:
     """Extract the first usable image from Steam HTML or BBCode variants."""
-    raw = str(value or "")
+    raw = html.unescape(str(value or ""))
     patterns = (
         r"\[img\b[^\]]*\bsrc\s*=\s*[\"']([^\"']+)[\"'][^\]]*\]",
+        r"\[img\s+([^]\s]+)[^\]]*\]",
         r"\[img\]\s*(.*?)\s*\[/img\]",
-        r"<img\b[^>]*?\bsrc=[\"']([^\"']+)[\"']",
+        r"<img\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"']",
     )
     for pattern in patterns:
         match = re.search(pattern, raw, flags=re.I | re.S)
@@ -80,7 +84,7 @@ def extract_steam_image(value: object, clan_id: object = None) -> str | None:
 
 def clean_steam_content(value: object, limit: int = 3000) -> str:
     """Convert Steam HTML/BBCode into readable Discord Markdown."""
-    raw = str(value or "")
+    raw = html.unescape(str(value or ""))
     # Drop images and video embeds; images are rendered separately on the Embed.
     raw = re.sub(r"\[img\b[^\]]*\].*?(?:\[/img\]|(?=\[))", "", raw, flags=re.I | re.S)
     raw = re.sub(r"<img\b[^>]*>", "", raw, flags=re.I | re.S)

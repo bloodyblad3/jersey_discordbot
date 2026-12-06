@@ -31,7 +31,7 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/remind create/list` | Any guild member | Own reminders |
 | `/remind cancel` | Reminder owner or Guild Administrator | Guild Owner also qualifies through Administrator |
 
-No prefix-command or context-menu administration surface is registered in the current command tree. The current reminder command group has no `/remind edit` operation; to change an existing reminder, cancel it and create a replacement. User-facing poll voting and role-panel selections remain available to ordinary members by design; they do not grant access to bot configuration.
+No prefix-command or context-menu administration surface is registered in the current command tree. Legacy `/remind create` entries remain separate from the new `planner_items` records; the planner commands operate only on planner entries. User-facing poll voting and role-panel selections remain available to ordinary members by design; they do not grant access to bot configuration.
 
 ## Interactive component policy
 
@@ -41,8 +41,8 @@ No prefix-command or context-menu administration surface is registered in the cu
 | Temporary voice user-select menu | Its own view check and callback validate the same owner |
 | Rename/limit modals | `on_submit` validates the room owner again |
 | Temporary voice channel mutations | `owned_channel` revalidates owner identity and channel existence |
-| Poll voting controls | Any guild member may vote; poll state and guild association are checked |
-| Role-panel selects | Any member may select only configured roles from the panel; Discord hierarchy and bot permissions still apply |
+| Poll voting controls | Any guild member may vote; poll state and guild association are checked. The upsert stores one current vote per user and permits changing it before close |
+| Role-panel selects | Any member may select only configured roles from the panel; selections are staged in a user-scoped ephemeral draft and applied explicitly. Discord hierarchy and bot permissions still apply |
 
 A view-level check is not assumed to protect a separate view or modal. Each independently invokable callback checks authorization before doing work.
 

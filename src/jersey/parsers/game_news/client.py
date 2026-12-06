@@ -486,6 +486,7 @@ async def fetch_epic_news(
     log.info("Epic Games news fetched: locale=%s articles=%d", locale, len(articles))
     return articles
 
+
 async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Fetch providers independently; one provider failure never blocks another."""
     steam_ids = sorted(

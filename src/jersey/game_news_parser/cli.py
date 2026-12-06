@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("Input JSON must contain a sources array")
         articles = asyncio.run(fetch_sources(payload["sources"]))
         json.dump({"schema_version": 1, "articles": articles}, sys.stdout, ensure_ascii=False)
-        sys.stdout.write("\\n")
+        sys.stdout.write("\n")
         return 0
     except (ValueError, OSError, json.JSONDecodeError) as exc:
         logging.getLogger(__name__).error("Game news parser failed: %s", exc)

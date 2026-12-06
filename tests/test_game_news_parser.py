@@ -62,9 +62,7 @@ def test_extract_steam_image_accepts_https_image() -> None:
 
 
 def test_extract_steam_image_accepts_html_and_escaped_steam_markup() -> None:
-    image = extract_steam_image(
-        '&lt;img src="{STEAM_CLAN_IMAGE}/45549498/cover.png"&gt;'
-    )
+    image = extract_steam_image('&lt;img src="{STEAM_CLAN_IMAGE}/45549498/cover.png"&gt;')
 
     assert image == "https://clan.akamai.steamstatic.com/images/45549498/cover.png"
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from jersey.parsers.rss import FeedEntry
-from jersey.reddit_parser.relevance import classify_entry, is_relevant
+from jersey.parsers.reddit.relevance import classify_entry, is_relevant
 
 
 def entry(

@@ -622,8 +622,7 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     # A meme label, screenshot or guide title is not overridden by a coincidental
     # word such as "patch". A factual summary containing the actual change is.
     technical_finding = bool(
-        category_hits
-        & {"BUG_FIXES", "GAME_DISCOVERY", "GAMEPLAY_FINDING", "HOTFIX", "GUIDE"}
+        category_hits & {"BUG_FIXES", "GAME_DISCOVERY", "GAMEPLAY_FINDING", "HOTFIX", "GUIDE"}
     )
     if noise_reasons and not summary_hits and not technical_finding:
         return _reject("content type: " + ", ".join(noise_reasons))

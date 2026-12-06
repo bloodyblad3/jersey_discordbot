@@ -107,9 +107,7 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
                         "WHERE feed_key LIKE ? AND created_at >= ? GROUP BY decision",
                         (f"{guild_id}:%", since),
                     ).fetchall()
-                    counts = {
-                        str(row["decision"]): int(row["count"]) for row in stats_rows
-                    }
+                    counts = {str(row["decision"]): int(row["count"]) for row in stats_rows}
                     published = connection.execute(
                         "SELECT COUNT(*) AS count FROM reddit_post_queue "
                         "WHERE feed_key LIKE ? AND status = 'sent' AND delivered_at >= ?",
@@ -356,14 +354,13 @@ def _dashboard_embed(
             )
         category_stats = snapshot.get("category_stats", {})
         if category_stats:
-            distribution = sorted(
-                category_stats.items(), key=lambda item: item[1], reverse=True
-            )[:10]
+            distribution = sorted(category_stats.items(), key=lambda item: item[1], reverse=True)[
+                :10
+            ]
             embed.add_field(
                 name="By category • 30 days",
                 value="\n".join(
-                    f"{CATEGORY_NAMES.get(name, name)}: `{count}`"
-                    for name, count in distribution
+                    f"{CATEGORY_NAMES.get(name, name)}: `{count}`" for name, count in distribution
                 )[:1024],
                 inline=False,
             )
@@ -464,9 +461,7 @@ class RedditDashboardView(discord.ui.View):
         await self.render(interaction, "filters")
 
     @discord.ui.button(label="Statistics", style=discord.ButtonStyle.secondary, row=0)
-    async def statistics(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def statistics(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.render(interaction, "statistics")
 
     @discord.ui.button(label="Flair", style=discord.ButtonStyle.secondary, row=1)

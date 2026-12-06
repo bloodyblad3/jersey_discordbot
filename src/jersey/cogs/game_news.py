@@ -730,7 +730,11 @@ class GameNewsSourcesView(discord.ui.View):
         return view
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.guild_id != self.guild_id or interaction.user.id != self.owner_id or not is_guild_admin(interaction):
+        if (
+            interaction.guild_id != self.guild_id
+            or interaction.user.id != self.owner_id
+            or not is_guild_admin(interaction)
+        ):
             await interaction.response.send_message("Доступ к панели запрещён.", ephemeral=True)
             return False
         return True
@@ -938,8 +942,6 @@ class GameNewsDestinationView(discord.ui.View):
             bot=self.cog.bot,
         )
         await interaction.response.edit_message(embed=embed, view=None)
-
-
 
 
 async def setup(bot: commands.Bot) -> None:

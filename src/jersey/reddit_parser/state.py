@@ -145,7 +145,6 @@ class RedditStateStore:
                 (feed_key, post_id),
             )
 
-
     def get_poll_group_index(self, group_count: int) -> int:
         """Return the persisted next group without advancing the round-robin pointer."""
         if group_count <= 0:

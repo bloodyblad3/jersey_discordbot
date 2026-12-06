@@ -102,8 +102,6 @@ def _feed_key(feed: dict[str, Any]) -> str:
     return f"{int(feed['guild_id'])}:{str(feed['subreddit']).casefold()}"
 
 
-
-
 def _partition_subreddits(subreddits: list[str]) -> list[list[str]]:
     """Split active communities into two balanced, deterministic polling groups.
 

@@ -87,7 +87,7 @@ def test_monthly_request_budget_keeps_reserved_requests(tmp_path) -> None:
     assert not store.reserve_monthly_request(980, now)
     next_month = datetime(2027, 1, 1, tzinfo=UTC)
     assert store.get_monthly_request_count(next_month) == 0
-    assert store.reserve_monthly_request(950, next_month)
+    assert store.reserve_monthly_request(980, next_month)
 
 
 def test_claim_pending_is_bounded(tmp_path) -> None:
@@ -152,7 +152,6 @@ def test_retry_limit_moves_record_to_failed_without_deleting_payload(tmp_path) -
         ).fetchone()
     assert row[0] == "failed"
     assert '"post_id": "post-1"' in row[1]
-
 
 
 def test_poll_group_rotation_persists_across_store_instances(tmp_path) -> None:

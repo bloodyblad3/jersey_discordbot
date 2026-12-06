@@ -73,10 +73,10 @@ async def send_embed(
 
 
 _GAME_THUMBNAILS = {
-    "dota2": "https://cdn.cloudflare.steamstatic.com/steam/apps/570/header.jpg",
-    "wutheringwaves": "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg",
-    "wutheringwavesleaks": "https://cdn.cloudflare.steamstatic.com/steam/apps/3513350/header.jpg",
-    "deadlockthegame": "https://cdn.cloudflare.steamstatic.com/steam/apps/1422450/header.jpg",
+    "dota2": "https://cdn.akamai.steamstatic.com/steam/apps/570/header.jpg",
+    "wutheringwaves": "https://cdn.akamai.steamstatic.com/steam/apps/3513350/header.jpg",
+    "wutheringwavesleaks": "https://cdn.akamai.steamstatic.com/steam/apps/3513350/header.jpg",
+    "deadlockthegame": "https://cdn.akamai.steamstatic.com/steam/apps/1422450/header.jpg",
 }
 
 
@@ -131,12 +131,6 @@ def create_game_news_embed(
     content = str(article.get("content") or "").strip()
     if len(content) > 4096:
         content = content[:4093].rsplit(" ", 1)[0] + "…"
-    app_id = article.get("app_id")
-    game_art = (
-        f"https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/header.jpg"
-        if isinstance(app_id, int) and app_id > 0
-        else None
-    )
     embed = create_embed(
         title=title,
         description=content or "В оригинальной публикации доступны подробности.",
@@ -144,7 +138,6 @@ def create_game_news_embed(
         url=_valid_http_url(article.get("url")),
         bot=bot,
         footer_text=f"{NEWS_FOOTER} • {game[:50]}",
-        thumbnail_url=game_art,
     )
     embed.set_author(name=f"{game[:80]} • Steam News")
     image_url = _valid_http_url(article.get("image_url"))

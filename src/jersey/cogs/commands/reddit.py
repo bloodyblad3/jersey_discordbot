@@ -409,7 +409,7 @@ def _dashboard_embed(
             for item in recent[:10]:
                 decision = "🟢 ПРИНЯТО" if item["decision"] == "ACCEPT" else "🔴 ОТКЛОНЕНО"
                 categories = (
-                    ", ".join(CATEGORY_NAMES.get(name, name) for name in item["categories"])
+                    ", ".join(CATEGORY_NAMES.get(name) or name for name in item["categories"])
                     or "ДРУГОЕ"
                 )
                 priority = priority_for_categories(item["categories"])

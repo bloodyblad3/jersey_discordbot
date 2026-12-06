@@ -435,7 +435,9 @@ def _xml_local_name(tag: str) -> str:
 def _parse_epic_rss(payload: bytes | str, locale: str, count: int) -> list[dict[str, Any]]:
     """Normalize the RSSHub Fortnite feed into the shared Game News contract."""
     root = ET.fromstring(payload)
-    items = [element for element in root.iter() if _xml_local_name(element.tag) in {"item", "entry"}]
+    items = [
+        element for element in root.iter() if _xml_local_name(element.tag) in {"item", "entry"}
+    ]
     articles: list[dict[str, Any]] = []
     for item in items[: max(0, count)]:
         fields: dict[str, list[ET.Element]] = {}

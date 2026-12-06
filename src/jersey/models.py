@@ -165,7 +165,7 @@ class GameNewsDelivery(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     guild_id: int = Field(index=True)
-    source_id: int = Field(foreign_key="game_news_sources.id")
+    source_id: int = Field(foreign_key="game_news_sources.id", ondelete="CASCADE")
     article_id: str
     message_id: int
     delivered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

@@ -203,7 +203,10 @@ def parse_planner_schedule(
 
 
 def next_planner_occurrence(
-    local_value: datetime, timezone_name: str, recurrence: str
+    local_value: datetime,
+    timezone_name: str,
+    recurrence: str,
+    anchor_day: int | None = None,
 ) -> tuple[datetime, datetime]:
     zone = ZoneInfo(timezone_name)
     if recurrence == "daily":
@@ -214,12 +217,12 @@ def next_planner_occurrence(
         year = local_value.year + local_value.month // 12
         month = local_value.month % 12 + 1
         local = local_value.replace(
-            year=year, month=month, day=min(local_value.day, calendar.monthrange(year, month)[1])
+            year=year, month=month, day=min(anchor_day or local_value.day, calendar.monthrange(year, month)[1])
         )
     elif recurrence == "yearly":
         year = local_value.year + 1
         local = local_value.replace(
-            year=year, day=min(local_value.day, calendar.monthrange(year, local_value.month)[1])
+            year=year, day=min(anchor_day or local_value.day, calendar.monthrange(year, local_value.month)[1])
         )
     else:
         raise ValueError("Unknown recurrence")
@@ -347,6 +350,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey")
             timezone=timezone_name,
             local_datetime=local.isoformat(timespec="minutes") if local else None,
             recurrence=recurrence,
+            recurrence_anchor_day=local.day if local else None,
         )
         async with get_session() as session:
             session.add(item)
@@ -564,6 +568,7 @@ class RemindersCog(commands.Cog):
                     return
                 item.scheduled_at = due
                 item.local_datetime = local.isoformat(timespec="minutes") if local else None
+                item.recurrence_anchor_day = local.day if local else None
                 item.delivery_attempts = 0
                 item.next_attempt_at = None
                 item.delivery_lease_token = None
@@ -915,10 +920,11 @@ class RemindersCog(commands.Cog):
                 return
             channel_id, user_id = item.channel_id, item.user_id
             title, body, kind = item.title, item.body, item.kind
-            timezone_name, local_text, recurrence = (
+            timezone_name, local_text, recurrence, anchor_day = (
                 item.timezone,
                 item.local_datetime,
                 item.recurrence,
+                item.recurrence_anchor_day,
             )
         channel = self.bot.get_channel(channel_id)
         if channel is None:
@@ -952,7 +958,7 @@ class RemindersCog(commands.Cog):
         if recurrence != "none" and local_text:
             try:
                 next_due, next_local = next_planner_occurrence(
-                    datetime.fromisoformat(local_text), timezone_name, recurrence
+                    datetime.fromisoformat(local_text), timezone_name, recurrence, anchor_day
                 )
             except (ValueError, ZoneInfoNotFoundError):
                 log.exception("Could not calculate recurrence for planner item %s", item_id)

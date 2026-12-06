@@ -101,6 +101,40 @@ def _format_reddit_published(value: object) -> str | None:
     return published.strftime("%d.%m.%Y • %H:%M UTC")
 
 
+def create_game_news_embed(
+    article: dict[str, object],
+    game: str,
+    guild: discord.Guild | None,
+    bot: Bot | None = None,
+) -> discord.Embed:
+    """Render official Steam news using Jersey's established news visual style."""
+    title = str(article.get("title") or "Официальная новость")[:256]
+    content = str(article.get("content") or "").strip()
+    if len(content) > 4096:
+        content = content[:4093].rsplit(" ", 1)[0] + "…"
+    embed = create_embed(
+        title=title,
+        description=content or "Откройте оригинальную публикацию, чтобы прочитать подробности.",
+        guild=guild,
+        url=str(article.get("url") or "") or None,
+        bot=bot,
+        footer_text=f"{NEWS_FOOTER} • {game[:50]}",
+    )
+    embed.set_author(name="STEAM • OFFICIAL NEWS")
+    published_at = article.get("published_at")
+    if isinstance(published_at, int) and published_at > 0:
+        published = datetime.fromtimestamp(published_at, UTC)
+        embed.add_field(
+            name="Опубликовано",
+            value=published.strftime("%d.%m.%Y • %H:%M UTC"),
+            inline=True,
+        )
+    feed_label = str(article.get("feed_label") or "Steam News")[:100]
+    embed.add_field(name="Источник", value=feed_label, inline=True)
+    embed.add_field(name="Игра", value=game[:100], inline=True)
+    return embed
+
+
 def create_reddit_embed(
     post: dict[str, object],
     guild: discord.Guild | None,

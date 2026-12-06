@@ -130,7 +130,7 @@ def create_game_news_embed(
     guild: discord.Guild | None,
     bot: Bot | None = None,
 ) -> discord.Embed:
-    """Render official Steam news using Jersey's established news visual style."""
+    """Render normalized official game news using Jersey's established news visual style."""
     title = str(article.get("title") or "Официальная новость")[:256]
     content = str(article.get("content") or "").strip()
     if len(content) > 4096:
@@ -143,13 +143,12 @@ def create_game_news_embed(
         bot=bot,
         footer_text=f"{NEWS_FOOTER} • {game[:50]}",
     )
-    embed.set_author(name=f"{game[:80]} • Steam News")
-    # Wuthering Waves announcements should consistently use the game's
-    # official Steam library header as the hero artwork, not per-article art.
-    if str(article.get("app_id") or "") == "3513350":
-        image_url = _game_thumbnail("wutheringwaves")
-    else:
-        image_url = _valid_http_url(article.get("image_url"))
+    provider = str(article.get("provider") or "steam").casefold()
+    provider_label = "Epic Games" if provider == "epic" else "Steam News"
+    embed.set_author(name=f"{game[:80]} • {provider_label}")
+    # Only article-specific media belongs in a news hero. A game library
+    # capsule is not a safe substitute for a missing announcement image.
+    image_url = _valid_http_url(article.get("image_url"))
     if image_url:
         embed.set_image(url=image_url)
     published_at = article.get("published_at")

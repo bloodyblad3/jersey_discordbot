@@ -57,38 +57,33 @@ def _passes_category_policy(entry: FeedEntry, enabled_categories: set[str] | Non
     return bool(result.categories & (enabled_categories | _CRITICAL_CATEGORIES))
 
 
-_CRITICAL_FLAIR_OVERRIDE_CATEGORIES = frozenset(
-    {
-        "OFFICIAL_NEWS",
-        "ANNOUNCEMENT",
-        "UPDATE",
-        "PATCH_NOTES",
-        "LEAK",
-        "DATAMINE",
-        "GAME_DISCOVERY",
-        "BUG_FIXES",
-        "KNOWN_ISSUES",
-        "HOTFIX",
-    }
-)
-
-
 def _passes_flair_policy(
     entry: FeedEntry,
     disabled_flairs: frozenset[str],
-    categories: frozenset[str],
 ) -> bool:
-    tags = extract_flair_tags(entry.categories)
-    if passes_flair_policy(tags, disabled_flairs):
-        return True
+    """Return whether a present flair independently approves this post.
 
-    # Important facts in megathreads or posts with otherwise-disabled labels
-    # must not be lost. Bug/gameplay-finding memes are the explicit meme exception.
-    if categories & _CRITICAL_FLAIR_OVERRIDE_CATEGORIES:
-        return True
-    disabled_tags = {normalize_flair(tag) for tag in tags} & disabled_flairs
-    meme_tags = {"meme", "meme (oc)", "fluff / meme"}
-    return bool(disabled_tags & meme_tags and categories & {"BUG_FIXES", "GAMEPLAY_FINDING"})
+    Missing flair is not a rejection by the flair policy, but it is not a
+    positive flair signal either: the semantic filter remains responsible for
+    posts that carry no flair metadata. Unknown, non-empty tags remain allowed.
+    """
+    tags = extract_flair_tags(entry.categories)
+    return bool(tags) and passes_flair_policy(tags, disabled_flairs)
+
+
+def _evaluate_entry_filters(
+    entry: FeedEntry,
+    enabled_categories: set[str] | None,
+    disabled_flairs: frozenset[str],
+) -> tuple[Any, bool, bool]:
+    """Evaluate semantic and flair filters independently (logical OR at merge)."""
+    classification = classify_entry(entry)
+    semantic_accepted = classification.relevant and (
+        enabled_categories is None
+        or bool(classification.categories & (enabled_categories | _CRITICAL_CATEGORIES))
+    )
+    flair_accepted = _passes_flair_policy(entry, disabled_flairs)
+    return classification, semantic_accepted, flair_accepted
 
 
 def select_new_entries(
@@ -98,25 +93,20 @@ def select_new_entries(
     flair_policy_json: str | None = None,
     subreddit: str = "",
 ) -> list[FeedEntry]:
-    """Select posts through the existing classifier, category policy and flair policy."""
+    """Select posts approved by either independent filter, without duplicates."""
     boundary = next(
         (index for index, entry in enumerate(entries) if cursor and entry.id == cursor),
         len(entries),
     )
     disabled_flairs = disabled_flairs_from_json(flair_policy_json, subreddit)
-    selected: list[FeedEntry] = []
+    selected: dict[str, FeedEntry] = {}
     for entry in entries[:boundary]:
-        classification = classify_entry(entry)
-        if not classification.relevant:
-            continue
-        if enabled_categories is not None and not (
-            classification.categories & (enabled_categories | _CRITICAL_CATEGORIES)
-        ):
-            continue
-        if not _passes_flair_policy(entry, disabled_flairs, classification.categories):
-            continue
-        selected.append(entry)
-    return selected
+        _, semantic_accepted, flair_accepted = _evaluate_entry_filters(
+            entry, enabled_categories, disabled_flairs
+        )
+        if semantic_accepted or flair_accepted:
+            selected.setdefault(entry.id, entry)
+    return list(selected.values())
 
 
 def _feed_key(feed: dict[str, Any]) -> str:
@@ -287,21 +277,44 @@ async def fetch_reddit_posts(
                 len(community_entries),
             )
             new_entry_ids = {entry.id for entry in community_entries[:boundary]}
-            selected = select_new_entries(
-                community_entries,
-                cursor,
-                enabled_categories,
-                str(flair_policy_json) if flair_policy_json is not None else None,
-                subreddit,
-            )
-            selected_ids = {entry.id for entry in selected}
+            # Evaluate both filters independently, then merge by post ID. A
+            # rejection from one filter never cancels approval from the other.
+            evaluations: dict[str, tuple[Any, bool, bool]] = {}
+            selected_by_id: dict[str, FeedEntry] = {}
+            filter_sources_by_id: dict[str, tuple[str, ...]] = {}
+            for entry in community_entries[:boundary]:
+                evaluation = _evaluate_entry_filters(entry, enabled_categories, disabled_flairs)
+                evaluations.setdefault(entry.id, evaluation)
+                _, semantic_accepted, flair_accepted = evaluation
+                if semantic_accepted or flair_accepted:
+                    selected_by_id.setdefault(entry.id, entry)
+                    sources = tuple(
+                        source
+                        for source, accepted in (
+                            ("semantic", semantic_accepted),
+                            ("flair", flair_accepted),
+                        )
+                        if accepted
+                    )
+                    previous = filter_sources_by_id.get(entry.id, ())
+                    filter_sources_by_id[entry.id] = tuple(dict.fromkeys((*previous, *sources)))
+
+            selected = list(selected_by_id.values())
+            selected_ids = set(selected_by_id)
             total_new += len(selected)
             for entry, classification in zip(community_entries, classifications, strict=True):
                 if entry.id not in new_entry_ids:
                     continue
                 allowed = entry.id in selected_ids
                 reason = classification.reason
-                if classification.relevant and not allowed:
+                if allowed:
+                    sources = filter_sources_by_id.get(entry.id, ())
+                    reason = (
+                        "accepted by both independent filters"
+                        if len(sources) == 2
+                        else f"accepted by {sources[0]} filter"
+                    )
+                elif classification.relevant:
                     tags = extract_flair_tags(entry.categories)
                     disabled_tags = [tag for tag in tags if normalize_flair(tag) in disabled_flairs]
                     if disabled_tags:
@@ -309,7 +322,7 @@ async def fetch_reddit_posts(
                             f"flair disabled by this subreddit policy: {', '.join(disabled_tags)}"
                         )
                     else:
-                        reason = "filtered by this subreddit category policy"
+                        reason = "filtered by semantic category settings; no flair approval"
                 store.record_classification(
                     feed_key=feed_key,
                     post_id=entry.id,
@@ -327,6 +340,7 @@ async def fetch_reddit_posts(
                 classification = classify_entry(entry)
                 post["classifier_categories"] = sorted(classification.categories)
                 post["classifier_reason"] = classification.reason
+                post["filter_sources"] = list(filter_sources_by_id.get(entry.id, ()))
                 post["priority"] = priority_for_categories(classification.categories)
                 total_queued += int(store.enqueue(feed_key, post))
 

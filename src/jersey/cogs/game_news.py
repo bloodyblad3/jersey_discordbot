@@ -276,8 +276,7 @@ class GameNewsCog(commands.Cog):
 
     async def _deliver(self, source: JSONDict, article: JSONDict) -> bool:
         source_id = int(source["id"])
-        guild_id = int(source["guild_id"])
-        article_id = str(article.get("id") or "")
+        guild_id = int(source["guild_id"])        article_id = str(article.get("id") or "")
         if not article_id:
             return False
         async with get_session() as session:
@@ -376,7 +375,53 @@ class GameNewsCog(commands.Cog):
         )
 
 
-class GameNewsDashboardView(discord.ui.View):
+SOURCES_PER_PAGE = 25
+
+
+def _source_page_state(total: int, requested_page: int) -> tuple[int, int]:
+    """Return a valid zero-based source page and the total number of pages."""
+    page_count = max(1, (max(0, total) + SOURCES_PER_PAGE - 1) // SOURCES_PER_PAGE)
+    page = min(max(0, requested_page), page_count - 1)
+    return page, page_count
+
+
+class GameNewsView(discord.ui.View):
+    """Shared error and timeout handling for interactive Game News panels."""
+
+    async def on_error(
+        self,
+        interaction: discord.Interaction,
+        error: Exception,
+        item: discord.ui.Item[Any],
+    ) -> None:
+        log.error(
+            "Game News component failed: %s",
+            getattr(item, "custom_id", type(item).__name__),
+            exc_info=(type(error), error, error.__traceback__),
+        )
+        embed = create_embed(
+            title="⚠️ Не удалось выполнить действие",
+            description="Произошла ошибка при обработке кнопки. Обновите панель командой /news и попробуйте снова.",
+            guild=interaction.guild,
+        )
+        if interaction.response.is_done():
+            await interaction.followup.send(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    async def on_timeout(self) -> None:
+        for item in self.children:
+            if hasattr(item, "disabled"):
+                item.disabled = True
+        message = self.message
+        if message is not None:
+            try:
+                await message.edit(view=self)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                log.debug("Could not disable an expired Game News view", exc_info=True)
+
+
+class GameNewsDashboardView(GameNewsView):
     def __init__(
         self,
         cog: GameNewsCog,
@@ -562,43 +607,94 @@ class GameNewsDashboardView(discord.ui.View):
         )
 
 
-class GameNewsSourcesView(discord.ui.View):
-    def __init__(self, cog: GameNewsCog, guild_id: int, owner_id: int) -> None:
+class GameNewsSourcesView(GameNewsView):
+    def __init__(
+        self,
+        cog: GameNewsCog,
+        guild_id: int,
+        owner_id: int,
+        *,
+        page: int = 0,
+        selected_id: int | None = None,
+    ) -> None:
         super().__init__(timeout=600)
         self.cog = cog
         self.guild_id = guild_id
         self.owner_id = owner_id
-        self.selected_id: int | None = None
+        self.page = page
+        self.page_count = 1
+        self.selected_id = selected_id
+        self.notice: str | None = None
         self.selector = discord.ui.Select(
-            placeholder="Выберите источник", min_values=1, max_values=1
+            placeholder="Выберите источник",
+            min_values=1,
+            max_values=1,
+            row=0,
         )
         self.selector.callback = self._selected
         self.add_item(self.selector)
 
     @classmethod
-    async def create(cls, cog: GameNewsCog, guild_id: int, owner_id: int) -> GameNewsSourcesView:
-        view = cls(cog, guild_id, owner_id)
+    async def create(
+        cls,
+        cog: GameNewsCog,
+        guild_id: int,
+        owner_id: int,
+        *,
+        page: int = 0,
+        selected_id: int | None = None,
+    ) -> GameNewsSourcesView:
+        view = cls(cog, guild_id, owner_id, page=page, selected_id=selected_id)
+        await view._refresh_components()
+        return view
+
+    async def _load_sources(self) -> list[GameNewsSource]:
         async with get_session() as session:
-            sources = (
-                await session.exec(
-                    select(GameNewsSource).where(GameNewsSource.guild_id == guild_id)
-                )
-            ).all()
-        view.selector.options = [
-            discord.SelectOption(
-                label=f"{source.game[:75]} · #{source.id}",
-                value=str(source.id),
-                description=f"AppID {source.app_id} · {'Активен' if source.enabled else 'Отключён'}",
+            return list(
+                (
+                    await session.exec(
+                        select(GameNewsSource)
+                        .where(GameNewsSource.guild_id == self.guild_id)
+                        .order_by(GameNewsSource.game, GameNewsSource.id)
+                    )
+                ).all()
             )
-            for source in sources[:25]
-        ]
-        if not sources:
-            view.selector.options = [
+
+    async def _refresh_components(self) -> list[GameNewsSource]:
+        sources = await self._load_sources()
+        self.page, self.page_count = _source_page_state(len(sources), self.page)
+        start = self.page * SOURCES_PER_PAGE
+        page_sources = sources[start : start + SOURCES_PER_PAGE]
+
+        if page_sources:
+            self.selector.options = [
+                discord.SelectOption(
+                    label=f"{source.game[:75]} · #{source.id}",
+                    value=str(source.id),
+                    description=(
+                        f"AppID {source.app_id} · "
+                        f"{'Включён' if source.enabled else 'Отключён'}"
+                    ),
+                    default=source.id == self.selected_id,
+                )
+                for source in page_sources
+                if source.id is not None
+            ]
+            self.selector.placeholder = "Выберите источник на этой странице"
+            self.selector.disabled = False
+        else:
+            self.selector.options = [
                 discord.SelectOption(label="Нет добавленных источников", value="__none__")
             ]
-            view.selector.placeholder = "Нет добавленных источников"
-            view.selector.disabled = True
-        return view
+            self.selector.placeholder = "Нет добавленных источников"
+            self.selector.disabled = True
+
+        page_ids = {source.id for source in page_sources}
+        if self.selected_id not in page_ids:
+            self.selected_id = None
+        self.previous_page.disabled = self.page <= 0
+        self.next_page.disabled = self.page >= self.page_count - 1
+        return sources
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if (
@@ -618,55 +714,68 @@ class GameNewsSourcesView(discord.ui.View):
         return True
 
     async def make_embed(self) -> discord.Embed:
-        async with get_session() as session:
-            sources = (
-                await session.exec(
-                    select(GameNewsSource).where(GameNewsSource.guild_id == self.guild_id)
-                )
-            ).all()
-        embed = create_embed(
-            "Game News • Источники",
-            "Выберите источник в списке, чтобы включить, отключить или удалить его.",
-            self.cog.bot.get_guild(self.guild_id),
-            bot=self.cog.bot,
+        sources = await self._load_sources()
+        self.page, self.page_count = _source_page_state(len(sources), self.page)
+        start = self.page * SOURCES_PER_PAGE
+        page_sources = sources[start : start + SOURCES_PER_PAGE]
+        selected = next((source for source in sources if source.id == self.selected_id), None)
+        if selected is None:
+            self.selected_id = None
+
+        guild = self.cog.bot.get_guild(self.guild_id)
+        description = (
+            "Выберите игру в выпадающем меню, затем используйте кнопки для управления "
+            "источником. После каждого изменения список и меню выбора обновляются."
         )
-        if not sources:
-            embed.description = "Источников пока нет. Нажмите «Добавить игру» в главной панели."
-        for source in sources[:20]:
+        if self.notice:
+            description = f"{self.notice}\n\n{description}"
+        if selected is not None:
+            role = f"<@&{selected.role_id}>" if selected.role_id else "Без роли"
+            description += (
+                f"\n\n**Выбранный источник: {selected.game}**\n"
+                f"Steam AppID: `{selected.app_id}` · "
+                f"Канал: <#{selected.channel_id}> · Роль: {role}\n"
+                f"Состояние: {'🟢 Включён' if selected.enabled else '⚫ Отключён'}"
+            )
+        elif not sources:
+            description += "\n\nИсточников пока нет. Нажмите «Добавить игру»."
+
+        embed = create_embed("Game News • Источники", description, guild, bot=self.cog.bot)
+        for source in page_sources:
+            if source.id is None:
+                continue
+            channel = guild.get_channel(source.channel_id) if guild else None
+            destination = channel.mention if channel else f"<#{source.channel_id}>"
             role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
+            marker = "🔘" if source.id == self.selected_id else "▫️"
             embed.add_field(
-                name=f"#{source.id} · {source.game}",
-                value=f"AppID: {source.app_id} · Канал: <#{source.channel_id}>\nРоль: {role} · {'🟢 Включён' if source.enabled else '⚫ Отключён'}",
+                name=f"{marker} #{source.id} · {source.game[:200]}",
+                value=(
+                    f"AppID: `{source.app_id}` · "
+                    f"{'🟢 Включён' if source.enabled else '⚫ Отключён'}\n"
+                    f"Канал: {destination} · Роль: {role}"
+                ),
                 inline=False,
             )
-        embed.set_footer(text=f"Jersey • Systems  ·  {len(sources)} источник(ов)")
+        embed.set_footer(
+            text=(
+                f"Jersey • Systems  ·  Страница {self.page + 1}/{self.page_count}"
+                f"  ·  Всего источников: {len(sources)}"
+            )
+        )
         return embed
+
+    async def _render(self, interaction: discord.Interaction) -> None:
+        await self._refresh_components()
+        await interaction.response.edit_message(embed=await self.make_embed(), view=self)
 
     async def _selected(self, interaction: discord.Interaction) -> None:
         if not await self.interaction_check(interaction):
             return
-        self.selected_id = int(self.selector.values[0])
-        async with get_session() as session:
-            source = await session.get(GameNewsSource, self.selected_id)
-        if source is None or source.guild_id != self.guild_id:
-            await interaction.response.send_message(
-                embed=create_embed(
-                    title="⚠️ Недоступно",
-                    description="Источник больше не существует.",
-                    guild=interaction.guild,
-                ),
-                ephemeral=True,
-            )
-            return
-        role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
-        embed = create_embed(
-            f"Game News • {source.game}",
-            f"Steam AppID: {source.app_id}\nКанал: <#{source.channel_id}>\nРоль: {role}\n"
-            f"Состояние: {'🟢 Включён' if source.enabled else '⚫ Отключён'}",
-            interaction.guild,
-            bot=self.cog.bot,
-        )
-        await interaction.response.edit_message(embed=embed, view=self)
+        value = self.selector.values[0] if self.selector.values else "__none__"
+        self.selected_id = int(value) if value.isdigit() else None
+        self.notice = None
+        await self._render(interaction)
 
     @discord.ui.button(label="Вкл. / Выкл.", style=discord.ButtonStyle.primary, row=1)
     async def toggle(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -676,7 +785,7 @@ class GameNewsSourcesView(discord.ui.View):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Сначала выберите источник.",
+                    description="Сначала выберите источник в списке.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
@@ -685,28 +794,16 @@ class GameNewsSourcesView(discord.ui.View):
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
             if source is None or source.guild_id != self.guild_id:
-                await interaction.response.send_message(
-                    embed=create_embed(
-                        title="⚠️ Недоступно",
-                        description="Источник не найден.",
-                        guild=interaction.guild,
-                    ),
-                    ephemeral=True,
-                )
-                return
-            source.enabled = not source.enabled
-            session.add(source)
-            await session.commit()
-            status = "включён" if source.enabled else "отключён"
-            name = source.game
-        await interaction.response.send_message(
-            embed=create_embed(
-                title="✅ Настройки обновлены",
-                description=f"Источник **{name}** {status}.",
-                guild=interaction.guild,
-            ),
-            ephemeral=True,
-        )
+                self.selected_id = None
+                self.notice = "⚠️ Источник уже удалён. Список обновлён."
+            else:
+                source.enabled = not source.enabled
+                status = "включён" if source.enabled else "отключён"
+                name = source.game
+                session.add(source)
+                await session.commit()
+                self.notice = f"✅ Источник **{name}** {status}."
+        await self._render(interaction)
 
     @discord.ui.button(label="Удалить", style=discord.ButtonStyle.danger, row=1)
     async def remove(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -716,7 +813,7 @@ class GameNewsSourcesView(discord.ui.View):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Сначала выберите источник.",
+                    description="Сначала выберите источник в списке.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
@@ -725,33 +822,25 @@ class GameNewsSourcesView(discord.ui.View):
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
             if source is None or source.guild_id != self.guild_id:
-                await interaction.response.send_message(
-                    embed=create_embed(
-                        title="⚠️ Недоступно",
-                        description="Источник не найден.",
-                        guild=interaction.guild,
-                    ),
-                    ephemeral=True,
-                )
-                return
-            name = source.game
-            await session.delete(source)
-            await session.commit()
+                self.notice = "⚠️ Источник уже удалён. Список обновлён."
+            else:
+                name = source.game
+                await session.delete(source)
+                await session.commit()
+                self.notice = f"🗑️ Источник **{name}** удалён."
         self.selected_id = None
-        await interaction.response.send_message(
-            embed=create_embed(
-                title="🗑️ Источник удалён",
-                description=f"Источник **{name}** удалён.",
-                guild=interaction.guild,
-            ),
-            ephemeral=True,
-        )
+        await self._render(interaction)
 
     @discord.ui.button(
-        label="Изменить канал / роль", style=discord.ButtonStyle.secondary, row=2, emoji="⚙️"
+        label="Изменить канал / роль",
+        style=discord.ButtonStyle.secondary,
+        row=2,
+        emoji="⚙️",
     )
     async def edit_destination(
-        self, interaction: discord.Interaction, button: discord.ui.Button
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
     ) -> None:
         if not await self.interaction_check(interaction):
             return
@@ -759,7 +848,7 @@ class GameNewsSourcesView(discord.ui.View):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Сначала выберите источник.",
+                    description="Сначала выберите источник в списке.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
@@ -768,28 +857,60 @@ class GameNewsSourcesView(discord.ui.View):
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
         if source is None or source.id is None or source.guild_id != self.guild_id:
-            await interaction.response.send_message(
-                embed=create_embed(
-                    title="⚠️ Недоступно", description="Источник не найден.", guild=interaction.guild
-                ),
-                ephemeral=True,
-            )
+            self.selected_id = None
+            self.notice = "⚠️ Источник больше не существует. Список обновлён."
+            await self._render(interaction)
             return
         await interaction.response.send_message(
             embed=create_embed(
                 title="⚙️ Настройка назначения",
-                description=f"Изменение назначения для **{source.game}**. Выберите новый канал и роль.",
+                description=(
+                    f"Изменение назначения для **{source.game}**. Выберите новый канал "
+                    "и роль. Если роль не выбрать, упоминание будет отключено."
+                ),
                 guild=interaction.guild,
             ),
             view=GameNewsEditDestinationView(self.cog, self.guild_id, source.id),
             ephemeral=True,
         )
 
-    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1, emoji="↩️")
-    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    @discord.ui.button(label="Добавить игру", style=discord.ButtonStyle.success, row=2, emoji="➕")
+    async def add_game(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.interaction_check(interaction):
-            view = GameNewsDashboardView(self.cog, self.guild_id, self.owner_id)
-            await interaction.response.edit_message(embed=await view.make_embed(), view=view)
+            await interaction.response.send_modal(GameNewsAddModal(self.cog, self.guild_id))
+
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=3, emoji="↩️")
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        view = GameNewsDashboardView(self.cog, self.guild_id, self.owner_id)
+        await interaction.response.edit_message(embed=await view.make_embed(), view=view)
+
+    @discord.ui.button(label="Предыдущая", style=discord.ButtonStyle.secondary, row=3, emoji="◀️")
+    async def previous_page(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
+    ) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        self.page = max(0, self.page - 1)
+        self.selected_id = None
+        self.notice = None
+        await self._render(interaction)
+
+    @discord.ui.button(label="Следующая", style=discord.ButtonStyle.secondary, row=3, emoji="▶️")
+    async def next_page(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
+    ) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        self.page += 1
+        self.selected_id = None
+        self.notice = None
+        await self._render(interaction)
 
 
 class GameNewsAddModal(discord.ui.Modal, title="Добавить игру в Game News"):
@@ -847,7 +968,7 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить игру в Gam
         )
 
 
-class GameNewsDestinationView(discord.ui.View):
+class GameNewsDestinationView(GameNewsView):
     def __init__(self, cog: GameNewsCog, guild_id: int, game: str, app_id: int) -> None:
         super().__init__(timeout=300)
         self.cog = cog
@@ -898,16 +1019,27 @@ class GameNewsDestinationView(discord.ui.View):
             return
         channel = self.channel_select.values[0]
         role = self.role_select.values[0] if self.role_select.values else None
-        if not isinstance(channel, discord.TextChannel):
+        if not isinstance(channel, discord.TextChannel) or channel.guild.id != self.guild_id:
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Выберите текстовый канал.",
+                    description="Выберите текстовый канал этого сервера.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
             )
             return
+        if role is not None and role.guild.id != self.guild_id:
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Выберите роль этого сервера.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
+            return
+
         async with get_session() as session:
             existing = (
                 await session.exec(
@@ -922,34 +1054,46 @@ class GameNewsDestinationView(discord.ui.View):
                 await interaction.response.send_message(
                     embed=create_embed(
                         title="⚠️ Не удалось выполнить действие",
-                        description="Этот AppID уже добавлен.",
+                        description=f"Этот AppID уже добавлен как **{existing.game}**.",
                         guild=interaction.guild,
                     ),
                     ephemeral=True,
                 )
                 return
-            session.add(
-                GameNewsSource(
-                    guild_id=self.guild_id,
-                    game=self.game,
-                    provider="steam",
-                    app_id=self.app_id,
-                    channel_id=channel.id,
-                    role_id=role.id if role else None,
-                )
+            source = GameNewsSource(
+                guild_id=self.guild_id,
+                game=self.game,
+                provider="steam",
+                app_id=self.app_id,
+                channel_id=channel.id,
+                role_id=role.id if role else None,
             )
-            await session.commit()
-        embed = create_embed(
-            "Game News • Источник добавлен",
-            f"**{self.game}** теперь отслеживается через Steam.\n"
-            f"Канал: {channel.mention}\nРоль: {role.mention if role else 'Без упоминания'}",
-            interaction.guild,
-            bot=self.cog.bot,
+            session.add(source)
+            try:
+                await session.commit()
+                await session.refresh(source)
+            except IntegrityError:
+                await session.rollback()
+                await interaction.response.send_message(
+                    embed=create_embed(
+                        title="⚠️ Игра уже добавлена",
+                        description="Источник с таким Steam AppID уже существует.",
+                        guild=interaction.guild,
+                    ),
+                    ephemeral=True,
+                )
+                return
+
+        view = await GameNewsSourcesView.create(
+            self.cog,
+            self.guild_id,
+            interaction.user.id,
+            selected_id=source.id,
         )
-        await interaction.response.edit_message(embed=embed, view=None)
+        await interaction.response.edit_message(embed=await view.make_embed(), view=view)
 
 
-class GameNewsEditDestinationView(discord.ui.View):
+class GameNewsEditDestinationView(GameNewsView):
     def __init__(self, cog: GameNewsCog, guild_id: int, source_id: int) -> None:
         super().__init__(timeout=300)
         self.cog = cog
@@ -963,7 +1107,7 @@ class GameNewsEditDestinationView(discord.ui.View):
             row=0,
         )
         self.role_select = discord.ui.RoleSelect(
-            placeholder="Новая роль (необязательно)",
+            placeholder="Новая роль (необязательно; пустой выбор отключает упоминание)",
             min_values=0,
             max_values=1,
             row=1,
@@ -991,7 +1135,7 @@ class GameNewsEditDestinationView(discord.ui.View):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Выберите текстовый канал.",
+                    description="Выберите новый текстовый канал.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
@@ -999,16 +1143,27 @@ class GameNewsEditDestinationView(discord.ui.View):
             return
         channel = self.channel_select.values[0]
         role = self.role_select.values[0] if self.role_select.values else None
-        if not isinstance(channel, discord.TextChannel):
+        if not isinstance(channel, discord.TextChannel) or channel.guild.id != self.guild_id:
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Выберите текстовый канал.",
+                    description="Выберите текстовый канал этого сервера.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
             )
             return
+        if role is not None and role.guild.id != self.guild_id:
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Выберите роль этого сервера.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
+            return
+
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.source_id)
             if source is None or source.guild_id != self.guild_id:
@@ -1023,16 +1178,16 @@ class GameNewsEditDestinationView(discord.ui.View):
                 return
             source.channel_id = channel.id
             source.role_id = role.id if role else None
-            name = source.game
             session.add(source)
             await session.commit()
-        await interaction.response.edit_message(
-            content=(
-                f"Настройки **{name}** обновлены. Канал: {channel.mention}; "
-                f"роль: {role.mention if role else 'без роли'}."
-            ),
-            view=None,
+
+        view = await GameNewsSourcesView.create(
+            self.cog,
+            self.guild_id,
+            interaction.user.id,
+            selected_id=self.source_id,
         )
+        await interaction.response.edit_message(embed=await view.make_embed(), view=view)
 
 
 async def setup(bot: commands.Bot) -> None:

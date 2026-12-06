@@ -362,6 +362,7 @@ class GameNewsCog(commands.Cog):
             ephemeral=True,
         )
 
+
 class GameNewsDashboardView(discord.ui.View):
     def __init__(
         self,

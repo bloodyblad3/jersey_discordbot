@@ -15,6 +15,7 @@ from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_
 from jersey.reddit_parser.flair import (
     disabled_flairs_from_json,
     extract_flair_tags,
+    known_flairs_from_json,
     normalize_flair,
     passes_flair_policy,
 )
@@ -49,21 +50,22 @@ def _enabled_categories(feed: dict[str, Any]) -> set[str] | None:
 def _passes_flair_policy(
     entry: FeedEntry,
     disabled_flairs: frozenset[str],
+    known_flairs: frozenset[str],
 ) -> bool:
-    """Return whether a present flair independently approves this post.
+    """Return whether a known, enabled flair independently approves this post.
 
-    Missing flair is not a rejection by the flair policy, but it is not a
-    positive flair signal either: the semantic filter remains responsible for
-    posts that carry no flair metadata. Unknown, non-empty tags remain allowed.
+    Unknown and missing tags are neutral: they cannot approve by themselves,
+    but they never prevent the semantic filter from accepting real news.
     """
     tags = extract_flair_tags(entry.categories)
-    return bool(tags) and passes_flair_policy(tags, disabled_flairs)
+    return passes_flair_policy(tags, disabled_flairs, known_flairs)
 
 
 def _evaluate_entry_filters(
     entry: FeedEntry,
     enabled_categories: set[str] | None,
     disabled_flairs: frozenset[str],
+    known_flairs: frozenset[str],
 ) -> tuple[Any, bool, bool]:
     """Evaluate semantic and flair filters independently (logical OR at merge)."""
     classification = classify_entry(entry)
@@ -71,7 +73,7 @@ def _evaluate_entry_filters(
         enabled_categories is None
         or bool(classification.categories & (enabled_categories | _CRITICAL_CATEGORIES))
     )
-    flair_accepted = _passes_flair_policy(entry, disabled_flairs)
+    flair_accepted = _passes_flair_policy(entry, disabled_flairs, known_flairs)
     return classification, semantic_accepted, flair_accepted
 
 
@@ -88,10 +90,11 @@ def select_new_entries(
         len(entries),
     )
     disabled_flairs = disabled_flairs_from_json(flair_policy_json, subreddit)
+    known_flairs = known_flairs_from_json(flair_policy_json, subreddit)
     selected: dict[str, FeedEntry] = {}
     for entry in entries[:boundary]:
         _, semantic_accepted, flair_accepted = _evaluate_entry_filters(
-            entry, enabled_categories, disabled_flairs
+            entry, enabled_categories, disabled_flairs, known_flairs
         )
         if semantic_accepted or flair_accepted:
             selected.setdefault(entry.id, entry)
@@ -290,10 +293,9 @@ async def fetch_reddit_posts(
             enabled_categories = _enabled_categories(feed)
             flair_policy_json = feed.get("allowed_flairs_json")
             subreddit_name = str(feed["subreddit"])
-            disabled_flairs = disabled_flairs_from_json(
-                str(flair_policy_json) if flair_policy_json is not None else None,
-                subreddit_name,
-            )
+            policy_json = str(flair_policy_json) if flair_policy_json is not None else None
+            disabled_flairs = disabled_flairs_from_json(policy_json, subreddit_name)
+            known_flairs = known_flairs_from_json(policy_json, subreddit_name)
             boundary = next(
                 (
                     index
@@ -309,7 +311,7 @@ async def fetch_reddit_posts(
             filter_sources_by_id: dict[str, tuple[str, ...]] = {}
             for entry in community_entries[:boundary]:
                 _, semantic_accepted, flair_accepted = _evaluate_entry_filters(
-                    entry, enabled_categories, disabled_flairs
+                    entry, enabled_categories, disabled_flairs, known_flairs
                 )
                 if semantic_accepted or flair_accepted:
                     selected_by_id.setdefault(entry.id, entry)
@@ -334,11 +336,13 @@ async def fetch_reddit_posts(
                 reason = classification.reason
                 if allowed:
                     sources = filter_sources_by_id.get(entry.id, ())
+                    priority = priority_for_categories(classification.categories)
                     reason = (
                         "accepted by both independent filters"
                         if len(sources) == 2
                         else f"accepted by {sources[0]} filter"
                     )
+                    reason = f"{reason}; priority={priority}"
                 elif classification.relevant:
                     tags = extract_flair_tags(entry.categories)
                     disabled_tags = [tag for tag in tags if normalize_flair(tag) in disabled_flairs]
@@ -363,9 +367,12 @@ async def fetch_reddit_posts(
             for entry in reversed(selected):
                 post = _normalise_post(feed, entry)
                 classification = classify_entry(entry)
+                sources = filter_sources_by_id.get(entry.id, ())
                 post["classifier_categories"] = sorted(classification.categories)
                 post["classifier_reason"] = classification.reason
-                post["filter_sources"] = list(filter_sources_by_id.get(entry.id, ()))
+                post["filter_sources"] = list(sources)
+                post["accepted_by"] = list(sources)
+                post["priority_source"] = "semantic" if "semantic" in sources else "flair"
                 post["priority"] = priority_for_categories(classification.categories)
                 total_queued += int(store.enqueue(feed_key, post))
 

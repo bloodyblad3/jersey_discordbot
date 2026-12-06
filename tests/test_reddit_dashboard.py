@@ -128,6 +128,7 @@ def test_flair_editor_paginates_and_preserves_disabled_state() -> None:
     assert next(option for option in view.tag_select.options if option.value == "Tag 1").default
     assert any(getattr(item, "label", None) == "Вперёд →" for item in view.children)
     assert any(getattr(item, "label", None) == "Сохранить" for item in view.children)
+    assert any(getattr(item, "label", None) == "По умолчанию" for item in view.children)
     assert len(view.children) <= 25
 
 
@@ -149,6 +150,7 @@ def test_flair_editor_empty_catalog_remains_usable_and_safe() -> None:
     assert not hasattr(view, "tag_select")
     assert view.make_embed().title == "REDDIT • FLAIR • r/DotA2"
     assert any(getattr(item, "label", None) == "Сохранить" for item in view.children)
+    assert any(getattr(item, "label", None) == "По умолчанию" for item in view.children)
 
 
 def test_classifier_diagnostics_are_localized() -> None:

@@ -242,14 +242,14 @@ def _dashboard_embed(
         queue = snapshot.get("queue", {})
         stats = snapshot.get("stats", {})
         embed.description = (
-            "RSS monitoring and delivery status. This panel reads local state only; "
-            "opening it does not contact Reddit or the RSS provider."
+            "Мониторинг RSS и состояние публикаций. Панель читает только локальные данные; "
+            "при открытии запросы к Reddit или провайдеру RSS не отправляются."
         )
         embed.add_field(
             name="Проверка RSS",
             value=f"• Интервал: `{settings.reddit_poll_interval_minutes} мин`\n"
-            f"• Last attempt: `{snapshot.get('last_attempt') or '—'}`\n"
-            f"• Last success: `{snapshot.get('last_success') or '—'}`",
+            f"• Последняя попытка: `{snapshot.get('last_attempt') or '—'}`\n"
+            f"• Последний успех: `{snapshot.get('last_success') or '—'}`",
             inline=False,
         )
         embed.add_field(
@@ -294,13 +294,16 @@ def _dashboard_embed(
     elif section == "sources":
         embed.description = "Управление игровыми сообществами и каналами для публикаций."
         if not feeds:
-            embed.description += "\n\nИсточники ещё не добавлены. Используйте кнопку **Добавить источник** ниже."
+            embed.description += (
+                "\n\nИсточники ещё не добавлены. Используйте кнопку "
+                "**Добавить источник** ниже."
+            )
         subreddit_stats = snapshot.get("subreddit_stats", {})
         published_stats = snapshot.get("published_by_subreddit", {})
         for feed in feeds[:20]:
             channel = guild.get_channel(feed.channel_id)
-            state = "🟢 Enabled" if feed.enabled else "⚫ Disabled"
-            destination = channel.mention if channel else "⚠️ Channel unavailable"
+            state = "🟢 Включён" if feed.enabled else "⚫ Отключён"
+            destination = channel.mention if channel else "⚠️ Канал недоступен"
             counts = subreddit_stats.get(feed.subreddit.lower(), {})
             accepted = counts.get("accept", 0)
             rejected = counts.get("reject", 0)
@@ -319,10 +322,12 @@ def _dashboard_embed(
             embed.set_footer(text=f"Показано 20 из {len(feeds)} источников")
     elif section == "filters":
         embed.description = (
-            "Category policy is independent for each subreddit. A post must first pass "
-            "the content classifier; enabled categories then decide whether it is queued.\n\n"
-            "**Presets:** Recommended, News only, News + Leaks, Everything important.\n"
-            "Critical hotfixes and officially acknowledged service incidents remain visible."
+            "Настройки категорий независимы для каждого subreddit. Сначала публикация "
+            "должна пройти "
+            "проверку классификатора; затем выбранные категории определяют, попадёт ли "
+            "она в очередь.\n\n"
+            "**Профили:** Рекомендуемые, Только новости, Новости + утечки, Всё важное.\n"
+            "Критические хотфиксы и официально подтверждённые инциденты остаются видимыми."
         )
         for feed in feeds[:20]:
             categories = _parse_categories(feed.filter_categories_json)
@@ -381,11 +386,15 @@ def _dashboard_embed(
         embed.description = (
             "**Фильтрация по настоящим Reddit flair возможна.**\n\n"
             "Раньше Jersey использовал `allowed_flairs_json` и проверял теги публикаций. "
-            "Эту возможность удалили при переходе на RSS, поскольку Atom/RSS-поток не гарантировал "
+            "Эту возможность удалили при переходе на RSS, поскольку Atom/RSS-поток "
+            "не гарантировал "
             "наличие отдельного поля flair.\n\n"
-            "Я проверил актуальную документацию Redlisten: в объекте публикации есть поле `flair`, "
-            "которое возвращается через Reddit-совместимый JSON endpoint. Значит, можно восстановить "
-            "фильтрацию по реальным тегам, не подключая Reddit API напрямую. Для этого нужно перевести "
+            "Я проверил актуальную документацию Redlisten: в объекте публикации есть "
+            "поле `flair`, "
+            "которое возвращается через Reddit-совместимый JSON endpoint. Значит, можно "
+            "восстановить "
+            "фильтрацию по реальным тегам, не подключая Reddit API напрямую. Для этого "
+            "нужно перевести "
             "получение публикаций с RSS на JSON Redlisten; текущий классификатор можно оставить "
             "дополнительной проверкой."
         )
@@ -393,13 +402,16 @@ def _dashboard_embed(
         recent = snapshot.get("recent", [])
         if not recent:
             embed.description = (
-                "История классификации пока пуста. После следующего запуска парсер начнёт сохранять "
+                "История классификации пока пуста. После следующего запуска парсер "
+                "начнёт сохранять "
                 "решения о принятии и отклонении публикаций."
             )
         else:
             for item in recent[:10]:
                 decision = "🟢 ПРИНЯТО" if item["decision"] == "ACCEPT" else "🔴 ОТКЛОНЕНО"
-                categories = ", ".join(CATEGORY_NAMES.get(name, name) for name in item["categories"]) or "ДРУГОЕ"
+                categories = ", ".join(
+                    CATEGORY_NAMES.get(name, name) for name in item["categories"]
+                ) or "ДРУГОЕ"
                 priority = priority_for_categories(item["categories"])
                 value = f"{decision} • {priority} • {categories}\n{item['reason'][:180]}"
                 embed.add_field(
@@ -410,14 +422,17 @@ def _dashboard_embed(
     elif section == "diagnostics":
         queue = snapshot.get("queue", {})
         embed.description = (
-            f"Parser DB: {'available' if snapshot.get('available') else 'not created'}\n"
-            f"RSS key: {'configured' if settings.redlisten_key else 'missing'}\n"
-            f"Polling interval: {settings.reddit_poll_interval_minutes} minutes\n"
-            f"Active sources: {active}/{len(feeds)}"
+            f"База парсера: {'доступна' if snapshot.get('available') else 'не создана'}\n"
+            f"Ключ Redlisten: {'настроен' if settings.redlisten_key else 'не задан'}\n"
+            f"Интервал проверки: {settings.reddit_poll_interval_minutes} мин\n"
+            f"Активные источники: {active}/{len(feeds)}"
         )
         embed.add_field(
             name="Очередь",
-            value="\n".join(f"{key}: `{value}`" for key, value in sorted(queue.items())) or "Пусто",
+            value=(
+                "\n".join(f"{key}: `{value}`" for key, value in sorted(queue.items()))
+                or "Очередь пуста"
+            ),
             inline=True,
         )
         embed.add_field(
@@ -430,7 +445,11 @@ def _dashboard_embed(
                 name="Последняя ошибка", value=str(snapshot["last_error"])[:1000], inline=False
             )
         if snapshot.get("error"):
-            embed.add_field(name="Предупреждение базы данных", value=str(snapshot["error"]), inline=False)
+            embed.add_field(
+                name="Предупреждение базы данных",
+                value=str(snapshot["error"]),
+                inline=False,
+            )
     return embed
 
 
@@ -443,7 +462,9 @@ async def _return_to_dashboard(
 ) -> None:
     guild = interaction.guild
     if guild is None or guild.id != guild_id:
-        await interaction.response.send_message("Эта панель доступна только на сервере.", ephemeral=True)
+        await interaction.response.send_message(
+            "Эта панель доступна только на сервере.", ephemeral=True
+        )
         return
     feeds = await _get_feeds(guild_id)
     snapshot = await asyncio.to_thread(_read_parser_snapshot, guild_id)
@@ -496,7 +517,9 @@ class RedditDashboardView(discord.ui.View):
         await self.render(interaction, "filters")
 
     @discord.ui.button(label="Статистика", style=discord.ButtonStyle.secondary, row=0)
-    async def statistics(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def statistics(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await self.render(interaction, "statistics")
 
     @discord.ui.button(label="Теги (flair)", style=discord.ButtonStyle.secondary, row=1)
@@ -514,7 +537,9 @@ class RedditDashboardView(discord.ui.View):
         await self.render(interaction, "diagnostics")
 
     @discord.ui.button(label="Добавить источник", style=discord.ButtonStyle.success, row=1)
-    async def add_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def add_source(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await interaction.response.send_modal(
             AddSourceModal(self.bot, self.guild_id, self.owner_id)
         )
@@ -664,7 +689,9 @@ class AddSourceModal(discord.ui.Modal, title="Добавить источник 
             return
         subreddit = normalize_subreddit(str(self.subreddit.value))
         if not subreddit:
-            await interaction.response.send_message("Некорректное название subreddit.", ephemeral=True)
+            await interaction.response.send_message(
+                "Некорректное название subreddit.", ephemeral=True
+            )
             return
         view = ChannelSelectView(
             self.bot, self.guild_id, self.owner_id, subreddit=subreddit, mode="add"
@@ -862,7 +889,9 @@ class SourceActionView(discord.ui.View):
                 await interaction.response.edit_message(
                     embed=create_embed(
                         title="Не удалось отправить тест",
-                        description="Указанный канал недоступен или не поддерживает отправку сообщений.",
+                        description=(
+                            "Указанный канал недоступен или не поддерживает отправку сообщений."
+                        ),
                         guild=guild,
                         bot=self.bot,
                     ),
@@ -891,7 +920,10 @@ class SourceActionView(discord.ui.View):
                     embed=test_embed,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
-                description = f"Тестовое сообщение отправлено в <#{channel_id}>. Очередь парсера и история публикаций не изменены."
+                description = (
+                    f"Тестовое сообщение отправлено в <#{channel_id}>. "
+                    "Очередь парсера и история публикаций не изменены."
+                )
             except (discord.Forbidden, discord.NotFound, discord.HTTPException) as error:
                 description = f"Discord отклонил тестовое сообщение: {type(error).__name__}"
             await interaction.edit_original_response(
@@ -1218,12 +1250,15 @@ class TestClassificationModal(discord.ui.Modal, title="Проверка клас
             self.guild,
             self.bot,
         )
+        category_labels = ", ".join(
+            CATEGORY_NAMES.get(name, name) for name in sorted(result.categories)
+        )
         embed.add_field(
             name="Результат проверки",
             value=(
                 f"**{'ПРИНЯТО' if result.relevant else 'ОТКЛОНЕНО'}**\n"
                 f"Приоритет: {priority_for_categories(result.categories)}\n"
-                f"Категории: {', '.join(CATEGORY_NAMES.get(name, name) for name in sorted(result.categories))}\n"
+                f"Категории: {category_labels}\n"
                 f"Причина: {result.reason[:700]}"
             ),
             inline=False,

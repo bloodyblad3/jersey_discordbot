@@ -99,6 +99,30 @@ def test_missing_flair_does_not_approve_semantically_rejected_post() -> None:
     assert select_new_entries([post], None, subreddit="DotA2") == []
 
 
+def test_both_filters_approving_same_post_still_enqueue_one_candidate() -> None:
+    post = _entry(
+        "Developers announce a new character",
+        "News",
+        subreddit="DotA2",
+    )
+
+    assert classify_entry(post).relevant
+    selected = select_new_entries([post], None, subreddit="DotA2")
+
+    assert selected == [post]
+
+
+def test_unknown_nonempty_flair_can_independently_approve_post() -> None:
+    post = _entry(
+        "What should I pull for?",
+        "A newly introduced community tag",
+        subreddit="DotA2",
+    )
+
+    assert not classify_entry(post).relevant
+    assert select_new_entries([post], None, subreddit="DotA2") == [post]
+
+
 def test_union_of_filters_deduplicates_same_post_id() -> None:
     post = _entry("What should I pull for?", "Question", subreddit="DotA2")
 

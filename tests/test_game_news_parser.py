@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from jersey.game_news_parser.client import clean_steam_content, extract_steam_image
+from jersey.game_news_parser.client import (
+    clean_steam_content,
+    extract_page_image,
+    extract_steam_image,
+)
 
 
 def test_clean_steam_content_converts_html_and_steam_bbcode() -> None:
@@ -132,3 +136,21 @@ def test_extract_steam_image_does_not_duplicate_clan_id_for_either_macro() -> No
     assert extract_steam_image(
         "[img]{STEAM_CLAN_LOC_IMAGE}/45549498/abcdef123.png[/img]", "103582791"
     ) == expected
+
+
+
+def test_extract_page_image_reads_open_graph_and_twitter_metadata() -> None:
+    assert extract_page_image(
+        '<html><head><meta property="og:image" content="https://cdn.example.com/og.png">'
+        '<meta name="twitter:image" content="https://cdn.example.com/twitter.png"></head></html>'
+    ) == "https://cdn.example.com/og.png"
+
+
+def test_extract_page_image_accepts_reversed_meta_attribute_order() -> None:
+    assert extract_page_image(
+        '<meta content="https://cdn.example.com/preview.jpg" property="og:image">'
+    ) == "https://cdn.example.com/preview.jpg"
+
+
+def test_extract_page_image_ignores_invalid_metadata() -> None:
+    assert extract_page_image('<meta property="og:image" content="javascript:alert(1)">') is None

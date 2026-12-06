@@ -28,8 +28,8 @@ def test_clean_steam_content_respects_discord_embed_limit() -> None:
 
 def test_clean_steam_content_removes_image_markup_and_formats_links() -> None:
     result = clean_steam_content(
-        '[img]{STEAM_CLAN_LOC_IMAGE}/123/image.png[/img]'
-        '[b]Update[/b] details [url=https://example.com/news]Read more[/url]'
+        "[img]{STEAM_CLAN_LOC_IMAGE}/123/image.png[/img]"
+        "[b]Update[/b] details [url=https://example.com/news]Read more[/url]"
     )
 
     assert "[img]" not in result
@@ -62,9 +62,7 @@ def test_extract_steam_image_accepts_https_image() -> None:
 
 
 def test_clean_steam_content_removes_p_tags_and_preserves_paragraphs() -> None:
-    result = clean_steam_content(
-        "[p]First paragraph.[/p][p]Second paragraph.[/p]"
-    )
+    result = clean_steam_content("[p]First paragraph.[/p][p]Second paragraph.[/p]")
 
     assert result == "First paragraph.\nSecond paragraph."
     assert "[p]" not in result
@@ -72,8 +70,8 @@ def test_clean_steam_content_removes_p_tags_and_preserves_paragraphs() -> None:
 
 def test_clean_steam_content_converts_steam_table_markup() -> None:
     result = clean_steam_content(
-        '[table equalcells="1"][tr][th]Mode[/th][th]Details[/th][/tr]'
-        '[tr][td]Default[/td][td]Launcher[/td][/tr][/table]'
+        "[table equalcells=\"1\"][tr][th]Mode[/th][th]Details[/th][/tr]"
+        "[tr][td]Default[/td][td]Launcher[/td][/tr][/table]"
     )
 
     assert "Mode" in result
@@ -85,13 +83,9 @@ def test_clean_steam_content_converts_steam_table_markup() -> None:
 
 
 def test_extract_steam_image_supports_img_src_bbcode_attribute() -> None:
-    image = extract_steam_image(
-        '[img src="{STEAM_CLAN_IMAGE}/45549498/abcdef123.png"][/img]'
-    )
+    image = extract_steam_image('[img src="{STEAM_CLAN_IMAGE}/45549498/abcdef123.png"][/img]')
 
-    assert image == (
-        "https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png"
-    )
+    assert image == "https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png"
 
 
 def test_extract_steam_image_does_not_duplicate_clan_id() -> None:

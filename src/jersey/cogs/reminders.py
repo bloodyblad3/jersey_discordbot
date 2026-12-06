@@ -164,6 +164,12 @@ async def _claim_due_reminder_ids(
     return claimed_ids
 
 
+def _planner_timestamp(value: datetime) -> int:
+    """Format SQLite's naive datetime values as UTC timestamps."""
+    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    return int(aware.timestamp())
+
+
 def parse_planner_schedule(
     value: str, timezone_name: str, kind: str, recurrence: str
 ) -> tuple[datetime | None, datetime | None]:
@@ -445,7 +451,7 @@ class PlannerPanelView(discord.ui.View):
                 "failed": "⚠️",
                 "cancelled": "✖",
             }.get(item.status, "•")
-            when = f" · <t:{int(item.scheduled_at.timestamp())}:R>" if item.scheduled_at else ""
+            when = f" · <t:{_planner_timestamp(item.scheduled_at)}:R>" if item.scheduled_at else ""
             repeat = f" · 🔁 {item.recurrence}" if item.recurrence != "none" else ""
             lines.append(
                 f"**#{item.id} · {discord.utils.escape_markdown(item.title)}**\n"

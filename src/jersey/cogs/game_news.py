@@ -404,7 +404,7 @@ class GameNewsCog(commands.Cog):
             await session.commit()
             await session.refresh(source)
         embed = create_embed(
-            "GAME NEWS • ИСТОЧНИК ДОБАВЛЕН",
+            "Game News • Источник добавлен",
             f"Официальные новости **{game_name}** теперь отслеживаются через Steam.",
             interaction.guild,
             bot=self.bot,
@@ -436,7 +436,7 @@ class GameNewsCog(commands.Cog):
                 )
             ).all()
         embed = create_embed(
-            "GAME NEWS • ИСТОЧНИКИ",
+            "Game News • Источники",
             "Список официальных игровых новостных лент этого сервера.",
             interaction.guild,
             bot=self.bot,
@@ -484,7 +484,7 @@ class GameNewsCog(commands.Cog):
             await session.commit()
         await interaction.response.send_message(
             embed=create_embed(
-                "GAME NEWS • ИСТОЧНИК УДАЛЁН",
+                "Game News • Источник удалён",
                 f"Источник **{name}** удалён вместе с историей его доставок.",
                 interaction.guild,
                 bot=self.bot,
@@ -523,7 +523,7 @@ class GameNewsCog(commands.Cog):
             session.add(source)
             await session.commit()
         embed = create_embed(
-            "GAME NEWS • НАСТРОЙКИ ОБНОВЛЕНЫ",
+            "Game News • Настройки обновлены",
             f"Настройки источника **{source.game}** сохранены.",
             interaction.guild,
             bot=self.bot,
@@ -562,7 +562,7 @@ class GameNewsCog(commands.Cog):
             session.add(source)
             await session.commit()
         embed = create_embed(
-            "GAME NEWS • ИСТОЧНИК ОБНОВЛЁН",
+            "Game News • Источник обновлён",
             f"Источник **{game}** теперь {'включён' if enabled else 'отключён'}.",
             interaction.guild,
             bot=self.bot,
@@ -594,7 +594,7 @@ class GameNewsCog(commands.Cog):
         started = await self.poll_once(force=True)
         if started:
             embed = create_embed(
-                "GAME NEWS • FORCE",
+                "Game News • Force",
                 "✅ Принудительная проверка завершена. Новые официальные публикации отправлены в настроенные каналы.",
                 interaction.guild,
                 bot=self.bot,
@@ -610,11 +610,18 @@ class GameNewsCog(commands.Cog):
 
 
 class GameNewsDashboardView(discord.ui.View):
-    def __init__(self, cog: GameNewsCog, guild_id: int, owner_id: int) -> None:
+    def __init__(
+        self,
+        cog: GameNewsCog,
+        guild_id: int,
+        owner_id: int,
+        section: str = "overview",
+    ) -> None:
         super().__init__(timeout=600)
         self.cog = cog
         self.guild_id = guild_id
         self.owner_id = owner_id
+        self.section = section
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if (
@@ -630,53 +637,121 @@ class GameNewsDashboardView(discord.ui.View):
         async with get_session() as session:
             sources = (
                 await session.exec(
-                    select(GameNewsSource).where(GameNewsSource.guild_id == self.guild_id)
+                    select(GameNewsSource)
+                    .where(GameNewsSource.guild_id == self.guild_id)
+                    .order_by(GameNewsSource.game)
                 )
             ).all()
             state = await session.get(GameNewsSchedulerState, 1)
+
         enabled = sum(1 for source in sources if source.enabled)
         last = _as_utc(state.last_regular_at) if state else None
+        guild = self.cog.bot.get_guild(self.guild_id)
+        titles = {
+            "overview": "Game News • Панель управления",
+            "sources": "Game News • Источники",
+            "diagnostics": "Game News • Диагностика",
+        }
         embed = create_embed(
-            "GAME NEWS • ПАНЕЛЬ УПРАВЛЕНИЯ",
-            "Управление официальными игровыми новостями Steam.\\n\\n"
-            "**Расписание**\\n• Каждые 4 часа\\n• Ежедневно в 03:15 МСК\\n\\n"
-            "**Закрепления**\\nКаждая новость остаётся закреплённой навсегда. "
-            "Новые публикации больше не снимают старые закрепы.",
-            self.cog.bot.get_guild(self.guild_id),
+            titles.get(self.section, titles["overview"]),
+            guild=guild,
             bot=self.cog.bot,
         )
-        embed.add_field(
-            name="ИСТОЧНИКИ",
-            value=(
-                f"Всего: **{len(sources)}**\\nАктивно: **{enabled}**\\n"
-                f"Отключено: **{len(sources) - enabled}**"
-            ),
-            inline=True,
-        )
-        embed.add_field(
-            name="ПОСЛЕДНЯЯ ПРОВЕРКА",
-            value=discord.utils.format_dt(last, style="R") if last else "Ожидает запуска",
-            inline=True,
-        )
-        embed.set_footer(text="Jersey • Systems  ·  Game News")
+
+        if self.section == "overview":
+            embed.description = (
+                "Отслеживание официальных новостей игр из Steam. "
+                "Настройки Game News независимы от Reddit.\n\n"
+                "**Расписание**\n"
+                "• Автоматическая проверка каждые 4 часа\n"
+                "• Обязательная ежедневная проверка в 03:15 по Москве\n\n"
+                "**Публикации**\n"
+                "Новые новости отправляются в выбранный канал и закрепляются. "
+                "Предыдущие закрепления не снимаются."
+            )
+            embed.add_field(
+                name="Источники",
+                value=f"Всего: **{len(sources)}**\nАктивно: **{enabled}**\n"
+                f"Отключено: **{len(sources) - enabled}**",
+                inline=True,
+            )
+            embed.add_field(
+                name="Последняя проверка",
+                value=discord.utils.format_dt(last, style="R") if last else "Ожидает запуска",
+                inline=True,
+            )
+            embed.add_field(
+                name="Следующий обязательный запуск",
+                value="Ежедневно в **03:15 МСК**",
+                inline=False,
+            )
+        elif self.section == "sources":
+            embed.description = (
+                "Игры, для которых включён сбор официальных новостей. "
+                "Выберите источник в меню ниже, чтобы изменить его настройки."
+            )
+            if not sources:
+                embed.description += "\n\nИсточников пока нет. Нажмите «Добавить игру»."
+            for source in sources[:20]:
+                channel = guild.get_channel(source.channel_id) if guild else None
+                destination = channel.mention if channel else "Канал недоступен"
+                role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
+                status = "🟢 Включён" if source.enabled else "⚫ Отключён"
+                embed.add_field(
+                    name=f"{source.game} · {status}",
+                    value=f"AppID: `{source.app_id}`\nКанал: {destination}\nРоль: {role}",
+                    inline=True,
+                )
+            if len(sources) > 20:
+                embed.set_footer(text=f"Показано 20 из {len(sources)} источников")
+        elif self.section == "diagnostics":
+            embed.description = (
+                "Состояние отдельного официального новостного парсера. "
+                "Он работает независимо от Reddit и запускается отдельным процессом."
+            )
+            embed.add_field(
+                name="Планировщик",
+                value="🟢 Активен" if self.cog.scheduler.is_running() else "🔴 Не запущен",
+                inline=True,
+            )
+            embed.add_field(
+                name="Цикл проверки",
+                value="🟢 Свободен" if not self.cog._poll_lock.locked() else "🟡 Выполняется",
+                inline=True,
+            )
+            embed.add_field(
+                name="Steam",
+                value=f"Настроено AppID: **{len(sources)}**\nАктивных источников: **{enabled}**",
+                inline=True,
+            )
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
-    @classmethod
-    async def create(cls, cog: GameNewsCog, guild_id: int, owner_id: int) -> GameNewsDashboardView:
-        return cls(cog, guild_id, owner_id)
+    @discord.ui.button(label="Обзор", style=discord.ButtonStyle.primary, row=0, emoji="🏠")
+    async def overview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if await self.interaction_check(interaction):
+            self.section = "overview"
+            await interaction.response.edit_message(embed=await self.make_embed(), view=self)
 
     @discord.ui.button(label="Источники", style=discord.ButtonStyle.secondary, row=0, emoji="📰")
     async def sources(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if await self.interaction_check(interaction):
-            view = await GameNewsSourcesView.create(self.cog, self.guild_id, self.owner_id)
-            await interaction.response.edit_message(embed=await view.make_embed(), view=view)
+        if not await self.interaction_check(interaction):
+            return
+        view = await GameNewsSourcesView.create(self.cog, self.guild_id, self.owner_id)
+        await interaction.response.edit_message(embed=await view.make_embed(), view=view)
 
-    @discord.ui.button(label="Добавить игру", style=discord.ButtonStyle.success, row=0, emoji="➕")
+    @discord.ui.button(label="Диагностика", style=discord.ButtonStyle.secondary, row=0, emoji="🩺")
+    async def diagnostics(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if await self.interaction_check(interaction):
+            self.section = "diagnostics"
+            await interaction.response.edit_message(embed=await self.make_embed(), view=self)
+
+    @discord.ui.button(label="Добавить игру", style=discord.ButtonStyle.success, row=1, emoji="➕")
     async def add_game(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.interaction_check(interaction):
             await interaction.response.send_modal(GameNewsAddModal(self.cog, self.guild_id))
 
-    @discord.ui.button(label="Force", style=discord.ButtonStyle.primary, row=1, emoji="🔄")
+    @discord.ui.button(label="Force • Проверить сейчас", style=discord.ButtonStyle.primary, row=1, emoji="🔄")
     async def force(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if not await self.interaction_check(interaction):
             return
@@ -688,7 +763,12 @@ class GameNewsDashboardView(discord.ui.View):
             else "Проверка не запущена: нет активных источников, цикл уже выполняется или действует cooldown."
         )
         await interaction.followup.send(
-            embed=create_embed("GAME NEWS • FORCE", text, interaction.guild, bot=self.cog.bot),
+            embed=create_embed(
+                "Game News • Принудительная проверка",
+                text,
+                interaction.guild,
+                bot=self.cog.bot,
+            ),
             ephemeral=True,
         )
 
@@ -779,7 +859,7 @@ class GameNewsSourcesView(discord.ui.View):
             return
         role = f"<@&{source.role_id}>" if source.role_id else "Без роли"
         embed = create_embed(
-            f"GAME NEWS • {source.game.upper()}",
+            f"Game News • {source.game}",
             f"Steam AppID: {source.app_id}\\nКанал: <#{source.channel_id}>\\nРоль: {role}\\n"
             f"Состояние: {'🟢 Включён' if source.enabled else '⚫ Отключён'}",
             interaction.guild,

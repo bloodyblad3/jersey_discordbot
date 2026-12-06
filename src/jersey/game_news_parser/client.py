@@ -66,22 +66,32 @@ def _resolve_steam_image(value: str, clan_id: object = None) -> str | None:
 
 
 def extract_steam_image(value: object, clan_id: object = None) -> str | None:
-    """Extract the first usable image from Steam HTML or BBCode variants."""
+    """Extract a Steam announcement's hero image from HTML, Markdown or BBCode."""
     raw = html.unescape(str(value or ""))
+    raw = html.unescape(raw)
+
     patterns = (
-        r"\[img\b[^\]]*\bsrc\s*=\s*[\"']([^\"']+)[\"'][^\]]*\]",
+        # Steam BBCode: [img]URL[/img], [img src="URL"], [img=URL]
+        r"\[img\b[^\]]*\bsrc\s*=\s*[\"']?([^\"'\]\s]+)",
+        r"\[img\s*=\s*[\"']?([^\"'\]\s]+)",
         r"\[img\s+([^]\s]+)[^\]]*\]",
         r"\[img\]\s*(.*?)\s*\[/img\]",
-        r"<img\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"']",
+        # Markdown image: ![alt](URL)
+        r"!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'][^)]*[\"'])?\s*\)",
+        # HTML image, including unquoted src attributes
+        r"<img\b[^>]*?\bsrc\s*=\s*(?:[\"']([^\"']+)[\"']|([^\s>]+))",
+        # Plain Steam CDN image URLs sometimes appear in the body without markup.
+        r"(https?://[^\s\]\"'<>]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s\]\"'<>]*)?)",
     )
     for pattern in patterns:
         match = re.search(pattern, raw, flags=re.I | re.S)
-        if match:
-            image = _resolve_steam_image(match.group(1), clan_id)
-            if image:
-                return image
+        if not match:
+            continue
+        candidate = next((group for group in match.groups() if group), "")
+        image = _resolve_steam_image(candidate, clan_id)
+        if image:
+            return image
     return None
-
 
 def clean_steam_content(value: object, limit: int = 3000) -> str:
     """Convert Steam HTML/BBCode into readable Discord Markdown."""

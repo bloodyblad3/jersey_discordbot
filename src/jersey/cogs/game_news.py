@@ -822,6 +822,24 @@ class GameNewsSourcesView(discord.ui.View):
         self.selected_id = None
         await interaction.response.send_message(f"Источник **{name}** удалён.", ephemeral=True)
 
+    @discord.ui.button(label="Изменить канал / роль", style=discord.ButtonStyle.secondary, row=2, emoji="⚙️")
+    async def edit_destination(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        if self.selected_id is None:
+            await interaction.response.send_message("Сначала выберите источник.", ephemeral=True)
+            return
+        async with get_session() as session:
+            source = await session.get(GameNewsSource, self.selected_id)
+        if source is None or source.guild_id != self.guild_id:
+            await interaction.response.send_message("Источник не найден.", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            f"Изменение назначения для **{source.game}**. Выберите новый канал и роль.",
+            view=GameNewsEditDestinationView(self.cog, self.guild_id, source.id),
+            ephemeral=True,
+        )
+
     @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1, emoji="↩️")
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if await self.interaction_check(interaction):
@@ -942,6 +960,64 @@ class GameNewsDestinationView(discord.ui.View):
             bot=self.cog.bot,
         )
         await interaction.response.edit_message(embed=embed, view=None)
+
+
+
+class GameNewsEditDestinationView(discord.ui.View):
+    def __init__(self, cog: GameNewsCog, guild_id: int, source_id: int) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.guild_id = guild_id
+        self.source_id = source_id
+        self.channel_select = discord.ui.ChannelSelect(
+            channel_types=[discord.ChannelType.text],
+            placeholder="Новый канал публикаций",
+            min_values=1,
+            max_values=1,
+            row=0,
+        )
+        self.role_select = discord.ui.RoleSelect(
+            placeholder="Новая роль (необязательно)",
+            min_values=0,
+            max_values=1,
+            row=1,
+        )
+        self.add_item(self.channel_select)
+        self.add_item(self.role_select)
+
+    @discord.ui.button(label="Сохранить", style=discord.ButtonStyle.success, row=2)
+    async def save(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if (
+            interaction.guild is None
+            or interaction.guild.id != self.guild_id
+            or not is_guild_admin(interaction)
+        ):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return
+        if not self.channel_select.values:
+            await interaction.response.send_message("Выберите текстовый канал.", ephemeral=True)
+            return
+        channel = self.channel_select.values[0]
+        role = self.role_select.values[0] if self.role_select.values else None
+        if not isinstance(channel, discord.TextChannel):
+            await interaction.response.send_message("Выберите текстовый канал.", ephemeral=True)
+            return
+        async with get_session() as session:
+            source = await session.get(GameNewsSource, self.source_id)
+            if source is None or source.guild_id != self.guild_id:
+                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                return
+            source.channel_id = channel.id
+            source.role_id = role.id if role else None
+            name = source.game
+            session.add(source)
+            await session.commit()
+        await interaction.response.edit_message(
+            content=f"Настройки **{name}** обновлены. Канал: {channel.mention}; роль: {role.mention if role else 'без роли'}.",
+            view=None,
+        )
+
+
 
 
 async def setup(bot: commands.Bot) -> None:

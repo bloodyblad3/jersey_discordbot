@@ -50,7 +50,7 @@ class OwnerCommandsCog(commands.Cog):
             embed.add_field(
                 name="Администрирование",
                 value=(
-                    "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
+                    "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n                    "`/news add`, `/news list`, `/news remove`, `/news force` · официальные новости игр\n"
                     "`/roles game add`, `/roles game remove` · игровые роли\n"
                     "`/roles join set/clear` · роль новичка\n"
                     "`/roles give` · выдать роль участнику\n"

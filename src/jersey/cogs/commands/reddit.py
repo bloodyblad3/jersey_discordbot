@@ -20,7 +20,6 @@ from jersey.parsers.rss import FeedEntry
 from jersey.permissions import can_manage_reddit
 from jersey.reddit_parser.flair import (
     disabled_flairs_for_editor,
-    disabled_flairs_from_json,
     extract_flair_tags,
     normalize_flair,
 )
@@ -415,7 +414,7 @@ def _dashboard_embed(
         catalog = snapshot.get("flair_catalog", {})
         for feed in feeds[:20]:
             tags = catalog.get(feed.subreddit.casefold(), [])
-            disabled = disabled_flairs_from_json(feed.allowed_flairs_json)
+            disabled = disabled_flairs_for_editor(feed.allowed_flairs_json, tags)
             enabled_count = sum(1 for tag in tags if normalize_flair(tag) not in disabled)
             if not tags:
                 value = (

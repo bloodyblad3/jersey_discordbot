@@ -1884,7 +1884,12 @@ class FlairEditorView(discord.ui.View):
             feed = await session.get(RedditFeed, self.feed_id)
             if feed is None or feed.guild_id != self.guild_id:
                 await interaction.response.send_message(
-                    "Источник больше не существует.",
+                    embed=create_embed(
+                        title="⚠️ Источник недоступен",
+                        description="Источник больше не существует. Обновите панель и попробуйте снова.",
+                        guild=interaction.guild,
+                        bot=self.bot,
+                    ),
                     ephemeral=True,
                 )
                 return

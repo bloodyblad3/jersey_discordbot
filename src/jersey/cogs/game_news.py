@@ -412,10 +412,18 @@ class GameNewsView(discord.ui.View):
 
     async def on_timeout(self) -> None:
         for item in self.children:
-            if hasattr(item, "disabled"):
+            if isinstance(
+                item,
+                (
+                    discord.ui.Button,
+                    discord.ui.Select,
+                    discord.ui.ChannelSelect,
+                    discord.ui.RoleSelect,
+                ),
+            ):
                 item.disabled = True
-        message = self.message
-        if message is not None:
+        message = getattr(self, "message", None)
+        if isinstance(message, discord.Message):
             try:
                 await message.edit(view=self)
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):
@@ -651,15 +659,17 @@ class GameNewsSourcesView(GameNewsView):
 
     async def _load_sources(self) -> list[GameNewsSource]:
         async with get_session() as session:
-            return list(
+            sources = list(
                 (
                     await session.exec(
                         select(GameNewsSource)
                         .where(GameNewsSource.guild_id == self.guild_id)
-                        .order_by(GameNewsSource.game, GameNewsSource.id)
+                        .order_by(GameNewsSource.game)
                     )
                 ).all()
             )
+        sources.sort(key=lambda source: (source.game.casefold(), source.id or 0))
+        return sources
 
     async def _refresh_components(self) -> list[GameNewsSource]:
         sources = await self._load_sources()
@@ -1019,7 +1029,7 @@ class GameNewsDestinationView(GameNewsView):
             return
         channel = self.channel_select.values[0]
         role = self.role_select.values[0] if self.role_select.values else None
-        if not isinstance(channel, discord.TextChannel) or channel.guild.id != self.guild_id:
+        if not isinstance(channel, discord.TextChannel):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
@@ -1029,17 +1039,6 @@ class GameNewsDestinationView(GameNewsView):
                 ephemeral=True,
             )
             return
-        if role is not None and role.guild.id != self.guild_id:
-            await interaction.response.send_message(
-                embed=create_embed(
-                    title="⚠️ Требуется действие",
-                    description="Выберите роль этого сервера.",
-                    guild=interaction.guild,
-                ),
-                ephemeral=True,
-            )
-            return
-
         async with get_session() as session:
             existing = (
                 await session.exec(

@@ -576,7 +576,14 @@ async def _return_to_dashboard(
 ) -> None:
     guild = interaction.guild
     if guild is None or guild.id != guild_id:
-        await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Эта панель доступна только на сервере.", guild=interaction.guild), ephemeral=True)
+        await interaction.response.send_message(
+            embed=create_embed(
+                title="⚠️ Не удалось выполнить действие",
+                description="Эта панель доступна только на сервере.",
+                guild=interaction.guild,
+            ),
+            ephemeral=True,
+        )
         return
     feeds = await _get_feeds(guild_id)
     snapshot = await asyncio.to_thread(_read_parser_snapshot, guild_id)
@@ -597,7 +604,14 @@ class RedditDashboardView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="У вас нет прав на управление Reddit этой гильдии.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="У вас нет прав на управление Reddit этой гильдии.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
@@ -605,7 +619,14 @@ class RedditDashboardView(discord.ui.View):
         self.section = section or self.section
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Эта панель доступна только на сервере.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Не удалось выполнить действие",
+                    description="Эта панель доступна только на сервере.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         feeds = await _get_feeds(self.guild_id)
         snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
@@ -642,7 +663,9 @@ class RedditDashboardView(discord.ui.View):
     ) -> None:
         await self.render(interaction, "diagnostics")
 
-    @discord.ui.button(label="Добавить источник", style=discord.ButtonStyle.success, emoji="➕", row=1)
+    @discord.ui.button(
+        label="Добавить источник", style=discord.ButtonStyle.success, emoji="➕", row=1
+    )
     async def add_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(
             AddSourceModal(self.bot, self.guild_id, self.owner_id)
@@ -654,7 +677,9 @@ class RedditDashboardView(discord.ui.View):
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "toggle")
 
-    @discord.ui.button(label="Изменить канал", style=discord.ButtonStyle.secondary, emoji="📢", row=1)
+    @discord.ui.button(
+        label="Изменить канал", style=discord.ButtonStyle.secondary, emoji="📢", row=1
+    )
     async def change_channel(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
@@ -666,13 +691,22 @@ class RedditDashboardView(discord.ui.View):
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "remove")
 
-    @discord.ui.button(label="Настроить фильтры", style=discord.ButtonStyle.secondary, emoji="🎚️", row=2)
+    @discord.ui.button(
+        label="Настроить фильтры", style=discord.ButtonStyle.secondary, emoji="🎚️", row=2
+    )
     async def edit_filters(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         feeds = await _get_feeds(self.guild_id)
         if not feeds:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Сначала добавьте subreddit.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Сначала добавьте subreddit.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         view = FilterSourceSelectView(self.bot, self.guild_id, self.owner_id, feeds)
         embed = create_embed(
@@ -683,13 +717,17 @@ class RedditDashboardView(discord.ui.View):
         )
         await interaction.response.edit_message(embed=embed, view=view)
 
-    @discord.ui.button(label="Проверить классификацию", style=discord.ButtonStyle.secondary, emoji="🔎", row=2)
+    @discord.ui.button(
+        label="Проверить классификацию", style=discord.ButtonStyle.secondary, emoji="🔎", row=2
+    )
     async def test_classification(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await interaction.response.send_modal(TestClassificationModal(self.bot, interaction.guild))
 
-    @discord.ui.button(label="Сбросить настройки", style=discord.ButtonStyle.danger, emoji="♻️", row=2)
+    @discord.ui.button(
+        label="Сбросить настройки", style=discord.ButtonStyle.danger, emoji="♻️", row=2
+    )
     async def reset_configuration(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
@@ -707,13 +745,22 @@ class RedditDashboardView(discord.ui.View):
         )
         await interaction.response.edit_message(embed=embed, view=view)
 
-    @discord.ui.button(label="Настроить flair", style=discord.ButtonStyle.secondary, emoji="🏷️", row=3)
+    @discord.ui.button(
+        label="Настроить flair", style=discord.ButtonStyle.secondary, emoji="🏷️", row=3
+    )
     async def edit_flairs(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         feeds = await _get_feeds(self.guild_id)
         if not feeds:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Сначала добавьте subreddit.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Сначала добавьте subreddit.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         view = FlairSourceSelectView(self.bot, self.guild_id, self.owner_id, feeds)
         await interaction.response.edit_message(
@@ -726,13 +773,17 @@ class RedditDashboardView(discord.ui.View):
             view=view,
         )
 
-    @discord.ui.button(label="Проверить отправку", style=discord.ButtonStyle.secondary, emoji="📨", row=2)
+    @discord.ui.button(
+        label="Проверить отправку", style=discord.ButtonStyle.secondary, emoji="📨", row=2
+    )
     async def test_delivery(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "test")
 
-    @discord.ui.button(label="Force • следующий источник", style=discord.ButtonStyle.primary, emoji="⚡", row=3)
+    @discord.ui.button(
+        label="Force • следующий источник", style=discord.ButtonStyle.primary, emoji="⚡", row=3
+    )
     async def force_poll(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = self.bot.get_cog("RedditCog")
@@ -801,11 +852,20 @@ class ResetConfigurationView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
-    @discord.ui.button(label="Подтвердить сброс", style=discord.ButtonStyle.danger, emoji="⚠️", row=0)
+    @discord.ui.button(
+        label="Подтвердить сброс", style=discord.ButtonStyle.danger, emoji="⚠️", row=0
+    )
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         async with get_session() as session:
             feeds = (
@@ -819,7 +879,14 @@ class ResetConfigurationView(discord.ui.View):
             await session.commit()
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Эта панель доступна только на сервере.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Не удалось выполнить действие",
+                    description="Эта панель доступна только на сервере.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "overview")
         current_feeds = await _get_feeds(self.guild_id)
@@ -833,7 +900,14 @@ class ResetConfigurationView(discord.ui.View):
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Эта панель доступна только на сервере.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Не удалось выполнить действие",
+                    description="Эта панель доступна только на сервере.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "overview")
         feeds = await _get_feeds(self.guild_id)
@@ -860,17 +934,37 @@ class AddSourceModal(discord.ui.Modal, title="Добавить источник 
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         subreddit = normalize_subreddit(str(self.subreddit.value))
         if not subreddit:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Некорректное название subreddit.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Некорректное название subreddit.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         view = ChannelSelectView(
             self.bot, self.guild_id, self.owner_id, subreddit=subreddit, mode="add"
         )
         await interaction.response.send_message(
-            embed=create_embed(title="➕ Добавление источника", description=f"Выберите канал для публикаций из r/{subreddit}.", guild=interaction.guild), view=view, ephemeral=True
+            embed=create_embed(
+                title="➕ Добавление источника",
+                description=f"Выберите канал для публикаций из r/{subreddit}.",
+                guild=interaction.guild,
+            ),
+            view=view,
+            ephemeral=True,
         )
 
 
@@ -905,24 +999,49 @@ class ChannelSelectView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
     async def _selected(self, interaction: discord.Interaction) -> None:
         channel = self.channel_select.values[0]
         if interaction.guild is None or interaction.guild.id != self.guild_id:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Требуется действие", description="Канал должен принадлежать этому серверу.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Канал должен принадлежать этому серверу.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         target_channel = interaction.guild.get_channel(channel.id)
         bot_member = interaction.guild.me
         if not isinstance(target_channel, discord.TextChannel) or bot_member is None:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Не удалось проверить выбранный текстовый канал.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Не удалось выполнить действие",
+                    description="Не удалось проверить выбранный текстовый канал.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         channel_permissions = target_channel.permissions_for(bot_member)
         if not channel_permissions.send_messages or not channel_permissions.embed_links:
             await interaction.response.send_message(
-                embed=create_embed(title="⚠️ Недостаточно прав", description="У бота нет прав на отправку сообщений и встраивание ссылок в этом канале.", guild=interaction.guild),
+                embed=create_embed(
+                    title="⚠️ Недостаточно прав",
+                    description="У бота нет прав на отправку сообщений и встраивание ссылок в этом канале.",
+                    guild=interaction.guild,
+                ),
                 ephemeral=True,
             )
             return
@@ -994,7 +1113,14 @@ class SourceActionView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
@@ -1003,7 +1129,14 @@ class SourceActionView(discord.ui.View):
         async with get_session() as session:
             feed = await session.get(RedditFeed, feed_id)
             if feed is None or feed.guild_id != self.guild_id:
-                await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник больше не существует.", guild=interaction.guild), ephemeral=True)
+                await interaction.response.send_message(
+                    embed=create_embed(
+                        title="⚠️ Недоступно",
+                        description="Источник больше не существует.",
+                        guild=interaction.guild,
+                    ),
+                    ephemeral=True,
+                )
                 return
             if self.action == "toggle":
                 feed.enabled = not feed.enabled
@@ -1039,7 +1172,14 @@ class SourceActionView(discord.ui.View):
         if self.action == "test":
             guild = interaction.guild
             if guild is None:
-                await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Эта панель доступна только на сервере.", guild=interaction.guild), ephemeral=True)
+                await interaction.response.send_message(
+                    embed=create_embed(
+                        title="⚠️ Не удалось выполнить действие",
+                        description="Эта панель доступна только на сервере.",
+                        guild=interaction.guild,
+                    ),
+                    ephemeral=True,
+                )
                 return
             dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "sources")
             channel = self.bot.get_channel(channel_id)
@@ -1120,7 +1260,12 @@ async def _show_source_action(
 ) -> None:
     feeds = await _get_feeds(guild_id)
     if not feeds:
-        await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источники не настроены.", guild=interaction.guild), ephemeral=True)
+        await interaction.response.send_message(
+            embed=create_embed(
+                title="⚠️ Недоступно", description="Источники не настроены.", guild=interaction.guild
+            ),
+            ephemeral=True,
+        )
         return
     view = SourceActionView(bot, guild_id, owner_id, action, feeds)
     await interaction.response.edit_message(
@@ -1169,7 +1314,14 @@ class FilterSourceSelectView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
@@ -1178,7 +1330,14 @@ class FilterSourceSelectView(discord.ui.View):
         async with get_session() as session:
             feed = await session.get(RedditFeed, feed_id)
             if feed is None or feed.guild_id != self.guild_id:
-                await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник больше не существует.", guild=interaction.guild), ephemeral=True)
+                await interaction.response.send_message(
+                    embed=create_embed(
+                        title="⚠️ Недоступно",
+                        description="Источник больше не существует.",
+                        guild=interaction.guild,
+                    ),
+                    ephemeral=True,
+                )
                 return
         editor = FilterEditorView(self.bot, self.guild_id, self.owner_id, feed)
         await interaction.response.edit_message(embed=editor.make_embed(), view=editor)
@@ -1310,7 +1469,14 @@ class FilterEditorView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
@@ -1329,14 +1495,28 @@ class FilterEditorView(discord.ui.View):
         async with get_session() as session:
             feed = await session.get(RedditFeed, self.feed_id)
             if feed is None or feed.guild_id != self.guild_id:
-                await interaction.response.send_message(embed=create_embed(title="⚠️ Недоступно", description="Источник больше не существует.", guild=interaction.guild), ephemeral=True)
+                await interaction.response.send_message(
+                    embed=create_embed(
+                        title="⚠️ Недоступно",
+                        description="Источник больше не существует.",
+                        guild=interaction.guild,
+                    ),
+                    ephemeral=True,
+                )
                 return
             feed.filter_categories_json = json.dumps(sorted(self.pending or set()))
             session.add(feed)
             await session.commit()
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Эта панель доступна только на сервере.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Не удалось выполнить действие",
+                    description="Эта панель доступна только на сервере.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "filters")
         feeds = await _get_feeds(self.guild_id)
@@ -1351,7 +1531,14 @@ class FilterEditorView(discord.ui.View):
             return
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message(embed=create_embed(title="⚠️ Не удалось выполнить действие", description="Эта панель доступна только на сервере.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Не удалось выполнить действие",
+                    description="Эта панель доступна только на сервере.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "filters")
         feeds = await _get_feeds(self.guild_id)
@@ -1402,7 +1589,14 @@ class FlairSourceSelectView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
@@ -1424,7 +1618,11 @@ class FlairSourceSelectView(discord.ui.View):
             feed = await session.get(RedditFeed, feed_id)
             if feed is None or feed.guild_id != self.guild_id:
                 await interaction.response.send_message(
-                    embed=create_embed(title="⚠️ Источник недоступен", description="Источник больше не существует. Обновите список источников и попробуйте снова.", guild=interaction.guild),
+                    embed=create_embed(
+                        title="⚠️ Источник недоступен",
+                        description="Источник больше не существует. Обновите список источников и попробуйте снова.",
+                        guild=interaction.guild,
+                    ),
                     ephemeral=True,
                 )
                 return
@@ -1614,7 +1812,14 @@ class FlairEditorView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return False
         return True
 
@@ -1751,7 +1956,14 @@ class TestClassificationModal(discord.ui.Modal, title="Проверка клас
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if not can_manage_reddit(interaction):
-            await interaction.response.send_message(embed=create_embed(title="⛔ Доступ запрещён", description="Доступ запрещён.", guild=interaction.guild), ephemeral=True)
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⛔ Доступ запрещён",
+                    description="Доступ запрещён.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
             return
         entry = FeedEntry(
             id="preview",

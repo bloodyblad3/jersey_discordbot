@@ -569,7 +569,10 @@ class RemindersCog(commands.Cog):
                 and item.local_datetime is not None
                 and item.kind in {"reminder", "event"}
             ):
-                schedule_value = when or item.local_datetime
+                schedule_value = when if when is not None else item.local_datetime
+                if schedule_value is None:
+                    await send_embed(interaction, self.bot, "Для этой записи не задано время.")
+                    return
                 try:
                     due, local = parse_planner_schedule(
                         schedule_value, item.timezone, item.kind, item.recurrence

@@ -371,7 +371,7 @@ class PollPanelView(discord.ui.View):
                         Poll.guild_id == interaction.guild_id,
                         Poll.creator_id == interaction.user.id,
                     )
-                    .order_by(Poll.created_at.desc())
+                    .order_by(col(Poll.created_at).desc())
                     .limit(10)
                 )
             ).all()
@@ -694,12 +694,12 @@ class PollsCog(commands.Cog):
                 closed = await session.exec(
                     update(Poll)
                     .where(
-                        Poll.id == poll_id,
-                        Poll.guild_id == guild.id,
-                        Poll.is_closed.is_(False),
+                        col(Poll.id) == poll_id,
+                        col(Poll.guild_id) == guild.id,
+                        col(Poll.is_closed).is_(False),
                     )
                     .values(is_closed=True)
-                    .returning(Poll.id)
+                    .returning(col(Poll.id))
                 )
                 if closed.scalar_one_or_none() is None:
                     await send_embed(interaction, self.bot, "Это голосование уже завершено.")
@@ -755,10 +755,10 @@ class PollsCog(commands.Cog):
                     claimed = await session.exec(
                         update(Poll)
                         .where(
-                            Poll.id == poll_id,
-                            Poll.is_closed.is_(False),
-                            Poll.ends_at.is_not(None),
-                            Poll.ends_at <= now,
+                            col(Poll.id) == poll_id,
+                            col(Poll.is_closed).is_(False),
+                            col(Poll.ends_at).is_not(None),
+                            col(Poll.ends_at) <= now,
                         )
                         .values(is_closed=True)
                         .returning(Poll.id)

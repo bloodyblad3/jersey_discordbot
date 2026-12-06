@@ -291,3 +291,21 @@ Jersey хранит настройки сервера, конфигурацию 
 ## Эксплуатация и резервное копирование
 
 Перед обновлением создавайте и проверяйте резервные копии основной SQLite-базы и `data/reddit_state.sqlite3`. Процедура backup/restore и безопасного deployment описана в [`docs/backup-restore.md`](docs/backup-restore.md). Настройка защищённых GitHub credentials и read-only integration smoke tests: [`docs/github-secrets.md`](docs/github-secrets.md). Матрица разрешений Discord-команд и интерактивных компонентов: [`docs/permissions.md`](docs/permissions.md).
+
+
+## Official Game News
+
+Jersey has an independent official-news subsystem. It runs the Steam `ISteamNews/GetNewsForApp/v2` public endpoint in a separate child process; it does not use Reddit, Redlisten, or the Reddit classifier. Steam's public endpoint accepts an AppID and returns announcement IDs, titles, content, publication timestamps, feed labels, and original URLs. See the [official Steamworks ISteamNews documentation](https://partner.steamgames.com/doc/webapi/ISteamNews).
+
+Configure sources per Discord server with:
+
+| Command | Назначение |
+| --- | --- |
+| `/news add` | Add a Steam game source with game name, AppID, destination channel, and optional role |
+| `/news list` | List configured official-news sources |
+| `/news remove` | Remove a source by its ID |
+| `/news force` | Force an immediate check |
+
+The scheduler checks enabled sources every four hours and performs a daily mandatory check at **03:15 Europe/Moscow**. If both schedules become due together, only one fetch cycle runs. Schedule markers are stored in the database and survive bot restarts. A newly configured source starts from its creation time so old Steam announcements are not bulk-published. Successful deliveries are recorded with a unique key to prevent duplicates. The configured role is mentioned only in the matching game's destination channel.
+
+The parser runs as `python -m jersey.game_news_parser fetch` and communicates with the Discord process through a validated JSON contract. The child process receives no Discord token or Redlisten key. Steam's public news endpoint does not require a publisher API key. Official website/RSS providers can be added later behind the same parser contract without coupling them to Reddit.

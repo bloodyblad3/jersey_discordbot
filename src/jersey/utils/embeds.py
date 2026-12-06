@@ -81,7 +81,11 @@ _GAME_THUMBNAILS = {
 
 
 def _game_thumbnail(subreddit: str) -> str | None:
-    return _GAME_THUMBNAILS.get(subreddit.casefold())
+    """Resolve game artwork regardless of Reddit's r/ prefix or casing."""
+    key = "".join(character for character in subreddit.casefold() if character.isalnum())
+    if key.startswith("r") and key[1:] in _GAME_THUMBNAILS:
+        key = key[1:]
+    return _GAME_THUMBNAILS.get(key)
 
 
 def _format_reddit_published(value: object) -> str | None:
@@ -140,7 +144,12 @@ def create_game_news_embed(
         footer_text=f"{NEWS_FOOTER} • {game[:50]}",
     )
     embed.set_author(name=f"{game[:80]} • Steam News")
-    image_url = _valid_http_url(article.get("image_url"))
+    # Wuthering Waves announcements should consistently use the game's
+    # official Steam library header as the hero artwork, not per-article art.
+    if str(article.get("app_id") or "") == "3513350":
+        image_url = _game_thumbnail("wutheringwaves")
+    else:
+        image_url = _valid_http_url(article.get("image_url"))
     if image_url:
         embed.set_image(url=image_url)
     published_at = article.get("published_at")
@@ -174,8 +183,13 @@ def create_reddit_embed(
         bot=bot,
         footer_text=NEWS_FOOTER,
         include_bot_thumbnail=False,
-        thumbnail_url=_game_thumbnail(str(post.get("subreddit") or "")),
+        thumbnail_url=None,
     )
+    # Use the full-size game header as the Reddit embed artwork. A thumbnail
+    # is easy to miss and some Discord clients render it inconsistently.
+    game_image = _game_thumbnail(str(post.get("subreddit") or ""))
+    if game_image:
+        embed.set_image(url=game_image)
     author = str(post.get("author") or "Неизвестный").removeprefix("/u/")
     embed.set_author(
         name=f"u/{author}",

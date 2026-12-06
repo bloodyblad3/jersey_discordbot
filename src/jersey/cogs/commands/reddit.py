@@ -182,7 +182,10 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
                     raw_tags = json.loads(row["rss_tags_json"])
                     if isinstance(raw_tags, list):
                         flair_catalog.setdefault(subreddit, set()).update(
-                            extract_flair_tags(str(tag) for tag in raw_tags)
+                            extract_flair_tags(
+                                (str(tag) for tag in raw_tags),
+                                str(row["subreddit"]),
+                            )
                         )
 
                 recent_rows = connection.execute(

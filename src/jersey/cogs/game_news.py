@@ -45,7 +45,9 @@ def _component_selected_id(data: object) -> int | None:
         return None
 
 
-def validate_game_news_source_input(game: str, provider: str, raw_app_id: str) -> tuple[str, str, int]:
+def validate_game_news_source_input(
+    game: str, provider: str, raw_app_id: str
+) -> tuple[str, str, int]:
     """Validate and canonicalize user input before creating a Game News source."""
     normalized_provider = provider.strip().casefold()
     if normalized_provider not in {"steam", "epic"}:
@@ -57,13 +59,22 @@ def validate_game_news_source_input(game: str, provider: str, raw_app_id: str) -
         if not game_name:
             raise ValueError("Укажите название игры Steam, например **Dota 2**.")
         if not app_id_text.isdigit() or not 1 <= int(app_id_text) <= 4294967295:
-            raise ValueError("Для Steam нужен числовой **AppID** от 1 до 4294967295. Его можно найти на странице игры в Steam.")
+            raise ValueError(
+                "Для Steam нужен числовой **AppID** от 1 до 4294967295. "
+                "Его можно найти на странице игры в Steam."
+            )
         return game_name, normalized_provider, int(app_id_text)
 
     if game_name and game_name.casefold() != "fortnite":
-        raise ValueError("Через Epic Games сейчас доступен только **Fortnite**. Очистите поле названия или укажите Fortnite.")
+        raise ValueError(
+            "Через Epic Games сейчас доступен только **Fortnite**. "
+            "Очистите поле названия или укажите Fortnite."
+        )
     if app_id_text:
-        raise ValueError("Для Fortnite через Epic Games AppID не нужен. Оставьте поле Steam AppID пустым.")
+        raise ValueError(
+            "Для Fortnite через Epic Games AppID не нужен. "
+            "Оставьте поле Steam AppID пустым."
+        )
     return "Fortnite", normalized_provider, 0
 
 

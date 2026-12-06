@@ -56,7 +56,7 @@ def test_legacy_allowlist_is_fail_open_until_user_saves_new_policy() -> None:
 
 def test_rss_selection_applies_flair_policy_after_content_classification() -> None:
     post = _entry(
-        "Official update: new character and balance changes",
+        "Developers announce a new character",
         "r/WutheringWaves",
         "Meme",
     )
@@ -68,7 +68,7 @@ def test_rss_selection_applies_flair_policy_after_content_classification() -> No
 
 def test_important_post_with_unknown_flair_is_not_lost() -> None:
     post = _entry(
-        "Official update: new character and balance changes",
+        "Developers announce a new character",
         "r/WutheringWaves",
         "Unrecognized new flair",
     )
@@ -81,7 +81,7 @@ def test_important_post_with_unknown_flair_is_not_lost() -> None:
 
 
 def test_important_post_without_flair_is_not_lost() -> None:
-    post = _entry("Official update: new character and balance changes", "r/WutheringWaves")
+    post = _entry("Developers announce a new character", "r/WutheringWaves")
 
     selected = select_new_entries(
         [post], None, flair_policy_json='{"disabled":["Meme"]}'

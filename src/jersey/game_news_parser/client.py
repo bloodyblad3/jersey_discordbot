@@ -118,7 +118,6 @@ async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if isinstance(result, asyncio.CancelledError):
             raise result
         if isinstance(result, BaseException):
-            log.warning("Steam news fetch failed for app_id=%s: %s", app_id, result)
-            continue
+            raise RuntimeError(f"Steam news fetch failed for app_id={app_id}") from result
         articles.extend(result)
     return articles

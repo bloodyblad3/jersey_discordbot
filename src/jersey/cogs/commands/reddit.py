@@ -559,9 +559,7 @@ class RedditDashboardView(discord.ui.View):
     async def test_delivery(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
-        await _show_source_action(
-            interaction, self.bot, self.guild_id, self.owner_id, "test"
-        )
+        await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "test")
 
 
 class ResetConfigurationView(discord.ui.View):
@@ -581,9 +579,7 @@ class ResetConfigurationView(discord.ui.View):
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         async with get_session() as session:
             feeds = (
-                await session.exec(
-                    select(RedditFeed).where(RedditFeed.guild_id == self.guild_id)
-                )
+                await session.exec(select(RedditFeed).where(RedditFeed.guild_id == self.guild_id))
             ).all()
             for feed in feeds:
                 feed.enabled = True

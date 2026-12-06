@@ -115,7 +115,7 @@ def create_reddit_embed(
         embed.add_field(name="Сообщество", value=f"r/{subreddit}"[:1024], inline=True)
     flair = str(post.get("flair") or "").strip()
     if flair:
-        embed.add_field(name="Flair", value=flair[:1024], inline=True)
+        embed.add_field(name="Тег (flair)", value=flair[:1024], inline=True)
     category_labels = {
         "OFFICIAL_NEWS": "Официальные новости",
         "ANNOUNCEMENT": "Анонс",

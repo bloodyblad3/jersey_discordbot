@@ -3,10 +3,11 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import os
 import re
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 
@@ -326,7 +327,7 @@ def _epic_image(item: dict[str, Any]) -> str | None:
         if isinstance(value, dict):
             value = value.get("url") or value.get("src")
         if isinstance(value, str):
-            image = _valid_http_url(value)
+            image = _valid_http_url(urljoin("https://www.fortnite.com/", value))
             if image:
                 return image
     return None
@@ -423,6 +424,9 @@ async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     epic_enabled = any(
         str(source.get("provider", "")).casefold() == "epic" for source in sources
     )
+    epic_locale = os.getenv("FORTNITE_NEWS_LOCALE", DEFAULT_EPIC_LOCALE).strip()
+    if not epic_locale or len(epic_locale) > 16:
+        epic_locale = DEFAULT_EPIC_LOCALE
     timeout = aiohttp.ClientTimeout(total=35, connect=10)
     connector = aiohttp.TCPConnector(limit=8, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
@@ -430,7 +434,7 @@ async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
             (f"steam:{app_id}", fetch_steam_news(session, app_id)) for app_id in steam_ids
         ]
         if epic_enabled:
-            jobs.append(("epic:fortnite", fetch_epic_news(session)))
+            jobs.append(("epic:fortnite", fetch_epic_news(session, locale=epic_locale)))
         results = await asyncio.gather(
             *(job for _, job in jobs),
             return_exceptions=True,

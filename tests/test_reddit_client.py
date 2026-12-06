@@ -103,8 +103,17 @@ def test_missing_cursor_processes_the_entire_current_rss_window() -> None:
     assert [entry.id for entry in selected] == [f"post-{index}" for index in range(50, 0, -1)]
 
 
+def test_subreddit_partition_is_dynamic_and_isolates_each_source() -> None:
+    groups = client._partition_subreddits(["Gamma", "Alpha", "Beta", "Delta", "Epsilon", "Alpha"])
+
+    assert groups == [["alpha"], ["beta"], ["delta"], ["epsilon"], ["gamma"]]
+    assert all(len(group) == 1 for group in groups)
+
+
 @pytest.mark.asyncio
-async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) -> None:
+async def test_subreddits_are_polled_one_at_a_time_in_persistent_rotation(
+    tmp_path, monkeypatch
+) -> None:
     second_feed = {**FEED, "subreddit": "Second", "channel_id": 789}
     entries = [
         FeedEntry(
@@ -128,20 +137,51 @@ async def test_multiple_subreddits_share_one_rss_request(tmp_path, monkeypatch) 
             categories=(),
         ),
     ]
-    fetch_mock = AsyncMock(return_value=HTTPFeedResponse(200, b"<feed/>", '"combined-etag"', None))
-    parse_mock = AsyncMock(return_value=entries)
+    fetch_mock = AsyncMock(
+        side_effect=[
+            HTTPFeedResponse(200, b"<feed-one/>", '"etag-one"', None),
+            HTTPFeedResponse(200, b"<feed-two/>", '"etag-two"', None),
+        ]
+    )
+    parse_mock = AsyncMock(side_effect=[[entries[0]], [entries[1]]])
     monkeypatch.setattr(client, "fetch_feed", fetch_mock)
     monkeypatch.setattr(client, "parse_feed_async", parse_mock)
-    posts = await client.fetch_reddit_posts(
-        [FEED, second_feed], "test-key", RedditStateStore(tmp_path / "state.sqlite3")
+    database = tmp_path / "state.sqlite3"
+    store = RedditStateStore(database)
+
+    first_posts = await client.fetch_reddit_posts([FEED, second_feed], "test-key", store)
+    second_posts = await client.fetch_reddit_posts(
+        [FEED, second_feed], "test-key", RedditStateStore(database)
     )
-    fetch_mock.assert_awaited_once()
+
+    assert fetch_mock.await_count == 2
+    first_url = fetch_mock.await_args_list[0].args[1]
+    second_url = fetch_mock.await_args_list[1].args[1]
+    assert first_url.startswith("https://api.redlisten.com/r/example/new.rss?")
+    assert second_url.startswith("https://api.redlisten.com/r/second/new.rss?")
+    assert "+" not in first_url.split("/r/", 1)[1].split("/new.rss", 1)[0]
+    assert "+" not in second_url.split("/r/", 1)[1].split("/new.rss", 1)[0]
+    assert {post["subreddit"] for post in first_posts} == {"Example"}
+    assert {post["subreddit"] for post in second_posts} == {"Second"}
+
+
+@pytest.mark.asyncio
+async def test_force_poll_bypasses_conditional_rss_cache(tmp_path, monkeypatch) -> None:
+    import hashlib
+
+    url = "https://api.redlisten.com/r/example/new.rss?limit=50&key=test-key"
+    cache_key = hashlib.sha256(url.encode("utf-8")).hexdigest()
+    store = RedditStateStore(tmp_path / "force.sqlite3")
+    store.update_http_cache(cache_key, '"cached-etag"', "Wed, 01 Jan 2025 00:00:00 GMT")
+    fetch_mock = AsyncMock(return_value=HTTPFeedResponse(200, b"<feed/>", None, None))
+    monkeypatch.setattr(client, "fetch_feed", fetch_mock)
+    monkeypatch.setattr(client, "parse_feed_async", AsyncMock(return_value=[]))
+
+    await client.fetch_reddit_posts([FEED], "test-key", store, force=True)
+
     assert fetch_mock.await_args is not None
-    requested_url = fetch_mock.await_args.args[1]
-    assert "api.redlisten.com/r/Example+Second/new.rss" in requested_url
-    assert "key=test-key" in requested_url
-    assert {post["subreddit"] for post in posts} == {"Example", "Second"}
-    assert len(posts) == 2
+    assert fetch_mock.await_args.kwargs["etag"] is None
+    assert fetch_mock.await_args.kwargs["last_modified"] is None
 
 
 @pytest.mark.asyncio

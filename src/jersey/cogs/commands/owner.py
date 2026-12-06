@@ -51,6 +51,7 @@ class OwnerCommandsCog(commands.Cog):
                 name="Администрирование",
                 value=(
                     "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
+                    "`/news add/list/edit/toggle/remove/force` · официальные новости игр\n"
                     "`/roles game add`, `/roles game remove` · игровые роли\n"
                     "`/roles join set/clear` · роль новичка\n"
                     "`/roles give` · выдать роль участнику\n"

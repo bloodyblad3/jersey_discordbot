@@ -16,6 +16,10 @@ _SIGNAL_CATEGORIES = frozenset(
         "BUG_FIXES",
         "KNOWN_ISSUES",
         "HOTFIX",
+        "GAMEPLAY_FINDING",
+        "ESPORTS_NEWS",
+        "ROSTER_CHANGE",
+        "GUIDE",
     }
 )
 
@@ -302,6 +306,67 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             re.I,
         ),
     ),
+    "GAMEPLAY_FINDING": (
+        re.compile(
+            r"\b(?:new|hidden|unknown|undocumented)\s+(?:gameplay\s+)?"
+            r"(?:mechanic|interaction|tech|strategy|combo)\b.{0,70}\b"
+            r"(?:found|discovered|uncovered|works?|confirmed)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:found|discovered|uncovered|confirmed)\b.{0,70}\b"
+            r"(?:hidden|new|undocumented)\s+(?:mechanic|interaction|tech|combo)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:unexpected|secret|hidden)\s+(?:interaction|mechanic|behavior)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:bug|glitch|exploit|physics error|collision issue)\b.{0,80}\b"
+            r"(?:found|discovered|demonstrated|reproduced|reproducible|shows?)\b",
+            re.I,
+        ),
+    ),
+    "ESPORTS_NEWS": (
+        re.compile(
+            r"\b(?:tournament|championship|esports?|major|finals|qualifiers?|"
+            r"league|series)\b.{0,100}\b(?:won|wins|defeated|beat|results?|"
+            r"champion|qualified|eliminated|starts?|announced|scheduled)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:won|wins|defeated|beat|results?|champion|qualified|eliminated)\b"
+            r".{0,100}\b(?:tournament|championship|esports?|major|finals|"
+            r"qualifiers?|league|series)\b",
+            re.I,
+        ),
+    ),
+    "ROSTER_CHANGE": (
+        re.compile(
+            r"\b(?:roster|team)\b.{0,80}\b(?:change|changes|transfer|"
+            r"signed|signs|joins?|leaves?|retires?|disbanded|rebuild)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:signed|joins?|leaves?|retires?|transferred|disbanded)\b"
+            r".{0,80}\b(?:team|roster|organization|org)\b",
+            re.I,
+        ),
+    ),
+    "GUIDE": (
+        re.compile(
+            r"\b(?:guide|tutorial|tips?)\b.{0,100}\b"
+            r"(?:new|hidden|undocumented|advanced|previously unknown|"
+            r"mechanic|strategy|tech|combo|interaction)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:new|hidden|undocumented|advanced)\b.{0,100}\b"
+            r"(?:guide|tutorial|tips?)\b",
+            re.I,
+        ),
+    ),
 }
 
 _GAME_CONTEXT = re.compile(
@@ -310,7 +375,8 @@ _GAME_CONTEXT = re.compile(
     r"update|build|version|devs?|developers?|studio|roster|skin|ability|perk|"
     r"loadout|ranked|loot|raid|dungeon|files?|assets?|datamine|datamined|"
     r"bug|bugs|issue|issues|glitch|exploit|crash|hotfix|matchmaking|"
-    r"performance|fps|disconnect|login|error|stutter)\b|"
+    r"performance|fps|disconnect|login|error|stutter|esports?|tournament|"
+    r"championship|major|finals|qualifiers?|league|roster|team)\b|"
     r"\b(игр[ауы]|персонаж|геро[йя]|оружие|карта|режим|обновлени[ея]|"
     r"патч|сезон|разработчик|файл[а-я]*|датамайн[а-я]*|ошибк[а-я]*|"
     r"баг[а-я]*|вылет[а-я]*|исправлени[ея]|проблем[а-я]*)\b",
@@ -324,23 +390,49 @@ _CONTENT_OBJECT = re.compile(
     r"assets?|files?|strings?|models?|textures?|release date|bugs?|glitches?|"
     r"exploits?|crashes?|issues?|errors?|disconnects?|matchmaking|login|servers?|"
     r"performance|fps|stuttering|hotfixes?|version\s*"
-    r"(?:v|#)?\s*\d+(?:\.\d+){0,3}|(?:game\s+)?"
-    r"(?:update|patch|build))\b|"
+    r"(?:v|#)?\s*\d+(?:\.\d+){0,3}|tournaments?|championships?|"
+    r"esports?|rosters?|teams?|(?:game\s+)?(?:update|patch|build))\b|"
     r"\b(персонаж[а-я]*|геро[йя]|оружи[ея]|карт[ауы]|режим[а-я]*|"
     r"сезон[а-я]*|файл[а-я]*|обновлени[ея]|патч|ошибк[а-я]*|баг[а-я]*|"
     r"вылет[а-я]*|проблем[а-я]*|исправлени[ея])\b",
     re.I,
 )
 
+_SUBREDDIT_OBJECTS = {
+    "dota2": re.compile(
+        r"\b(?:facets?|innate abilities?|aghanim(?:'s)?\s+(?:shard|scepter)|"
+        r"roshan|neutral items?|talent trees?|runes?|tormentors?|outposts?)\b",
+        re.I,
+    ),
+    "deadlockthegame": re.compile(
+        r"\b(?:patron|soul urns?|ziplines?|troopers?|guardians?|walkers?|"
+        r"mid[- ]boss|flex slots?|parry|dash jumps?)\b",
+        re.I,
+    ),
+    "wutheringwaves": re.compile(
+        r"\b(?:resonators?|echo sets?|echoes?|tacet fields?|convene banners?|"
+        r"convene|waveplates?|forte circuits?|sonance caskets?|regions?)\b",
+        re.I,
+    ),
+    "wutheringwavesleaks": re.compile(
+        r"\b(?:resonators?|echo sets?|echoes?|tacet fields?|convene banners?|"
+        r"convene|waveplates?|forte circuits?|sonance caskets?|beta builds?|"
+        r"game files?|character kits?|weapon kits?|regions?|banner leaks?)\b",
+        re.I,
+    ),
+}
+
+
 _NEWS_ACTION = re.compile(
     r"\b(confirm(?:ed|s)?|announc(?:ed|es|ement)|reveal(?:ed|s)?|unveil(?:ed|s)?|"
     r"teas(?:ed|es)|showcased?|shared|posted|said|stated|released?|launched?|"
     r"arriv(?:e|es|ed)|coming|dropping|go(?:es)? live|available|added|"
     r"introduc(?:ed|es)|includes?|contains?|found|discovered|uncovered|"
-    r"extracted|dumped|datamined|leaked|buffed|nerfed|reworked|adjusted|"
+    r"extracted|dumped|datamined|leak(?:ed|s|ing)?|buffed|nerfed|reworked|adjusted|"
     r"changed|changes|fix(?:ed|es)?|resolved|patched|addressed|investigating|"
     r"acknowledged|aware|workaround|mitigated|hotfixed|rolled back|tuning|"
-    r"published|listed|details?|appears?)\b|"
+    r"published|listed|details?|appears?|wins?|defeated|beat|qualified|eliminated|"
+    r"signed|joins?|leaves?|retires?|transferred)\b|"
     r"\b(подтвердил[аи]?|объявил[аи]?|показал[аи]?|выпустил[аи]?|"
     r"добавил[аи]?|найден[а-я]*|обнаружен[а-я]*|изменен[а-я]*|"
     r"исправлен[а-я]*|устранен[а-я]*|починен[а-я]*)\b",
@@ -375,7 +467,6 @@ _QUESTION_ONLY = re.compile(
     r"should|would|anyone|anybody|что|когда|почему|кто|как)\b.{0,220}\?\s*$",
     re.I,
 )
-_DISCUSSION_LABEL = re.compile(r"\b(discussion|speculation|theory|rumou?r|thoughts?)\b", re.I)
 _UNVERIFIED_LANGUAGE = re.compile(
     r"\b(theory|speculation|rumou?r|maybe|might|could|what if|probably)\b",
     re.I,
@@ -394,6 +485,10 @@ _HARD_EVIDENCE = frozenset(
         "BUG_FIXES",
         "KNOWN_ISSUES",
         "HOTFIX",
+        "GAMEPLAY_FINDING",
+        "ESPORTS_NEWS",
+        "ROSTER_CHANGE",
+        "GUIDE",
     }
 )
 
@@ -433,26 +528,59 @@ def _matched_categories(text: str) -> set[str]:
     }
 
 
+def _subreddit_specific_object(url: str, text: str) -> bool:
+    match = re.search(r"/r/([^/]+)/", url, re.I)
+    if match is None:
+        return False
+    pattern = _SUBREDDIT_OBJECTS.get(match.group(1).casefold())
+    return bool(pattern and pattern.search(text))
+
+
 def _reject(reason: str) -> Relevance:
     return Relevance(frozenset({"OTHER"}), 0, reason)
 
 
 def classify_entry(entry: FeedEntryLike) -> Relevance:
-    """Classify an RSS entry from its title, summary, author, flair and subreddit context."""
+    """Classify content from its title, summary, author and subreddit context only."""
     title = entry.title or ""
     summary = entry.summary or ""
-    categories_text = " ".join(entry.categories)
     author = entry.author or ""
     searchable = f"{title}\n{summary}"
     title_hits = _matched_categories(title)
     summary_hits = _matched_categories(summary)
     combined_hits = _matched_categories(searchable.replace("\n", " "))
     category_hits = title_hits | summary_hits | combined_hits
-    game_context = bool(_GAME_CONTEXT.search(searchable)) or bool(
-        re.search(r"/r/[^/]+/", entry.url, re.I)
+    subreddit_object = _subreddit_specific_object(entry.url, searchable)
+    game_context = (
+        bool(_GAME_CONTEXT.search(searchable))
+        or bool(re.search(r"/r/[^/]+/", entry.url, re.I))
+        or subreddit_object
     )
-    content_object = bool(_CONTENT_OBJECT.search(searchable))
+    content_object = bool(_CONTENT_OBJECT.search(searchable)) or subreddit_object
     news_action = bool(_NEWS_ACTION.search(searchable))
+
+    if subreddit_object and news_action:
+        if re.search(r"\b(?:datamin(?:e|ed|ing)|extracted|dumped)\b", searchable, re.I):
+            category_hits.add("DATAMINE")
+        elif re.search(r"\b(?:leak(?:ed|s|ing)?|beta(?:\s+build)?|test build)\b", searchable, re.I):
+            category_hits.add("LEAK")
+        elif re.search(r"\b(?:game files?|beta files?|assets?)\b", searchable, re.I):
+            category_hits.add("GAME_DISCOVERY")
+        elif re.search(
+            r"\b(?:patch|balance|buff|nerf|rework(?:ed)?|adjust(?:ed|ment)?|changes?)\b",
+            searchable,
+            re.I,
+        ):
+            category_hits.add("PATCH_NOTES")
+        elif re.search(
+            r"\b(?:new|upcoming|next|announc(?:ed|ement)?|reveal(?:ed)?|"
+            r"teas(?:ed|er)|coming)\b",
+            searchable,
+            re.I,
+        ):
+            category_hits.add("ANNOUNCEMENT")
+        elif re.search(r"\b(?:found|discovered|uncovered)\b", searchable, re.I):
+            category_hits.add("GAME_DISCOVERY")
     official_author = bool(_OFFICIAL_AUTHOR.search(author))
 
     # A generic "announcement" label is not enough on its own: require a game
@@ -500,22 +628,6 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     ):
         category_hits.add("PATCH_NOTES")
 
-    # RSS categories may be Reddit flairs, subreddit labels or feed metadata.
-    # Treat a known flair as supporting evidence only when the post body also
-    # describes a concrete game change or discovery.
-    if content_object and news_action:
-        flair = categories_text.casefold()
-        if re.search(r"\b(datamine|data mine)\b", flair):
-            category_hits.add("DATAMINE")
-        if re.search(r"\bleak(?:s|ed)?\b", flair):
-            category_hits.add("LEAK")
-        if re.search(r"\b(announcement|official news)\b", flair):
-            category_hits.add("ANNOUNCEMENT")
-        if re.search(r"\b(patch notes|balance changes)\b", flair):
-            category_hits.add("PATCH_NOTES")
-        if re.search(r"\b(game update|updates?)\b", flair):
-            category_hits.add("UPDATE")
-
     # Serious, reproducible bugs and exploits are actionable discoveries even
     # when a post does not describe a shipped fix yet.
     if (
@@ -550,15 +662,18 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     ]
     # A meme label, screenshot or guide title is not overridden by a coincidental
     # word such as "patch". A factual summary containing the actual change is.
-    if noise_reasons and not summary_hits:
+    technical_finding = bool(
+        category_hits & {"BUG_FIXES", "GAME_DISCOVERY", "GAMEPLAY_FINDING", "HOTFIX", "GUIDE"}
+    )
+    if noise_reasons and not summary_hits and not technical_finding:
         return _reject("content type: " + ", ".join(noise_reasons))
 
     if _QUESTION_ONLY.search(title) and not category_hits:
         return _reject("question without concrete news evidence")
 
-    speculative = bool(
-        _DISCUSSION_LABEL.search(f"{title} {categories_text}") or _UNVERIFIED_LANGUAGE.search(title)
-    )
+    # Flair is intentionally excluded here; discussion/speculation labels are
+    # handled by the independent flair filter, not by semantic classification.
+    speculative = bool(_UNVERIFIED_LANGUAGE.search(title))
     # Discussion/speculation labels are deliberately not hard exclusions.
     # They are rejected only when the post itself supplies no factual evidence.
     if speculative and not summary_hits and not (category_hits & _HARD_EVIDENCE):
@@ -585,6 +700,28 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     if not evidence:
         evidence = [f"subreddit-context:{category}" for category in sorted(category_hits)]
     return Relevance(frozenset(category_hits), score, ", ".join(evidence))
+
+
+def priority_for_categories(categories: typing.Iterable[str]) -> str:
+    """Map accepted classifier categories to the user's P0-P7 priority scale."""
+    values = set(categories)
+    if values & {"OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "HOTFIX"}:
+        return "P0"
+    if values & {"PATCH_NOTES", "LEAK", "DATAMINE", "UPCOMING_CONTENT"}:
+        return "P1"
+    if "GUIDE" in values and not values & {"BUG_FIXES", "KNOWN_ISSUES"}:
+        return "P4"
+    if values & {"GAME_DISCOVERY", "GAMEPLAY_FINDING", "BUG_FIXES", "KNOWN_ISSUES"}:
+        return "P2"
+    if values & {"ESPORTS_NEWS", "ROSTER_CHANGE"}:
+        return "P3"
+    if "GUIDE" in values:
+        return "P4"
+    if "MEME" in values:
+        return "P5"
+    if values & {"DISCUSSION", "QUESTION"}:
+        return "P6"
+    return "P7"
 
 
 def is_relevant(entry: FeedEntryLike) -> bool:

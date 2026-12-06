@@ -14,8 +14,10 @@ class RedditFeed(SQLModel, table=True):
     guild_id: int = Field(index=True)
     subreddit: str = Field(index=True)
     channel_id: int
-    # Legacy column retained for existing databases; Reddit RSS does not expose post flairs.
+    # Existing column stores the per-subreddit deny-list for RSS flair/category terms.
     allowed_flairs_json: str = Field(default="[]")
+    enabled: bool = Field(default=True)
+    filter_categories_json: str = Field(default="null")
     last_post_id: str | None = Field(default=None)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -132,3 +134,48 @@ class VoicePreferences(SQLModel, table=True):
     user_limit: int = Field(default=0)
     is_locked: bool = Field(default=False)
     access_json: str = Field(default="{}")
+
+
+class GameNewsSource(SQLModel, table=True):
+    """Guild-specific destination and role for an official game-news source."""
+
+    __tablename__: ClassVar[str] = "game_news_sources"
+    __table_args__ = (
+        UniqueConstraint("guild_id", "provider", "app_id", name="uq_game_news_source"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    game: str
+    provider: str = Field(default="steam")
+    app_id: int
+    channel_id: int
+    role_id: int | None = Field(default=None)
+    enabled: bool = Field(default=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class GameNewsDelivery(SQLModel, table=True):
+    """Discord-side idempotency ledger for official news deliveries."""
+
+    __tablename__: ClassVar[str] = "game_news_deliveries"
+    __table_args__ = (
+        UniqueConstraint("guild_id", "source_id", "article_id", name="uq_game_news_delivery"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    guild_id: int = Field(index=True)
+    source_id: int = Field(foreign_key="game_news_sources.id", ondelete="CASCADE")
+    article_id: str
+    message_id: int
+    delivered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class GameNewsSchedulerState(SQLModel, table=True):
+    """Persistent schedule markers shared across bot restarts."""
+
+    __tablename__: ClassVar[str] = "game_news_scheduler_state"
+
+    id: int = Field(default=1, primary_key=True)
+    last_regular_at: datetime | None = Field(default=None)
+    last_daily_moscow_date: str | None = Field(default=None)

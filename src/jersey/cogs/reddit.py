@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Any, TypeGuard
 
@@ -34,6 +35,8 @@ class RedditCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
         self._poll_lock = asyncio.Lock()
+        self._last_force_at: float | None = None
+        self._force_cooldown_seconds = 60.0
 
     async def cog_load(self) -> None:
         log.info(
@@ -112,13 +115,26 @@ class RedditCog(commands.Cog):
         log.info("[R11] Reddit-парсер завершил операцию %s", operation)
         return result
 
-    async def poll_once(self) -> None:
-        """Run one parser cycle; exposed separately so scheduling can be tested."""
+    async def poll_once(self, *, force: bool = False) -> bool:
+        """Run one parser cycle; force bypasses RSS validators and is rate-limited."""
         if self._poll_lock.locked():
             log.warning("Проверка Reddit пропущена: предыдущий цикл ещё выполняется")
-            return
+            return False
         async with self._poll_lock:
-            log.info("[R04] Начало цикла проверки Reddit")
+            if force:
+                now = time.monotonic()
+                if (
+                    self._last_force_at is not None
+                    and now - self._last_force_at < self._force_cooldown_seconds
+                ):
+                    log.warning("Принудительная проверка Reddit отклонена: действует cooldown")
+                    return False
+                self._last_force_at = now
+
+            log.info(
+                "[R04] Начало %sцикла проверки Reddit",
+                "принудительного " if force else "",
+            )
             async with get_session() as session:
                 feed_rows = (await session.exec(select(RedditFeed))).all()
                 feeds: list[JSONDict] = [
@@ -127,27 +143,31 @@ class RedditCog(commands.Cog):
                         "subreddit": row.subreddit,
                         "channel_id": row.channel_id,
                         "last_post_id": row.last_post_id,
+                        "enabled": row.enabled,
+                        "filter_categories_json": row.filter_categories_json,
+                        "allowed_flairs_json": row.allowed_flairs_json,
                     }
                     for row in feed_rows
+                    if row.enabled
                 ]
             log.info("[R05] Загружено Reddit-лент из базы: %d", len(feeds))
             if not feeds:
-                log.warning("Reddit: нет настроенных лент. Используйте /setup_reddit.")
-                return
+                log.warning("Reddit: нет активных лент. Включите источник в /reddit.")
+                return False
             if not settings.redlisten_key:
                 log.error("Reddit отключён: REDLISTEN_KEY не настроен")
-                return
+                return False
 
             try:
-                result = await self._run_parser("fetch", {"feeds": feeds})
+                result = await self._run_parser("fetch", {"feeds": feeds, "force": force})
             except (TimeoutError, ProcessExecutionError, OSError):
                 log.exception("Не удалось выполнить отдельный Reddit-парсер")
-                return
+                return False
 
             raw_posts = result.get("posts")
             if result.get("schema_version") != 1 or not isinstance(raw_posts, list):
                 log.error("Reddit-парсер вернул неподдерживаемый JSON-контракт")
-                return
+                return False
             log.info("[R12] Парсер вернул записей для публикации: %d", len(raw_posts))
 
             active_feeds: dict[str, JSONDict] = {
@@ -208,6 +228,7 @@ class RedditCog(commands.Cog):
             await self._finish_claims("ack", acknowledged)
             await self._finish_claims("release", released)
             log.info("[R14] Цикл Reddit завершён")
+            return True
 
     @staticmethod
     def _claim_reference(post: JSONDict) -> JSONDict | None:

@@ -33,8 +33,9 @@ class Settings(BaseSettings):
     reddit_state_db: Path = Path("data/reddit_state.sqlite3")
     sentry_dsn: str | None = None
     log_level: str = "INFO"
-    reddit_poll_interval_minutes: int = Field(default=48, ge=1, le=1440)
+    reddit_poll_interval_minutes: int = Field(default=46, ge=1, le=1440)
     reddit_parser_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    game_news_parser_timeout_seconds: int = Field(default=90, ge=5, le=600)
     reddit_feeds_json: str = "[]"
 
     @property

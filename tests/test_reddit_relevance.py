@@ -12,11 +12,12 @@ def entry(
     *,
     author: str = "player123",
     categories: tuple[str, ...] = (),
+    subreddit: str = "example",
 ) -> FeedEntry:
     return FeedEntry(
         id="post-1",
         title=title,
-        url="https://www.reddit.com/r/example/comments/post-1/title/",
+        url=f"https://www.reddit.com/r/{subreddit}/comments/post-1/title/",
         summary=summary,
         author=author,
         published=None,
@@ -172,16 +173,21 @@ def test_generic_announcement_without_game_information_is_rejected() -> None:
     assert not is_relevant(entry("Official announcement: my new coffee machine"))
 
 
-def test_recognised_flair_supports_but_does_not_replace_post_evidence() -> None:
-    result = classify_entry(
-        entry(
-            "A new weapon appears in the latest build files",
-            "The model was added in the current client build.",
-            categories=("Datamine",),
-        )
-    )
-    assert result.relevant
-    assert {"DATAMINE", "GAME_DISCOVERY"} & result.categories
+def test_semantic_classifier_is_independent_of_flair_metadata() -> None:
+    title = "A new weapon appears in the latest build files"
+    summary = "The model was added in the current client build."
+    without_flair = classify_entry(entry(title, summary))
+    with_flair = classify_entry(entry(title, summary, categories=("Datamine",)))
+
+    assert with_flair == without_flair
+
+
+def test_discussion_flair_does_not_change_semantic_classification() -> None:
+    title = "What do you think about this weapon?"
+    without_flair = classify_entry(entry(title))
+    with_flair = classify_entry(entry(title, categories=("Discussion",)))
+
+    assert with_flair == without_flair
 
 
 def test_non_english_game_update_context_is_supported() -> None:
@@ -265,3 +271,39 @@ def test_summary_only_official_known_issue_is_retained() -> None:
 def test_ordinary_player_bug_reports_are_not_automatically_news(title: str) -> None:
     result = classify_entry(entry(title))
     assert not result.relevant
+
+
+@pytest.mark.parametrize(
+    ("subreddit", "title", "category"),
+    [
+        ("DotA2", "New facet revealed for Invoker", "ANNOUNCEMENT"),
+        ("DotA2", "Aghanim's Shard changes announced", "PATCH_NOTES"),
+        ("DotA2", "Roshan pit changes announced", "PATCH_NOTES"),
+        ("DotA2", "Neutral item balance changes announced", "PATCH_NOTES"),
+        ("DotA2", "New talent tree options revealed", "ANNOUNCEMENT"),
+        ("DeadlockTheGame", "New Patron phase revealed", "ANNOUNCEMENT"),
+        ("DeadlockTheGame", "Soul Urn spawn changes announced", "PATCH_NOTES"),
+        ("DeadlockTheGame", "Zipline mechanics reworked", "PATCH_NOTES"),
+        ("DeadlockTheGame", "New Guardian abilities announced", "ANNOUNCEMENT"),
+        ("DeadlockTheGame", "Trooper behavior changes announced", "PATCH_NOTES"),
+        ("WutheringWaves", "New Resonator revealed for version 3.0", "ANNOUNCEMENT"),
+        ("WutheringWaves", "Echo set balance changes announced", "PATCH_NOTES"),
+        ("WutheringWaves", "Tacet Field rewards adjusted", "PATCH_NOTES"),
+        ("WutheringWaves", "New Convene banner announced", "ANNOUNCEMENT"),
+        ("WutheringWaves", "Forte Circuit mechanics revealed", "ANNOUNCEMENT"),
+        ("WutheringWavesLeaks", "Datamine reveals new Resonator kit", "DATAMINE"),
+        ("WutheringWavesLeaks", "Beta build leaks a new Echo set", "LEAK"),
+        ("WutheringWavesLeaks", "Game files reveal upcoming weapon kit", "GAME_DISCOVERY"),
+        ("WutheringWavesLeaks", "Leaked Tacet Field map assets", "LEAK"),
+        ("WutheringWavesLeaks", "Beta files reveal upcoming region", "LEAK"),
+    ],
+)
+def test_subreddit_specific_game_terms_are_classified(
+    subreddit: str,
+    title: str,
+    category: str,
+) -> None:
+    result = classify_entry(entry(title, subreddit=subreddit))
+
+    assert result.relevant
+    assert category in result.categories

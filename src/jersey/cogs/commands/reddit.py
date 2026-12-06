@@ -650,9 +650,9 @@ class RedditDashboardView(discord.ui.View):
         embed = create_embed(
             title="Подтверждение сброса Reddit",
             description=(
-                "This restores recommended category filters and re-enables настроено sources. "
-                "Channel destinations, delivery history, deduplication state and queued posts "
-                "will **not** be deleted."
+                "Будут восстановлены рекомендуемые фильтры категорий и включены отключённые источники. "
+                "Каналы публикаций, история доставки, данные дедупликации и очередь "
+                "**не будут удалены**."
             ),
             guild=interaction.guild,
             bot=self.bot,
@@ -974,7 +974,7 @@ class SourceActionView(discord.ui.View):
             await interaction.response.defer()
             test_embed = create_reddit_embed(
                 {
-                    "title": "Jersey Reddit test delivery",
+                    "title": "Тестовая публикация Jersey Reddit",
                     "summary": (
                         "Это тестовое сообщение. Оно не изменяет RSS-курсор, "
                         "очередь парсера или историю публикаций Reddit."

@@ -157,3 +157,16 @@ def test_ordinary_megathread_question_is_not_automatically_accepted() -> None:
     )
 
     assert select_new_entries([post], None, subreddit="WutheringWavesLeaks") == []
+
+
+
+def test_legacy_allowlist_is_respected_by_parser_until_migrated() -> None:
+    disabled = disabled_flairs_from_json('["News"]', "DotA2")
+
+    assert "news" not in disabled
+    assert "fluff" in disabled
+    assert "discussion" in disabled
+
+
+def test_explicit_empty_denylist_overrides_recommended_defaults() -> None:
+    assert disabled_flairs_from_json('{"disabled":[]}', "DeadlockTheGame") == frozenset()

@@ -12,7 +12,12 @@ from urllib.parse import quote, unquote, urlparse
 import aiohttp
 
 from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
-from jersey.reddit_parser.flair import (\n    disabled_flairs_from_json,\n    extract_flair_tags,\n    normalize_flair,\n    passes_flair_policy,\n)
+from jersey.reddit_parser.flair import (
+    disabled_flairs_from_json,
+    extract_flair_tags,
+    normalize_flair,
+    passes_flair_policy,
+)
 from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
 from jersey.reddit_parser.relevance import is_relevant as is_relevant
 from jersey.reddit_parser.state import RedditStateStore

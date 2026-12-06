@@ -64,7 +64,6 @@ def test_selected_role_id_uses_each_interaction_payload() -> None:
     assert community._selected_role_id({"values": ["not-a-role"]}) is None
 
 
-
 def test_game_role_select_supports_batch_selection_without_immediate_changes() -> None:
     roles = [{"id": 123, "label": "Dota 2"}, {"id": 456, "label": "Deadlock"}]
     view = community.GameRoleView(None, roles)  # type: ignore[arg-type]

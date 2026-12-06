@@ -246,7 +246,7 @@ def test_planner_parser_supports_notes_and_relative_timers() -> None:
     [
         ("daily", datetime(2027, 1, 2, 9, 0)),
         ("weekly", datetime(2027, 1, 8, 9, 0)),
-        ("monthly", datetime(2027, 2, 28, 9, 0)),
+        ("monthly", datetime(2027, 2, 1, 9, 0)),
         ("yearly", datetime(2028, 1, 1, 9, 0)),
     ],
 )

@@ -46,17 +46,6 @@ def _enabled_categories(feed: dict[str, Any]) -> set[str] | None:
     return {str(item) for item in value if isinstance(item, str)}
 
 
-def _passes_category_policy(entry: FeedEntry, enabled_categories: set[str] | None) -> bool:
-    result = classify_entry(entry)
-    if not result.relevant:
-        return False
-    if enabled_categories is None:
-        return True
-    # Critical operational fixes and officially acknowledged service incidents
-    # remain visible even when a user disables ordinary content categories.
-    return bool(result.categories & (enabled_categories | _CRITICAL_CATEGORIES))
-
-
 def _passes_flair_policy(
     entry: FeedEntry,
     disabled_flairs: frozenset[str],

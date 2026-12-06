@@ -8,10 +8,10 @@ from discord.ext import commands
 from jersey.cogs.commands.reddit import (
     CATEGORY_LABELS,
     RECOMMENDED_CATEGORIES,
-    FlairEditorView,
-    FlairSourceSelectView,
     FilterEditorView,
     FilterSourceSelectView,
+    FlairEditorView,
+    FlairSourceSelectView,
     RedditDashboardView,
 )
 from jersey.models import RedditFeed

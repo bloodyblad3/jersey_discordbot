@@ -243,8 +243,6 @@ async def fetch_steam_news(
             item.get("image"),
             item.get("feedimage"),
             item.get("feed_image"),
-            item.get("capsule_image"),
-            item.get("capsule_imagev5"),
         ):
             image_url = _resolve_steam_image(str(candidate or ""), item.get("clanid"))
             if image_url:

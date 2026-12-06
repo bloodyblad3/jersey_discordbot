@@ -13,6 +13,7 @@ from jersey.cogs.commands.reddit import (
     FlairEditorView,
     FlairSourceSelectView,
     RedditDashboardView,
+    _localize_classification_reason,
 )
 from jersey.models import RedditFeed
 
@@ -148,3 +149,18 @@ def test_flair_editor_empty_catalog_remains_usable_and_safe() -> None:
     assert not hasattr(view, "tag_select")
     assert view.make_embed().title == "REDDIT • FLAIR • r/DotA2"
     assert any(getattr(item, "label", None) == "Сохранить" for item in view.children)
+
+
+def test_classifier_diagnostics_are_localized() -> None:
+    assert (
+        _localize_classification_reason("no concrete game-news signals")
+        == "нет конкретных признаков игровой новости"
+    )
+    assert (
+        _localize_classification_reason("flair disabled by this subreddit policy: Meme")
+        == "flair отключён настройками сообщества: Meme"
+    )
+    assert _localize_classification_reason("content type: meme, fan_art") == (
+        "Тип публикации: мем, фан-арт"
+    )
+    assert _localize_classification_reason("title:ANNOUNCEMENT").startswith("Заголовок:")

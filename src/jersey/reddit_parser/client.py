@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote, urlparse
 import aiohttp
 
 from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
-from jersey.reddit_parser.flair import disabled_flairs_from_json, extract_flair_tags, passes_flair_policy
+from jersey.reddit_parser.flair import (\n    disabled_flairs_from_json,\n    extract_flair_tags,\n    normalize_flair,\n    passes_flair_policy,\n)
 from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
 from jersey.reddit_parser.relevance import is_relevant as is_relevant
 from jersey.reddit_parser.state import RedditStateStore
@@ -251,9 +251,7 @@ async def fetch_reddit_posts(
                 if classification.relevant and not allowed:
                     tags = extract_flair_tags(entry.categories)
                     disabled_tags = [
-                        tag for tag in tags
-                        if __import__("jersey.reddit_parser.flair", fromlist=["normalize_flair"])
-                        .normalize_flair(tag) in disabled_flairs
+                        tag for tag in tags if normalize_flair(tag) in disabled_flairs
                     ]
                     if disabled_tags:
                         reason = f"flair disabled by this subreddit policy: {', '.join(disabled_tags)}"

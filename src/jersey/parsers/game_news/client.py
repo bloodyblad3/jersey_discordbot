@@ -5,6 +5,7 @@ import html
 import logging
 import os
 import re
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -14,6 +15,7 @@ import aiohttp
 log = logging.getLogger(__name__)
 STEAM_NEWS_URL = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/"
 EPIC_NEWS_URL = "https://www.fortnite.com/news.data"
+DEFAULT_EPIC_RSS_URL = "https://rsshub.app/fortnite/news/lang={locale}"
 DEFAULT_EPIC_LOCALE = "en-US"
 
 
@@ -426,6 +428,103 @@ def _decode_fortnite_data(payload: object) -> object:
     return resolve(0)
 
 
+def _xml_local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].casefold()
+
+
+def _parse_epic_rss(payload: bytes | str, locale: str, count: int) -> list[dict[str, Any]]:
+    """Normalize the RSSHub Fortnite feed into the shared Game News contract."""
+    root = ET.fromstring(payload)
+    items = [element for element in root.iter() if _xml_local_name(element.tag) in {"item", "entry"}]
+    articles: list[dict[str, Any]] = []
+    for item in items[: max(0, count)]:
+        fields: dict[str, list[ET.Element]] = {}
+        for child in item:
+            fields.setdefault(_xml_local_name(child.tag), []).append(child)
+
+        def field_text(*names: str) -> str:
+            for name in names:
+                for element in fields.get(name.casefold(), []):
+                    value = "".join(element.itertext()).strip()
+                    if value:
+                        return value
+            return ""
+
+        link = field_text("link")
+        if not link:
+            for element in fields.get("link", []):
+                link = str(element.attrib.get("href") or "").strip()
+                if link:
+                    break
+        if not link:
+            continue
+
+        image_url = None
+        for name in ("enclosure", "content", "thumbnail"):
+            for element in fields.get(name, []):
+                candidate = element.attrib.get("url") or element.attrib.get("href")
+                image_url = _valid_http_url(candidate)
+                if image_url:
+                    break
+            if image_url:
+                break
+
+        description = field_text("description", "encoded", "summary", "content")
+        if not image_url:
+            image_url = extract_steam_image(description)
+
+        tags = [
+            {"label": "".join(element.itertext()).strip()}
+            for element in fields.get("category", [])
+            if "".join(element.itertext()).strip()
+        ]
+        path = urlsplit(link).path
+        post = {
+            "title": field_text("title"),
+            "slug": path,
+            "link": link,
+            "url": link,
+            "description": description,
+            "publishedDate": field_text("pubdate", "published", "updated", "date"),
+            "tags": tags,
+            "imgSrc": image_url,
+        }
+        article = normalize_epic_post(post, locale)
+        if article is None:
+            continue
+        guid = field_text("guid", "id")
+        if guid:
+            article["id"] = f"epic:{guid}"
+        articles.append(article)
+    return articles
+
+
+async def _fetch_epic_rss(
+    session: aiohttp.ClientSession,
+    *,
+    locale: str,
+    count: int,
+) -> list[dict[str, Any]]:
+    configured_url = os.getenv("FORTNITE_NEWS_RSS_URL", "").strip()
+    feed_url = (
+        configured_url.replace("{locale}", locale)
+        if configured_url
+        else DEFAULT_EPIC_RSS_URL.format(locale=locale)
+    )
+    headers = {
+        "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml",
+        "User-Agent": "JerseyGameNews/1.0 (+https://github.com/bloodyblad3/jersey_discordbot)",
+    }
+    async with session.get(feed_url, headers=headers) as response:
+        response.raise_for_status()
+        payload = await response.text(errors="replace")
+    articles = _parse_epic_rss(payload, locale, count)
+    if not articles:
+        raise ValueError("Fortnite RSS fallback returned no parseable articles")
+    log.info("Fortnite RSS fallback fetched: locale=%s articles=%d", locale, len(articles))
+    return articles
+
+
 async def fetch_epic_news(
     session: aiohttp.ClientSession,
     *,
@@ -447,10 +546,17 @@ async def fetch_epic_news(
             "+https://github.com/bloodyblad3/jersey_discordbot)"
         ),
     }
-    async with session.get(EPIC_NEWS_URL, params=params, headers=headers) as response:
-        response.raise_for_status()
-        payload = await response.json(content_type=None)
-    decoded = _decode_fortnite_data(payload)
+    try:
+        async with session.get(EPIC_NEWS_URL, params=params, headers=headers) as response:
+            response.raise_for_status()
+            payload = await response.json(content_type=None)
+        decoded = _decode_fortnite_data(payload)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as error:
+        log.warning(
+            "Fortnite website endpoint unavailable (%s); trying RSS fallback",
+            error,
+        )
+        return await _fetch_epic_rss(session, locale=locale, count=count)
     if not isinstance(decoded, dict):
         raise ValueError("Fortnite page-data root is not an object")
     route = decoded.get("routes/news._index")

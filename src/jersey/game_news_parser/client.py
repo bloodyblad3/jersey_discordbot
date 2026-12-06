@@ -238,7 +238,9 @@ async def fetch_steam_news(
         if image_url:
             log.debug("Steam news image found: app_id=%s news_id=%s", app_id, news_id)
         else:
-            log.debug("Steam news has no image in API payload: app_id=%s news_id=%s", app_id, news_id)
+            log.debug(
+                "Steam news has no image in API payload: app_id=%s news_id=%s", app_id, news_id
+            )
         result.append(
             {
                 "id": news_id,

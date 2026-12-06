@@ -162,7 +162,6 @@ def test_game_news_embed_keeps_valid_steam_url() -> None:
     assert embed.url == "https://store.steampowered.com/news/app/570/view/123"
 
 
-
 def test_game_news_embed_uses_game_art_and_announcement_image() -> None:
     embed = create_game_news_embed(
         {

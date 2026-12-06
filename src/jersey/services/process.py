@@ -3,11 +3,29 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import sys
+from pathlib import Path
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 log = logging.getLogger(__name__)
+
+
+def build_child_process_environment(
+    overrides: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Build a child environment while preserving the complete parent environment."""
+    env = os.environ.copy()
+    source_path = str(Path(__file__).resolve().parents[2])
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = os.pathsep.join(
+        part for part in (source_path, existing_pythonpath) if part
+    )
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    if overrides:
+        env.update({key: str(value) for key, value in overrides.items()})
+    return env
 
 
 class ProcessExecutionError(RuntimeError):

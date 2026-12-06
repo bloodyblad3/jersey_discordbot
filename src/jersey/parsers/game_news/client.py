@@ -289,7 +289,6 @@ async def fetch_steam_news(
 
 
 
-
 def _first_text(item: dict[str, Any], *keys: str) -> str:
     for key in keys:
         value = item.get(key)
@@ -336,7 +335,9 @@ def _epic_content(item: dict[str, Any]) -> str:
     return clean_steam_content(value, limit=3000) if value else ""
 
 
-def normalize_epic_post(item: dict[str, Any], locale: str = DEFAULT_EPIC_LOCALE) -> dict[str, Any] | None:
+def normalize_epic_post(
+    item: dict[str, Any], locale: str = DEFAULT_EPIC_LOCALE
+) -> dict[str, Any] | None:
     """Normalize an Epic Fortnite blog item to the common Game News contract."""
     title = _first_text(item, "title", "headline")
     slug = _first_text(item, "slug", "id", "urlPattern", "url")
@@ -358,7 +359,8 @@ def normalize_epic_post(item: dict[str, Any], locale: str = DEFAULT_EPIC_LOCALE)
     if isinstance(category_value, list):
         category = ", ".join(
             str(entry.get("name") or entry.get("title") or "")
-            if isinstance(entry, dict) else str(entry)
+            if isinstance(entry, dict)
+            else str(entry)
             for entry in category_value
         )
     elif isinstance(category_value, dict):
@@ -413,15 +415,15 @@ async def fetch_epic_news(
 
 async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Fetch providers independently; one provider failure never blocks another."""
-    steam_ids = sorted({
-        int(source["app_id"])
-        for source in sources
-        if str(source.get("provider", "steam")).casefold() == "steam"
-        and int(source.get("app_id", 0)) > 0
-    })
-    epic_enabled = any(
-        str(source.get("provider", "")).casefold() == "epic" for source in sources
+    steam_ids = sorted(
+        {
+            int(source["app_id"])
+            for source in sources
+            if str(source.get("provider", "steam")).casefold() == "steam"
+            and int(source.get("app_id", 0)) > 0
+        }
     )
+    epic_enabled = any(str(source.get("provider", "")).casefold() == "epic" for source in sources)
     epic_locale = os.getenv("FORTNITE_NEWS_LOCALE", DEFAULT_EPIC_LOCALE).strip()
     if not epic_locale or len(epic_locale) > 16:
         epic_locale = DEFAULT_EPIC_LOCALE

@@ -72,6 +72,7 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
         "last_attempt": None,
         "last_success": None,
         "last_error": None,
+        "monthly_usage": 0,
         "queue": {},
         "stats": {"accepted": 0, "rejected": 0},
         "stats_by_period": {},
@@ -89,6 +90,12 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
                 "SELECT last_attempt_at, last_success_at, last_error "
                 "FROM reddit_fetch_status WHERE id = 1"
             ).fetchone()
+            month = datetime.now(UTC).strftime("%Y-%m")
+            usage = connection.execute(
+                "SELECT request_count FROM reddit_monthly_usage WHERE month = ?",
+                (month,),
+            ).fetchone()
+            empty["monthly_usage"] = int(usage["request_count"]) if usage else 0
             queue_rows = connection.execute(
                 "SELECT status, COUNT(*) AS count FROM reddit_post_queue "
                 "WHERE feed_key LIKE ? GROUP BY status",
@@ -272,6 +279,12 @@ def _dashboard_embed(
         embed.add_field(
             name="RSS credential",
             value="Configured" if settings.redlisten_key else "Missing",
+            inline=True,
+        )
+        monthly_usage = int(snapshot.get("monthly_usage", 0))
+        embed.add_field(
+            name="Redlisten monthly requests",
+            value=f"`{monthly_usage}/950` • remaining `{max(0, 950 - monthly_usage)}`",
             inline=True,
         )
         if snapshot.get("last_error"):

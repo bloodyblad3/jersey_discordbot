@@ -542,10 +542,9 @@ def _reject(reason: str) -> Relevance:
 
 
 def classify_entry(entry: FeedEntryLike) -> Relevance:
-    """Classify an RSS entry from its title, summary, author, flair and subreddit context."""
+    """Classify content from its title, summary, author and subreddit context only."""
     title = entry.title or ""
     summary = entry.summary or ""
-    categories_text = " ".join(entry.categories)
     author = entry.author or ""
     searchable = f"{title}\n{summary}"
     title_hits = _matched_categories(title)
@@ -630,22 +629,6 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     ):
         category_hits.add("PATCH_NOTES")
 
-    # RSS categories may be Reddit flairs, subreddit labels or feed metadata.
-    # Treat a known flair as supporting evidence only when the post body also
-    # describes a concrete game change or discovery.
-    if content_object and news_action:
-        flair = categories_text.casefold()
-        if re.search(r"\b(datamine|data mine)\b", flair):
-            category_hits.add("DATAMINE")
-        if re.search(r"\bleak(?:s|ed)?\b", flair):
-            category_hits.add("LEAK")
-        if re.search(r"\b(announcement|official news)\b", flair):
-            category_hits.add("ANNOUNCEMENT")
-        if re.search(r"\b(patch notes|balance changes)\b", flair):
-            category_hits.add("PATCH_NOTES")
-        if re.search(r"\b(game update|updates?)\b", flair):
-            category_hits.add("UPDATE")
-
     # Serious, reproducible bugs and exploits are actionable discoveries even
     # when a post does not describe a shipped fix yet.
     if (
@@ -689,9 +672,9 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     if _QUESTION_ONLY.search(title) and not category_hits:
         return _reject("question without concrete news evidence")
 
-    speculative = bool(
-        _DISCUSSION_LABEL.search(f"{title} {categories_text}") or _UNVERIFIED_LANGUAGE.search(title)
-    )
+    # Flair is intentionally excluded here; discussion/speculation labels are
+    # handled by the independent flair filter, not by semantic classification.
+    speculative = bool(_UNVERIFIED_LANGUAGE.search(title))
     # Discussion/speculation labels are deliberately not hard exclusions.
     # They are rejected only when the post itself supplies no factual evidence.
     if speculative and not summary_hits and not (category_hits & _HARD_EVIDENCE):

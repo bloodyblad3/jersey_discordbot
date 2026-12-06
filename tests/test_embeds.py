@@ -192,7 +192,6 @@ def test_game_news_embed_uses_announcement_art_as_hero_without_game_thumbnail() 
 
 
 
-
 def test_wuthering_waves_news_uses_official_game_header_not_article_art() -> None:
     embed = create_game_news_embed(
         {

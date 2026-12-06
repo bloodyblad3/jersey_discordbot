@@ -48,19 +48,21 @@ def _valid_http_url(value: object) -> str | None:
 
 
 def _resolve_steam_image(value: str, clan_id: object = None) -> str | None:
-    image = html.unescape(value).strip().strip("\"'")
-    if image.startswith("{STEAM_CLAN_LOC_IMAGE}"):
-        path = image.split("}", 1)[1].lstrip("/")
-        clan_id_text = str(clan_id or "")
-        if not path or not clan_id_text.isdigit():
-            return None
-        image = f"https://clan.akamai.steamstatic.com/images/{int(clan_id_text)}/{path}"
-    elif image.startswith("{STEAM_CLAN_IMAGE}"):
-        path = image.split("}", 1)[1].lstrip("/")
-        if not path:
-            return None
-        image = f"https://clan.akamai.steamstatic.com/images/{path}"
-    elif image.startswith("//"):
+    image = html.unescape(value).strip().strip("\\"'")
+    for macro in ("{STEAM_CLAN_LOC_IMAGE}", "{STEAM_CLAN_IMAGE}"):
+        if image.startswith(macro):
+            path = image.split("}", 1)[1].lstrip("/")
+            if not path:
+                return None
+            first_segment = path.split("/", 1)[0]
+            if not first_segment.isdigit():
+                clan_id_text = str(clan_id or "")
+                if not clan_id_text.isdigit():
+                    return None
+                path = f"{int(clan_id_text)}/{path}"
+            image = f"https://clan.akamai.steamstatic.com/images/{path}"
+            break
+    if image.startswith("//"):
         image = f"https:{image}"
     return _valid_http_url(image)
 
@@ -194,6 +196,13 @@ async def fetch_steam_news(
             published_at = int(item.get("date") or 0)
         except (TypeError, ValueError):
             published_at = 0
+        image_url = extract_steam_image(item.get("contents"), item.get("clanid"))
+        if not image_url:
+            image_url = _resolve_steam_image(str(item.get("preview") or ""), item.get("clanid"))
+        if image_url:
+            log.debug("Steam news image found: app_id=%s news_id=%s", app_id, news_id)
+        else:
+            log.debug("Steam news has no image in API payload: app_id=%s news_id=%s", app_id, news_id)
         result.append(
             {
                 "id": news_id,
@@ -201,7 +210,7 @@ async def fetch_steam_news(
                 "title": title[:256],
                 "url": url,
                 "content": clean_steam_content(item.get("contents")),
-                "image_url": extract_steam_image(item.get("contents"), item.get("clanid")),
+                "image_url": image_url,
                 "author": str(item.get("author") or "Steam"),
                 "published_at": published_at,
                 "feed_label": str(item.get("feedlabel") or item.get("feedname") or "News"),

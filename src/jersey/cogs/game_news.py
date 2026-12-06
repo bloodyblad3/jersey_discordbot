@@ -79,12 +79,23 @@ class GameNewsCog(commands.Cog):
 
     def _parser_environment(self) -> dict[str, str]:
         keys = (
-            "PATH", "PYTHONHOME", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
-            "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR",
+            "PATH",
+            "PYTHONHOME",
+            "SYSTEMROOT",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "LANG",
+            "LC_ALL",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
         )
         env = {key: os.environ[key] for key in keys if key in os.environ}
         src_path = str(Path(__file__).resolve().parents[2])
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [src_path, os.environ.get("PYTHONPATH", "")]))
+        env["PYTHONPATH"] = os.pathsep.join(
+            filter(None, [src_path, os.environ.get("PYTHONPATH", "")])
+        )
         env["PYTHONIOENCODING"] = "utf-8"
         env["LOG_LEVEL"] = settings.log_level
         return env
@@ -191,7 +202,10 @@ class GameNewsCog(commands.Cog):
                     if created_at.tzinfo is None:
                         created_at = created_at.replace(tzinfo=UTC)
                     # A newly added source starts from now; old Steam history is not spammed.
-                    if not isinstance(published_at, int) or published_at < int(created_at.timestamp()) - 120:
+                    if (
+                        not isinstance(published_at, int)
+                        or published_at < int(created_at.timestamp()) - 120
+                    ):
                         continue
                     if await self._deliver(source, article):
                         published += 1
@@ -347,7 +361,9 @@ class GameNewsCog(commands.Cog):
         embed.set_footer(text="Jersey • Systems")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @news_group.command(name="list", description="Показать настроенные источники официальных новостей")
+    @news_group.command(
+        name="list", description="Показать настроенные источники официальных новостей"
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(is_guild_admin)
@@ -395,7 +411,12 @@ class GameNewsCog(commands.Cog):
             source = await session.get(GameNewsSource, int(source_id))
             if source is None or source.guild_id != interaction.guild.id:
                 await interaction.response.send_message(
-                    embed=create_embed("ИСТОЧНИК НЕ НАЙДЕН", "Проверьте ID через `/news list`.", interaction.guild, bot=self.bot),
+                    embed=create_embed(
+                        "ИСТОЧНИК НЕ НАЙДЕН",
+                        "Проверьте ID через `/news list`.",
+                        interaction.guild,
+                        bot=self.bot,
+                    ),
                     ephemeral=True,
                 )
                 return
@@ -403,7 +424,12 @@ class GameNewsCog(commands.Cog):
             await session.delete(source)
             await session.commit()
         await interaction.response.send_message(
-            embed=create_embed("GAME NEWS • ИСТОЧНИК УДАЛЁН", f"Источник **{name}** удалён вместе с историей его доставок.", interaction.guild, bot=self.bot),
+            embed=create_embed(
+                "GAME NEWS • ИСТОЧНИК УДАЛЁН",
+                f"Источник **{name}** удалён вместе с историей его доставок.",
+                interaction.guild,
+                bot=self.bot,
+            ),
             ephemeral=True,
         )
 
@@ -484,7 +510,9 @@ class GameNewsCog(commands.Cog):
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @news_group.command(name="force", description="Немедленно проверить официальные игровые новости")
+    @news_group.command(
+        name="force", description="Немедленно проверить официальные игровые новости"
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(is_guild_admin)

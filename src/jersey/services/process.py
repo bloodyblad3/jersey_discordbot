@@ -17,6 +17,10 @@ def build_child_process_environment(
 ) -> dict[str, str]:
     """Build a child environment while preserving the complete parent environment."""
     env = os.environ.copy()
+    # Keep hosting/runtime paths and certificates, but never expose application
+    # credentials or the main database URL to isolated parser subprocesses.
+    for secret_name in ("DISCORD_TOKEN", "DATABASE_URL", "SENTRY_DSN"):
+        env.pop(secret_name, None)
     source_path = str(Path(__file__).resolve().parents[2])
     existing_pythonpath = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = os.pathsep.join(part for part in (source_path, existing_pythonpath) if part)

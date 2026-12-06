@@ -66,6 +66,8 @@ def test_reminder_group_exposes_create_list_and_cancel() -> None:
         "cancel",
         "panel",
         "planner_cancel",
+        "planner_edit",
+        "planner_delete",
     }
 
 

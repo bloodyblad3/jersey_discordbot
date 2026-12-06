@@ -13,7 +13,7 @@ import aiohttp
 
 log = logging.getLogger(__name__)
 STEAM_NEWS_URL = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/"
-EPIC_NEWS_URL = "https://www.epicgames.com/fortnite/api/blog/getPosts"
+EPIC_NEWS_URL = "https://www.fortnite.com/news.data"
 DEFAULT_EPIC_LOCALE = "en-US"
 
 
@@ -318,7 +318,7 @@ def _epic_timestamp(value: object) -> int:
 
 
 def _epic_image(item: dict[str, Any]) -> str | None:
-    for key in ("shareImage", "image", "imageUrl", "thumbnail", "featuredImage", "heroImage"):
+    for key in ("shareImage", "image", "imageUrl", "imgSrc", "thumbnail", "featuredImage", "heroImage"):
         value = item.get(key)
         if isinstance(value, dict):
             value = value.get("url") or value.get("src")
@@ -338,8 +338,8 @@ def normalize_epic_post(
     item: dict[str, Any], locale: str = DEFAULT_EPIC_LOCALE
 ) -> dict[str, Any] | None:
     """Normalize an Epic Fortnite blog item to the common Game News contract."""
-    title = _first_text(item, "title", "headline")
-    slug = _first_text(item, "slug", "id", "urlPattern", "url")
+    title = _first_text(item, "title", "headline", "heading")
+    slug = _first_text(item, "slug", "id", "urlPattern", "link", "url")
     if not title or not slug:
         return None
     raw_url = _first_text(item, "url", "link", "articleUrl", "urlPattern")
@@ -352,9 +352,9 @@ def normalize_epic_post(
             slug_path = f"news/{slug_path}"
         url = f"https://www.fortnite.com/{slug_path}"
     published_at = _epic_timestamp(
-        item.get("date") or item.get("publishedAt") or item.get("createdAt")
+        item.get("date") or item.get("publishedAt") or item.get("publishedDate") or item.get("createdAt")
     )
-    category_value = item.get("categories") or item.get("category") or []
+    category_value = item.get("categories") or item.get("category") or item.get("tags") or []
     if isinstance(category_value, list):
         category = ", ".join(
             str(entry.get("name") or entry.get("title") or "")
@@ -381,36 +381,99 @@ def normalize_epic_post(
     }
 
 
+def _decode_fortnite_data(payload: object) -> object:
+    """Decode Fortnite's indexed SvelteKit page-data payload."""
+    if not isinstance(payload, list):
+        raise ValueError("Fortnite page-data response is not an indexed array")
+    values = payload
+
+    def resolve(index: object, depth: int = 0) -> object:
+        if depth > 100 or not isinstance(index, int) or isinstance(index, bool):
+            raise ValueError("Fortnite page-data contains an invalid reference")
+        if index < 0:
+            return None
+        if index >= len(values):
+            raise ValueError("Fortnite page-data contains an out-of-range reference")
+        value = values[index]
+        if isinstance(value, list):
+            return [resolve(entry, depth + 1) for entry in value]
+        if isinstance(value, dict):
+            decoded: dict[str, object] = {}
+            for key, child_index in value.items():
+                if not isinstance(key, str) or not key.startswith("_") or not key[1:].isdigit():
+                    raise ValueError("Fortnite page-data contains an invalid object key")
+                key_index = int(key[1:])
+                if key_index >= len(values) or not isinstance(values[key_index], str):
+                    raise ValueError("Fortnite page-data contains an invalid object key reference")
+                decoded[values[key_index]] = resolve(child_index, depth + 1)
+            return decoded
+        return value
+
+    return resolve(0)
+
+
 async def fetch_epic_news(
     session: aiohttp.ClientSession,
     *,
     locale: str = DEFAULT_EPIC_LOCALE,
     count: int = 50,
 ) -> list[dict[str, Any]]:
-    params = {
-        "category": "",
-        "postsPerPage": count,
-        "offset": 0,
-        "locale": locale,
-        "rootPageSlug": "blog",
+    """Fetch Fortnite's public news listing through its page-data endpoint.
+
+    The former /fortnite/api/blog/getPosts endpoint is blocked with HTTP 403
+    for ordinary server-side clients. The public /news.data route is the same
+    data source used by the Fortnite News website.
+    """
+    params = {"lang": locale}
+    headers = {
+        "Accept": "application/json",
+        "Referer": f"https://www.fortnite.com/news?lang={locale}",
+        "User-Agent": (
+            "Mozilla/5.0 (compatible; JerseyGameNews/1.0; "
+            "+https://github.com/bloodyblad3/jersey_discordbot)"
+        ),
     }
-    async with session.get(EPIC_NEWS_URL, params=params) as response:
+    async with session.get(EPIC_NEWS_URL, params=params, headers=headers) as response:
         response.raise_for_status()
         payload = await response.json(content_type=None)
-    if not isinstance(payload, dict):
-        raise ValueError("Epic Games blog endpoint returned a non-object payload")
-    raw_items = payload.get("blogList") or payload.get("posts") or payload.get("items") or []
-    if not isinstance(raw_items, list):
-        raise ValueError("Epic Games blog endpoint returned an invalid post list")
-    articles = [
-        normalized
-        for item in raw_items
-        if isinstance(item, dict)
-        if (normalized := normalize_epic_post(item, locale)) is not None
-    ]
+    decoded = _decode_fortnite_data(payload)
+    if not isinstance(decoded, dict):
+        raise ValueError("Fortnite page-data root is not an object")
+    route = decoded.get("routes/news._index")
+    if not isinstance(route, dict):
+        raise ValueError("Fortnite page-data is missing the news index route")
+    page = route.get("data")
+    if not isinstance(page, dict):
+        raise ValueError("Fortnite page-data is missing the news index payload")
+
+    listing: list[dict[str, Any]] = []
+    hero = page.get("heroNewsItem")
+    if isinstance(hero, dict):
+        listing.append(hero)
+    recent = page.get("recentNewsItems")
+    if isinstance(recent, dict):
+        items = recent.get("newsItems")
+        if isinstance(items, list):
+            listing.extend(item for item in items if isinstance(item, dict))
+
+    # Keep the site's own ordering (featured item first), and avoid duplicate
+    # article links that can occur between the hero and recent-news collections.
+    articles: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in listing:
+        link = _first_text(item, "link", "url")
+        if not link:
+            continue
+        article = normalize_epic_post(item, locale)
+        if article is None or article["url"] in seen:
+            continue
+        seen.add(article["url"])
+        articles.append(article)
+        if len(articles) >= count:
+            break
+
     log.info("Epic Games news fetched: locale=%s articles=%d", locale, len(articles))
     return articles
-
 
 async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Fetch providers independently; one provider failure never blocks another."""

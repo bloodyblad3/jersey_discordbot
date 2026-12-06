@@ -144,7 +144,7 @@ def clean_steam_content(value: object, limit: int = 3000) -> str:
         text = "".join(parser.parts)
     except Exception:
         text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
-    text = html.unescape(text).replace("\r", "")
+    text = html.unescape(text).replace("\r", "").replace("\xa0", " ")
     lines = [re.sub(r"[ \t]+", " ", line).strip(" |") for line in text.splitlines()]
     result = "\n".join(line for line in lines if line).strip()
     result = re.sub(r"\n{3,}", "\n\n", result)

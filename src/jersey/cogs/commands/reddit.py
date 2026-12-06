@@ -795,7 +795,7 @@ class RedditDashboardView(discord.ui.View):
 
 
 class ResetConfigurationView(discord.ui.View):
-    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️", row=1)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "overview")
 
@@ -1560,6 +1560,7 @@ class FlairEditorView(discord.ui.View):
         enable = discord.ui.Button(
             label="Включить все",
             style=discord.ButtonStyle.success,
+            emoji="✅",
             row=2,
             disabled=not self.tags,
         )
@@ -1568,6 +1569,7 @@ class FlairEditorView(discord.ui.View):
         disable = discord.ui.Button(
             label="Отключить все",
             style=discord.ButtonStyle.danger,
+            emoji="⛔",
             row=2,
             disabled=not self.tags,
         )
@@ -1591,6 +1593,7 @@ class FlairEditorView(discord.ui.View):
         defaults = discord.ui.Button(
             label="По умолчанию",
             style=discord.ButtonStyle.secondary,
+            emoji="♻️",
             row=4,
         )
         defaults.callback = self._reset_defaults
@@ -1599,6 +1602,7 @@ class FlairEditorView(discord.ui.View):
         back = discord.ui.Button(
             label="К сообществам",
             style=discord.ButtonStyle.secondary,
+            emoji="📚",
             row=4,
         )
         back.callback = self._back

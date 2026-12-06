@@ -985,6 +985,8 @@ class GameNewsDestinationView(GameNewsView):
         self.guild_id = guild_id
         self.game = game
         self.app_id = app_id
+        self.selected_channel_id: int | None = None
+        self.selected_role_id: int | None = None
         self.channel_select = discord.ui.ChannelSelect(
             channel_types=[discord.ChannelType.text],
             placeholder="Канал для новостей",
@@ -998,8 +1000,20 @@ class GameNewsDestinationView(GameNewsView):
             max_values=1,
             row=1,
         )
+        self.channel_select.callback = self._select_channel
+        self.role_select.callback = self._select_role
         self.add_item(self.channel_select)
         self.add_item(self.role_select)
+
+    async def _select_channel(self, interaction: discord.Interaction) -> None:
+        values = self.channel_select.values
+        self.selected_channel_id = values[0].id if values else None
+        await interaction.response.defer()
+
+    async def _select_role(self, interaction: discord.Interaction) -> None:
+        values = self.role_select.values
+        self.selected_role_id = values[0].id if values else None
+        await interaction.response.defer()
 
     @discord.ui.button(label="Сохранить источник", style=discord.ButtonStyle.success, row=2)
     async def save(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -1017,23 +1031,38 @@ class GameNewsDestinationView(GameNewsView):
                 ephemeral=True,
             )
             return
-        if not self.channel_select.values:
+        if self.selected_channel_id is None:
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Сначала выберите канал.",
+                    description="Сначала выберите канал новостей в списке выше.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
             )
             return
-        channel = self.channel_select.values[0]
-        role = self.role_select.values[0] if self.role_select.values else None
+        channel = interaction.guild.get_channel(self.selected_channel_id)
+        if channel is None:
+            try:
+                channel = await interaction.guild.fetch_channel(self.selected_channel_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
         if not isinstance(channel, discord.TextChannel):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Выберите текстовый канал этого сервера.",
+                    description="Выбранный канал недоступен или не является текстовым каналом этого сервера. Выберите его заново.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
+            return
+        role = interaction.guild.get_role(self.selected_role_id) if self.selected_role_id else None
+        if self.selected_role_id is not None and role is None:
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Выбранная роль больше недоступна. Выберите её заново или оставьте поле пустым.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
@@ -1098,6 +1127,8 @@ class GameNewsEditDestinationView(GameNewsView):
         self.cog = cog
         self.guild_id = guild_id
         self.source_id = source_id
+        self.selected_channel_id: int | None = None
+        self.selected_role_id: int | None = None
         self.channel_select = discord.ui.ChannelSelect(
             channel_types=[discord.ChannelType.text],
             placeholder="Новый канал публикаций",
@@ -1111,8 +1142,20 @@ class GameNewsEditDestinationView(GameNewsView):
             max_values=1,
             row=1,
         )
+        self.channel_select.callback = self._select_channel
+        self.role_select.callback = self._select_role
         self.add_item(self.channel_select)
         self.add_item(self.role_select)
+
+    async def _select_channel(self, interaction: discord.Interaction) -> None:
+        values = self.channel_select.values
+        self.selected_channel_id = values[0].id if values else None
+        await interaction.response.defer()
+
+    async def _select_role(self, interaction: discord.Interaction) -> None:
+        values = self.role_select.values
+        self.selected_role_id = values[0].id if values else None
+        await interaction.response.defer()
 
     @discord.ui.button(label="Сохранить", style=discord.ButtonStyle.success, row=2)
     async def save(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -1130,23 +1173,38 @@ class GameNewsEditDestinationView(GameNewsView):
                 ephemeral=True,
             )
             return
-        if not self.channel_select.values:
+        if self.selected_channel_id is None:
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Выберите новый текстовый канал.",
+                    description="Сначала выберите канал новостей в списке выше.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
             )
             return
-        channel = self.channel_select.values[0]
-        role = self.role_select.values[0] if self.role_select.values else None
+        channel = interaction.guild.get_channel(self.selected_channel_id)
+        if channel is None:
+            try:
+                channel = await interaction.guild.fetch_channel(self.selected_channel_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
         if not isinstance(channel, discord.TextChannel):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
-                    description="Выберите текстовый канал этого сервера.",
+                    description="Выбранный канал недоступен или не является текстовым каналом этого сервера. Выберите его заново.",
+                    guild=interaction.guild,
+                ),
+                ephemeral=True,
+            )
+            return
+        role = interaction.guild.get_role(self.selected_role_id) if self.selected_role_id else None
+        if self.selected_role_id is not None and role is None:
+            await interaction.response.send_message(
+                embed=create_embed(
+                    title="⚠️ Требуется действие",
+                    description="Выбранная роль больше недоступна. Выберите её заново или оставьте поле пустым.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,

@@ -12,6 +12,7 @@ from urllib.parse import quote, unquote, urlparse
 import aiohttp
 
 from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
+from jersey.reddit_parser.flair import disabled_flairs_from_json, extract_flair_tags, passes_flair_policy
 from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
 from jersey.reddit_parser.relevance import is_relevant as is_relevant
 from jersey.reddit_parser.state import RedditStateStore
@@ -55,14 +56,19 @@ def select_new_entries(
     entries: list[FeedEntry],
     cursor: str | None,
     enabled_categories: set[str] | None = None,
+    flair_policy_json: str | None = None,
 ) -> list[FeedEntry]:
-    """Select relevant posts newer than the cursor and allowed by this feed's policy."""
+    """Select new posts that pass relevance, category and explicit flair policies."""
     boundary = next(
         (index for index, entry in enumerate(entries) if cursor and entry.id == cursor),
         len(entries),
     )
+    disabled_flairs = disabled_flairs_from_json(flair_policy_json)
     return [
-        entry for entry in entries[:boundary] if _passes_category_policy(entry, enabled_categories)
+        entry
+        for entry in entries[:boundary]
+        if _passes_category_policy(entry, enabled_categories)
+        and passes_flair_policy(extract_flair_tags(entry.categories), disabled_flairs)
     ]
 
 
@@ -218,6 +224,10 @@ async def fetch_reddit_posts(
             feed_key = _feed_key(feed)
             cursor = store.get_cursor(feed_key)
             enabled_categories = _enabled_categories(feed)
+            flair_policy_json = feed.get("allowed_flairs_json")
+            disabled_flairs = disabled_flairs_from_json(
+                str(flair_policy_json) if flair_policy_json is not None else None
+            )
             boundary = next(
                 (
                     index
@@ -227,7 +237,10 @@ async def fetch_reddit_posts(
                 len(community_entries),
             )
             new_entry_ids = {entry.id for entry in community_entries[:boundary]}
-            selected = select_new_entries(community_entries, cursor, enabled_categories)
+            selected = select_new_entries(
+                community_entries, cursor, enabled_categories,
+                str(flair_policy_json) if flair_policy_json is not None else None,
+            )
             selected_ids = {entry.id for entry in selected}
             total_new += len(selected)
             for entry, classification in zip(community_entries, classifications, strict=True):
@@ -236,7 +249,16 @@ async def fetch_reddit_posts(
                 allowed = entry.id in selected_ids
                 reason = classification.reason
                 if classification.relevant and not allowed:
-                    reason = "filtered by this subreddit category policy"
+                    tags = extract_flair_tags(entry.categories)
+                    disabled_tags = [
+                        tag for tag in tags
+                        if __import__("jersey.reddit_parser.flair", fromlist=["normalize_flair"])
+                        .normalize_flair(tag) in disabled_flairs
+                    ]
+                    if disabled_tags:
+                        reason = f"flair disabled by this subreddit policy: {', '.join(disabled_tags)}"
+                    else:
+                        reason = "filtered by this subreddit category policy"
                 store.record_classification(
                     feed_key=feed_key,
                     post_id=entry.id,

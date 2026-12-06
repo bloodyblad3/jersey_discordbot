@@ -131,26 +131,35 @@ def create_game_news_embed(
     content = str(article.get("content") or "").strip()
     if len(content) > 4096:
         content = content[:4093].rsplit(" ", 1)[0] + "…"
+    app_id = article.get("app_id")
+    game_art = (
+        f"https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/header.jpg"
+        if isinstance(app_id, int) and app_id > 0
+        else None
+    )
     embed = create_embed(
         title=title,
-        description=content or "Откройте оригинальную публикацию, чтобы прочитать подробности.",
+        description=content or "В оригинальной публикации доступны подробности.",
         guild=guild,
         url=_valid_http_url(article.get("url")),
         bot=bot,
         footer_text=f"{NEWS_FOOTER} • {game[:50]}",
+        thumbnail_url=game_art,
     )
-    embed.set_author(name="STEAM • OFFICIAL NEWS")
+    embed.set_author(name=f"{game[:80].upper()}  •  STEAM NEWS")
+    image_url = _valid_http_url(article.get("image_url"))
+    if image_url:
+        embed.set_image(url=image_url)
     published_at = article.get("published_at")
     if isinstance(published_at, int) and published_at > 0:
         published = datetime.fromtimestamp(published_at, UTC)
         embed.add_field(
-            name="Опубликовано",
-            value=published.strftime("%d.%m.%Y • %H:%M UTC"),
+            name="ДАТА ПУБЛИКАЦИИ",
+            value=published.strftime("%d.%m.%Y  •  %H:%M UTC"),
             inline=True,
         )
     feed_label = str(article.get("feed_label") or "Steam News")[:100]
-    embed.add_field(name="Источник", value=feed_label, inline=True)
-    embed.add_field(name="Игра", value=game[:100], inline=True)
+    embed.add_field(name="РАЗДЕЛ", value=feed_label, inline=True)
     return embed
 
 

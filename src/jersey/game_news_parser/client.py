@@ -5,7 +5,7 @@ import html
 import logging
 import re
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from typing import Any
 
 import aiohttp
@@ -31,17 +31,68 @@ class _TextExtractor(HTMLParser):
         self.parts.append(data)
 
 
-def clean_steam_content(value: object, limit: int = 3500) -> str:
+def _valid_http_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    candidate = html.unescape(value).strip()
+    if not candidate or any(character.isspace() for character in candidate):
+        return None
+    try:
+        parsed = urlsplit(candidate)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return None
+        _ = parsed.port
+    except ValueError:
+        return None
+    return candidate
+
+
+def extract_steam_image(value: object, clan_id: object = None) -> str | None:
+    """Extract the first usable announcement image from Steam HTML/BBCode."""
     raw = str(value or "")
-    # Steam announcements may contain HTML and Steam BBCode-like formatting.
+    match = re.search(r"\[img\]\s*(.*?)\s*\[/img\]", raw, flags=re.I | re.S)
+    if match is None:
+        match = re.search(
+            r"<img\b[^>]*?src=[\"']([^\"']+)[\"']",
+            raw,
+            flags=re.I | re.S,
+        )
+    if match is None:
+        return None
+    image = html.unescape(match.group(1)).strip()
+    if image.startswith(("{STEAM_CLAN_IMAGE}", "{STEAM_CLAN_LOC_IMAGE}")):
+        if not str(clan_id or "").isdigit():
+            return None
+        image = image.split("}", 1)[1].lstrip("/")
+        image = f"https://clan.akamai.steamstatic.com/images/{clan_id}/{image}"
+    elif image.startswith("//"):
+        image = f"https:{image}"
+    return _valid_http_url(image)
+
+
+def clean_steam_content(value: object, limit: int = 3000) -> str:
+    raw = str(value or "")
+    # Remove media blocks (they are rendered separately as an Embed image).
+    raw = re.sub(r"\[img\].*?\[/img\]", "", raw, flags=re.I | re.S)
+    raw = re.sub(r"<img\b[^>]*>", "", raw, flags=re.I)
+    # Preserve the useful label of Steam links without leaking BBCode.
     raw = re.sub(
-        r"\[(?:/?(?:h[1-6]|list|olist|quote|hr|previewyoutube)[^]]*)\]",
-        "\n",
+        r"\[url=([^]]+)\](.*?)\[/url\]",
+        lambda m: f"{m.group(2).strip()} ({m.group(1).strip()})",
         raw,
-        flags=re.I,
+        flags=re.I | re.S,
     )
-    raw = re.sub(r"\[/?(?:b|i|u|code)\]", "", raw, flags=re.I)
-    raw = raw.replace("[*]", "\n")
+    raw = re.sub(
+        r"\[url\](.*?)\[/url\]",
+        lambda m: m.group(1).strip(),
+        raw,
+        flags=re.I | re.S,
+    )
+    raw = re.sub(r"\[/?(?:h[1-6]|list|olist|quote|hr|previewyoutube)[^]]*\]", "\n", raw, flags=re.I)
+    raw = re.sub(r"\[b\](.*?)\[/b\]", r"**\1**", raw, flags=re.I | re.S)
+    raw = re.sub(r"\[i\](.*?)\[/i\]", r"*\1*", raw, flags=re.I | re.S)
+    raw = re.sub(r"\[/?(?:u|code)\]", "", raw, flags=re.I)
+    raw = raw.replace("[*]", "\n• ")
     parser = _TextExtractor()
     try:
         parser.feed(raw)
@@ -49,7 +100,7 @@ def clean_steam_content(value: object, limit: int = 3500) -> str:
     except Exception:
         text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
     text = html.unescape(text).replace("\r", "")
-    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
     result = "\n".join(line for line in lines if line).strip()
     if len(result) > limit:
         result = result[: limit - 1].rsplit(" ", 1)[0].rstrip() + "…"
@@ -106,6 +157,7 @@ async def fetch_steam_news(
                 "title": title[:256],
                 "url": url,
                 "content": clean_steam_content(item.get("contents")),
+                "image_url": extract_steam_image(item.get("contents"), item.get("clanid")),
                 "author": str(item.get("author") or "Steam"),
                 "published_at": published_at,
                 "feed_label": str(item.get("feedlabel") or item.get("feedname") or "News"),

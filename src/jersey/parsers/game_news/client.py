@@ -5,7 +5,7 @@ import html
 import logging
 import os
 import re
-import xml.etree.ElementTree as ET
+import feedparser
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -15,7 +15,7 @@ import aiohttp
 log = logging.getLogger(__name__)
 STEAM_NEWS_URL = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/"
 EPIC_NEWS_URL = "https://www.fortnite.com/news.data"
-DEFAULT_EPIC_RSS_URL = "https://rsshub.app/fortnite/news/lang={locale}"
+DEFAULT_EPIC_RSS_URL = "https://fortnitenews.com/rss/"
 DEFAULT_EPIC_LOCALE = "en-US"
 
 
@@ -428,73 +428,57 @@ def _decode_fortnite_data(payload: object) -> object:
     return resolve(0)
 
 
-def _xml_local_name(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1].casefold()
-
-
 def _parse_epic_rss(payload: bytes | str, locale: str, count: int) -> list[dict[str, Any]]:
-    """Normalize the RSSHub Fortnite feed into the shared Game News contract."""
-    root = ET.fromstring(payload)
-    items = [
-        element for element in root.iter() if _xml_local_name(element.tag) in {"item", "entry"}
-    ]
+    """Normalize a Fortnite RSS feed into the shared Game News contract."""
+    parsed = feedparser.parse(payload)
     articles: list[dict[str, Any]] = []
-    for item in items[: max(0, count)]:
-        fields: dict[str, list[ET.Element]] = {}
-        for child in item:
-            fields.setdefault(_xml_local_name(child.tag), []).append(child)
-
-        def field_text(*names: str, _fields: dict[str, list[ET.Element]] = fields) -> str:
-            for name in names:
-                for element in _fields.get(name.casefold(), []):
-                    value = "".join(element.itertext()).strip()
-                    if value:
-                        return value
-            return ""
-
-        link = field_text("link")
+    for item in parsed.entries[: max(0, count)]:
+        link = _first_text(item, "link")
         if not link:
-            for element in fields.get("link", []):
-                link = str(element.attrib.get("href") or "").strip()
-                if link:
-                    break
+            for candidate in item.get("links", []):
+                if candidate.get("rel") in {None, "alternate"}:
+                    link = str(candidate.get("href") or "").strip()
+                    if link:
+                        break
         if not link:
             continue
 
         image_url = None
-        for name in ("enclosure", "content", "thumbnail"):
-            for element in fields.get(name, []):
-                candidate = element.attrib.get("url") or element.attrib.get("href")
-                image_url = _valid_http_url(candidate)
+        for collection_name in ("enclosures", "media_content", "media_thumbnail"):
+            for media in item.get(collection_name, []):
+                image_url = _valid_http_url(media.get("href") or media.get("url"))
                 if image_url:
                     break
             if image_url:
                 break
 
-        description = field_text("description", "encoded", "summary", "content")
+        content_entries = item.get("content", [])
+        description = _first_text(item, "summary", "description")
+        if not description and content_entries:
+            description = str(content_entries[0].get("value") or "").strip()
         if not image_url:
             image_url = extract_steam_image(description)
 
         tags = [
-            {"label": "".join(element.itertext()).strip()}
-            for element in fields.get("category", [])
-            if "".join(element.itertext()).strip()
+            {"label": str(tag.get("term") or tag.get("label") or "").strip()}
+            for tag in item.get("tags", [])
+            if str(tag.get("term") or tag.get("label") or "").strip()
         ]
         path = urlsplit(link).path
         post = {
-            "title": field_text("title"),
+            "title": _first_text(item, "title"),
             "slug": path,
             "link": link,
             "url": link,
             "description": description,
-            "publishedDate": field_text("pubdate", "published", "updated", "date"),
+            "publishedDate": _first_text(item, "published", "updated", "created"),
             "tags": tags,
             "imgSrc": image_url,
         }
         article = normalize_epic_post(post, locale)
         if article is None:
             continue
-        guid = field_text("guid", "id")
+        guid = _first_text(item, "id", "guid")
         if guid:
             article["id"] = f"epic:{guid}"
         articles.append(article)

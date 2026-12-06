@@ -217,12 +217,15 @@ def next_planner_occurrence(
         year = local_value.year + local_value.month // 12
         month = local_value.month % 12 + 1
         local = local_value.replace(
-            year=year, month=month, day=min(anchor_day or local_value.day, calendar.monthrange(year, month)[1])
+            year=year,
+            month=month,
+            day=min(anchor_day or local_value.day, calendar.monthrange(year, month)[1]),
         )
     elif recurrence == "yearly":
         year = local_value.year + 1
         local = local_value.replace(
-            year=year, day=min(anchor_day or local_value.day, calendar.monthrange(year, local_value.month)[1])
+            year=year,
+            day=min(anchor_day or local_value.day, calendar.monthrange(year, local_value.month)[1]),
         )
     else:
         raise ValueError("Unknown recurrence")

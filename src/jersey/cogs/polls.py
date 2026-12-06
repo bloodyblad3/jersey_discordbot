@@ -765,9 +765,7 @@ class PollsCog(commands.Cog):
                     )
                     if claimed.scalar_one_or_none() is None:
                         continue
-                    poll = (
-                        await session.exec(select(Poll).where(Poll.id == poll_id))
-                    ).first()
+                    poll = (await session.exec(select(Poll).where(Poll.id == poll_id))).first()
                     if poll is None:
                         continue
                     votes = (

@@ -173,16 +173,21 @@ def test_generic_announcement_without_game_information_is_rejected() -> None:
     assert not is_relevant(entry("Official announcement: my new coffee machine"))
 
 
-def test_recognised_flair_supports_but_does_not_replace_post_evidence() -> None:
-    result = classify_entry(
-        entry(
-            "A new weapon appears in the latest build files",
-            "The model was added in the current client build.",
-            categories=("Datamine",),
-        )
-    )
-    assert result.relevant
-    assert {"DATAMINE", "GAME_DISCOVERY"} & result.categories
+def test_semantic_classifier_is_independent_of_flair_metadata() -> None:
+    title = "A new weapon appears in the latest build files"
+    summary = "The model was added in the current client build."
+    without_flair = classify_entry(entry(title, summary))
+    with_flair = classify_entry(entry(title, summary, categories=("Datamine",)))
+
+    assert with_flair == without_flair
+
+
+def test_discussion_flair_does_not_change_semantic_classification() -> None:
+    title = "What do you think about this weapon?"
+    without_flair = classify_entry(entry(title))
+    with_flair = classify_entry(entry(title, categories=("Discussion",)))
+
+    assert with_flair == without_flair
 
 
 def test_non_english_game_update_context_is_supported() -> None:

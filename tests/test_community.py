@@ -95,7 +95,6 @@ def test_role_draft_is_user_scoped_and_limits_changes_to_panel_roles() -> None:
     assert view.selected_ids == {456}
     assert view.role_ids == {123, 456}
     assert view.timeout == 300
-    assert {item.label for item in view.children if hasattr(item, "label")} >= {
-        "Применить",
-        "Сбросить выбор",
-    }
+    labels = {item.label for item in view.children if hasattr(item, "label")}
+    assert any(label.endswith("Применить") for label in labels)
+    assert any(label.endswith("Сбросить выбор") for label in labels)

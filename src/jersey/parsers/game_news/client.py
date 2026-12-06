@@ -442,7 +442,9 @@ def _parse_epic_rss(payload: bytes | str, locale: str, count: int) -> list[dict[
         for child in item:
             fields.setdefault(_xml_local_name(child.tag), []).append(child)
 
-        def field_text(*names: str, _fields: dict[str, list[ET.Element]] = fields) -> str:
+        def field_text(
+            *names: str, _fields: dict[str, list[ET.Element]] = fields
+        ) -> str:
             for name in names:
                 for element in _fields.get(name.casefold(), []):
                     value = "".join(element.itertext()).strip()

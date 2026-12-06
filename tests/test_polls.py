@@ -24,7 +24,7 @@ def test_poll_group_exposes_creation_and_close_commands() -> None:
         if command.name == "poll"
     )
     assert isinstance(group, app_commands.Group)
-    assert {command.name for command in group.commands} == {"create", "list", "close"}
+    assert {command.name for command in group.commands} == {"create", "list", "close", "panel", "results"}
 
 
 def test_poll_view_is_persistent_and_respects_multiple_choice_setting() -> None:
@@ -132,3 +132,14 @@ async def test_poll_vote_upsert_updates_existing_vote_without_duplicate() -> Non
         assert votes[0].choices_json == "[1, 2]"
     finally:
         await engine.dispose()
+
+
+
+def test_poll_panel_uses_modal_and_styled_actions() -> None:
+    view = jersey.cogs.polls.PollPanelView(None)  # type: ignore[arg-type]
+    assert view.timeout == 300
+    assert len(view.children) == 2
+    assert any(isinstance(child, jersey.cogs.polls.discord.ui.Button) for child in view.children)
+    modal = jersey.cogs.polls.PollCreationModal(None)  # type: ignore[arg-type]
+    assert len(modal.children) == 4
+    assert modal.title == "Создать голосование"

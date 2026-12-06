@@ -300,8 +300,7 @@ class VoiceHomeView(discord.ui.View):
             bot_member = guild.me
             if config is None or not isinstance(category, discord.CategoryChannel):
                 await interaction.edit_original_response(
-                    content="Создание временных комнат ещё не настроено. Обратись к администратору.",
-                    embed=None,
+                    embed=_voice_embed("⚠️ Голосовые комнаты не настроены", "Обратись к администратору сервера."),
                     view=self,
                 )
                 return
@@ -311,8 +310,7 @@ class VoiceHomeView(discord.ui.View):
                 or not bot_member.guild_permissions.move_members
             ):
                 await interaction.edit_original_response(
-                    content="Боту нужны права Manage Channels и Move Members.",
-                    embed=None,
+                    embed=_voice_embed("⚠️ Недостаточно прав бота", "Нужны разрешения **Manage Channels** и **Move Members**."),
                     view=self,
                 )
                 return
@@ -372,11 +370,7 @@ class VoiceHomeView(discord.ui.View):
                     except discord.HTTPException:
                         log.exception("Could not remove duplicate temporary room %s", channel.id)
                 await interaction.edit_original_response(
-                    content=(
-                        "Комната уже создана другим запросом. Открой панель ещё раз, "
-                        "чтобы перейти к существующей комнате."
-                    ),
-                    embed=None,
+                    embed=_voice_embed("ℹ️ Комната уже создана", "Открой панель ещё раз, чтобы перейти к существующей комнате."),
                     view=self,
                 )
                 return
@@ -399,8 +393,7 @@ class VoiceHomeView(discord.ui.View):
                             await session.delete(stored)
                             await session.commit()
                 await interaction.edit_original_response(
-                    content="Не удалось сохранить комнату. Попробуй ещё раз позже.",
-                    embed=None,
+                    embed=_voice_embed("⚠️ Не удалось сохранить комнату", "Попробуй ещё раз позже."),
                     view=self,
                 )
                 return
@@ -423,8 +416,7 @@ class VoiceHomeView(discord.ui.View):
                             await session.delete(stored)
                             await session.commit()
                 await interaction.edit_original_response(
-                    content="Не удалось создать комнату. Проверь права бота.",
-                    embed=None,
+                    embed=_voice_embed("⚠️ Не удалось создать комнату", "Проверь права бота и настройки категории."),
                     view=self,
                 )
                 return

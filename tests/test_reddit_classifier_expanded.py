@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from jersey.parsers.rss import FeedEntry
 from jersey.parsers.reddit.relevance import classify_entry, priority_for_categories
+from jersey.parsers.rss import FeedEntry
 
 
 def _entry(title: str, summary: str = "") -> FeedEntry:

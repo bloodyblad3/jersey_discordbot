@@ -341,3 +341,11 @@ def test_yearly_planner_recurrence_preserves_leap_day_anchor() -> None:
     assert following == datetime(2030, 2, 28, 9, 0)
     assert due == next_local.replace(tzinfo=UTC)
     assert due_again == following.replace(tzinfo=UTC)
+
+
+def test_planner_anchor_day_preserves_a_past_leap_day_input() -> None:
+    from jersey.cogs.reminders import _planner_anchor_day
+
+    assert _planner_anchor_day(
+        "29.02.2020 09:00", datetime(2027, 2, 28, 9, 0)
+    ) == 29

@@ -137,9 +137,7 @@ DEFAULT_DISABLED_FLAIRS: dict[str, frozenset[str]] = {
             "gameplay showcase",
         }
     ),
-    "wutheringwavesleaks": frozenset(
-        {"misleading", "megathread", "showcase", "concept art"}
-    ),
+    "wutheringwavesleaks": frozenset({"misleading", "megathread", "showcase", "concept art"}),
 }
 
 

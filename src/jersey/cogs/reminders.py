@@ -936,7 +936,8 @@ class RemindersCog(commands.Cog):
             except (discord.Forbidden, discord.HTTPException):
                 await self._retry_planner_item(item_id, token)
                 return
-        if not hasattr(channel, "send"):
+        send = getattr(channel, "send", None)
+        if send is None:
             await self._finish_planner_item(item_id, token, "cancelled")
             return
         embed = create_embed(
@@ -946,7 +947,7 @@ class RemindersCog(commands.Cog):
         )
         embed.set_footer(text="Jersey • Systems  ·  Планировщик")
         try:
-            await channel.send(
+            await send(
                 content=f"<@{user_id}>",
                 embed=embed,
                 allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),

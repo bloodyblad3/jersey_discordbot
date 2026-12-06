@@ -5,12 +5,12 @@ import html
 import logging
 import os
 import re
-import feedparser
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import quote, urljoin, urlsplit
 
 import aiohttp
+import feedparser
 
 log = logging.getLogger(__name__)
 STEAM_NEWS_URL = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/"

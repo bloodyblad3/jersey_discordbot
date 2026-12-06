@@ -9,6 +9,7 @@ from jersey.utils.embeds import (
     NEWS_FOOTER,
     SYSTEMS_FOOTER,
     create_embed,
+    create_game_news_embed,
     create_reddit_embed,
     send_embed,
 )
@@ -116,3 +117,47 @@ async def test_send_embed_uses_followup_after_defer() -> None:
     kwargs = followup.send.await_args.kwargs
     assert kwargs["ephemeral"] is True
     assert kwargs["embed"].title == "Не удалось"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://",
+        "https://example.com/has space",
+        "https://example.com:bad/path",
+        "not-a-url",
+        "",
+    ],
+)
+def test_game_news_embed_omits_malformed_article_url(url: str) -> None:
+    embed = create_game_news_embed(
+        {
+            "id": "news-1",
+            "title": "Patch notes",
+            "content": "A short summary",
+            "url": url,
+            "published_at": 1796550000,
+        },
+        "Dota 2",
+        None,
+    )
+
+    assert embed.title == "Patch notes"
+    assert embed.url is None
+
+
+def test_game_news_embed_keeps_valid_steam_url() -> None:
+    embed = create_game_news_embed(
+        {
+            "id": "news-2",
+            "title": "Patch notes",
+            "content": "A short summary",
+            "url": "https://store.steampowered.com/news/app/570/view/123",
+            "published_at": 1796550000,
+        },
+        "Dota 2",
+        None,
+    )
+
+    assert embed.url == "https://store.steampowered.com/news/app/570/view/123"
+

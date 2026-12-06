@@ -268,7 +268,6 @@ def test_ordinary_player_bug_reports_are_not_automatically_news(title: str) -> N
     assert not result.relevant
 
 
-
 @pytest.mark.parametrize(
     ("subreddit", "title", "category"),
     [

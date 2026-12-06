@@ -121,7 +121,6 @@ def test_extract_steam_image_does_not_duplicate_clan_id() -> None:
     assert image == ("https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png")
 
 
-
 def test_extract_steam_image_resolves_clan_image_macro_with_clan_id() -> None:
     assert (
         extract_steam_image("[img]{STEAM_CLAN_IMAGE}/image.png[/img]", "45549498")
@@ -139,7 +138,6 @@ def test_extract_steam_image_does_not_duplicate_clan_id_for_either_macro() -> No
         extract_steam_image("[img]{STEAM_CLAN_LOC_IMAGE}/45549498/abcdef123.png[/img]", "103582791")
         == expected
     )
-
 
 
 def test_extract_page_image_reads_open_graph_and_twitter_metadata() -> None:

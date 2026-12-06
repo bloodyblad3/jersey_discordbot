@@ -49,12 +49,23 @@ def validate_game_news_source_input(
     game: str, provider: str, raw_app_id: str
 ) -> tuple[str, str, int]:
     """Validate and canonicalize user input before creating a Game News source."""
-    normalized_provider = provider.strip().casefold()
-    if normalized_provider not in {"steam", "epic"}:
-        raise ValueError("Выберите источник **steam** или **epic**.")
-
     game_name = game.strip()
+    normalized_provider = provider.strip().casefold()
     app_id_text = raw_app_id.strip()
+
+    if normalized_provider not in {"", "steam", "epic"}:
+        raise ValueError("Источник должен быть **steam** или **epic**.")
+
+    # Fortnite is not distributed through Steam: recognize it even when the
+    # provider field is left blank or still says Steam.
+    if game_name.casefold() == "fortnite":
+        if app_id_text:
+            raise ValueError(
+                "Fortnite подключается через Epic Games. Удалите Steam AppID и "
+                "оставьте источник пустым или укажите **epic**."
+            )
+        return "Fortnite", "epic", 0
+
     if normalized_provider == "steam":
         if not game_name:
             raise ValueError("Укажите название игры Steam, например **Dota 2**.")
@@ -65,16 +76,22 @@ def validate_game_news_source_input(
             )
         return game_name, normalized_provider, int(app_id_text)
 
-    if game_name and game_name.casefold() != "fortnite":
-        raise ValueError(
-            "Через Epic Games сейчас доступен только **Fortnite**. "
-            "Очистите поле названия или укажите Fortnite."
-        )
-    if app_id_text:
-        raise ValueError(
-            "Для Fortnite через Epic Games AppID не нужен. Оставьте поле Steam AppID пустым."
-        )
-    return "Fortnite", normalized_provider, 0
+    if normalized_provider == "epic":
+        if game_name:
+            raise ValueError(
+                "Через Epic Games сейчас доступен только **Fortnite**. "
+                "Очистите поле названия или укажите Fortnite."
+            )
+        if app_id_text:
+            raise ValueError(
+                "Для Fortnite через Epic Games AppID не нужен. Оставьте поле Steam AppID пустым."
+            )
+        return "Fortnite", "epic", 0
+
+    raise ValueError(
+        "Укажите **steam** для игры из Steam или **epic** для Fortnite. "
+        "Если указать Fortnite в названии, источник определится автоматически."
+    )
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -966,10 +983,9 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить источни�
         max_length=50,
     )
     provider = discord.ui.TextInput(
-        label="Источник: steam или epic",
-        placeholder="steam — игра по AppID; epic — только Fortnite",
-        default="steam",
-        required=True,
+        label="Источник (для Fortnite можно не указывать)",
+        placeholder="steam или epic — Fortnite определяется по названию",
+        required=False,
         max_length=10,
     )
     app_id = discord.ui.TextInput(

@@ -279,12 +279,10 @@ async def fetch_reddit_posts(
             new_entry_ids = {entry.id for entry in community_entries[:boundary]}
             # Evaluate both filters independently, then merge by post ID. A
             # rejection from one filter never cancels approval from the other.
-            evaluations: dict[str, tuple[Any, bool, bool]] = {}
             selected_by_id: dict[str, FeedEntry] = {}
             filter_sources_by_id: dict[str, tuple[str, ...]] = {}
             for entry in community_entries[:boundary]:
                 evaluation = _evaluate_entry_filters(entry, enabled_categories, disabled_flairs)
-                evaluations.setdefault(entry.id, evaluation)
                 _, semantic_accepted, flair_accepted = evaluation
                 if semantic_accepted or flair_accepted:
                     selected_by_id.setdefault(entry.id, entry)

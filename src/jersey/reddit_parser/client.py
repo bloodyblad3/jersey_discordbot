@@ -57,7 +57,7 @@ def _passes_flair_policy(
     Unknown and missing tags are neutral: they cannot approve by themselves,
     but they never prevent the semantic filter from accepting real news.
     """
-    tags = extract_flair_tags(entry.categories)
+    tags = extract_flair_tags(entry.categories, _entry_subreddit(entry) or "")
     return bool(tags) and passes_flair_policy(tags, disabled_flairs, known_flairs)
 
 
@@ -130,7 +130,7 @@ def _normalise_post(feed: dict[str, Any], entry: FeedEntry) -> dict[str, Any]:
         "subreddit": str(feed["subreddit"]),
         "channel_id": int(feed["channel_id"]),
         "feed_key": _feed_key(feed),
-        "flair": ", ".join(extract_flair_tags(entry.categories)),
+        "flair": ", ".join(extract_flair_tags(entry.categories, str(feed["subreddit"]))),
     }
 
 

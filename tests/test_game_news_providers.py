@@ -8,8 +8,8 @@ import jersey.parsers.game_news.client as game_news_client
 from jersey.parsers.game_news.client import (
     _decode_fortnite_data,
     _epic_timestamp,
-    _parse_epic_rss,
     _normalize_steam_news_url,
+    _parse_epic_rss,
     extract_steam_image,
     normalize_epic_post,
 )

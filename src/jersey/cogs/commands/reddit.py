@@ -538,6 +538,80 @@ class RedditDashboardView(discord.ui.View):
     ) -> None:
         await interaction.response.send_modal(TestClassificationModal(self.bot, interaction.guild))
 
+    @discord.ui.button(label="Reset configuration", style=discord.ButtonStyle.danger, row=2)
+    async def reset_configuration(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        view = ResetConfigurationView(self.bot, self.guild_id, self.owner_id)
+        embed = create_embed(
+            title="Confirm Reddit reset",
+            description=(
+                "This restores recommended category filters and re-enables configured sources. "
+                "Channel destinations, delivery history, deduplication state and queued posts "
+                "will **not** be deleted."
+            ),
+            guild=interaction.guild,
+            bot=self.bot,
+        )
+        await interaction.response.edit_message(embed=embed, view=view)
+
+
+class ResetConfigurationView(discord.ui.View):
+    def __init__(self, bot: commands.Bot, guild_id: int, owner_id: int):
+        super().__init__(timeout=180)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Confirm reset", style=discord.ButtonStyle.danger, row=0)
+    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        async with get_session() as session:
+            feeds = (
+                await session.exec(
+                    select(RedditFeed).where(RedditFeed.guild_id == self.guild_id)
+                )
+            ).all()
+            for feed in feeds:
+                feed.enabled = True
+                feed.filter_categories_json = "null"
+                session.add(feed)
+            await session.commit()
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message(
+                "Эта панель доступна только на сервере.", ephemeral=True
+            )
+            return
+        dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "overview")
+        current_feeds = await _get_feeds(self.guild_id)
+        snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
+        await interaction.response.edit_message(
+            embed=_dashboard_embed("overview", guild, self.bot, current_feeds, snapshot),
+            view=dashboard,
+        )
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=0)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message(
+                "Эта панель доступна только на сервере.", ephemeral=True
+            )
+            return
+        dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "overview")
+        feeds = await _get_feeds(self.guild_id)
+        snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
+        await interaction.response.edit_message(
+            embed=_dashboard_embed("overview", guild, self.bot, feeds, snapshot),
+            view=dashboard,
+        )
+
 
 class AddSourceModal(discord.ui.Modal, title="Add Reddit source"):
     subreddit = discord.ui.TextInput(

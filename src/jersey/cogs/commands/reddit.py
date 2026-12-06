@@ -692,6 +692,7 @@ class ResetConfigurationView(discord.ui.View):
             for feed in feeds:
                 feed.enabled = True
                 feed.filter_categories_json = "null"
+                feed.allowed_flairs_json = "[]"
                 session.add(feed)
             await session.commit()
         guild = interaction.guild

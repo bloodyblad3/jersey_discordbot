@@ -398,6 +398,31 @@ _CONTENT_OBJECT = re.compile(
     re.I,
 )
 
+_SUBREDDIT_OBJECTS = {
+    "dota2": re.compile(
+        r"\b(?:facets?|innate abilities?|aghanim(?:'s)?\s+(?:shard|scepter)|"
+        r"roshan|neutral items?|talent trees?|runes?|tormentors?|outposts?)\b",
+        re.I,
+    ),
+    "deadlockthegame": re.compile(
+        r"\b(?:patron|soul urns?|ziplines?|troopers?|guardians?|walkers?|"
+        r"mid[- ]boss|flex slots?|parry|dash jumps?)\b",
+        re.I,
+    ),
+    "wutheringwaves": re.compile(
+        r"\b(?:resonators?|echo sets?|echoes?|tacet fields?|convene banners?|"
+        r"convene|waveplates?|forte circuits?|sonance caskets?|regions?)\b",
+        re.I,
+    ),
+    "wutheringwavesleaks": re.compile(
+        r"\b(?:resonators?|echo sets?|echoes?|tacet fields?|convene banners?|"
+        r"convene|waveplates?|forte circuits?|sonance caskets?|beta builds?|"
+        r"game files?|character kits?|weapon kits?|regions?|banner leaks?)\b",
+        re.I,
+    ),
+}
+
+
 _NEWS_ACTION = re.compile(
     r"\b(confirm(?:ed|s)?|announc(?:ed|es|ement)|reveal(?:ed|s)?|unveil(?:ed|s)?|"
     r"teas(?:ed|es)|showcased?|shared|posted|said|stated|released?|launched?|"
@@ -504,6 +529,14 @@ def _matched_categories(text: str) -> set[str]:
     }
 
 
+def _subreddit_specific_object(url: str, text: str) -> bool:
+    match = re.search(r"/r/([^/]+)/", url, re.I)
+    if match is None:
+        return False
+    pattern = _SUBREDDIT_OBJECTS.get(match.group(1).casefold())
+    return bool(pattern and pattern.search(text))
+
+
 def _reject(reason: str) -> Relevance:
     return Relevance(frozenset({"OTHER"}), 0, reason)
 
@@ -519,11 +552,37 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     summary_hits = _matched_categories(summary)
     combined_hits = _matched_categories(searchable.replace("\n", " "))
     category_hits = title_hits | summary_hits | combined_hits
-    game_context = bool(_GAME_CONTEXT.search(searchable)) or bool(
-        re.search(r"/r/[^/]+/", entry.url, re.I)
+    subreddit_object = _subreddit_specific_object(entry.url, searchable)
+    game_context = (
+        bool(_GAME_CONTEXT.search(searchable))
+        or bool(re.search(r"/r/[^/]+/", entry.url, re.I))
+        or subreddit_object
     )
-    content_object = bool(_CONTENT_OBJECT.search(searchable))
+    content_object = bool(_CONTENT_OBJECT.search(searchable)) or subreddit_object
     news_action = bool(_NEWS_ACTION.search(searchable))
+
+    if subreddit_object and news_action:
+        if re.search(r"\b(?:datamin(?:e|ed|ing)|extracted|dumped)\b", searchable, re.I):
+            category_hits.add("DATAMINE")
+        elif re.search(r"\b(?:leak(?:ed|s|ing)?|beta(?:\s+build)?|test build)\b", searchable, re.I):
+            category_hits.add("LEAK")
+        elif re.search(r"\b(?:game files?|beta files?|assets?)\b", searchable, re.I):
+            category_hits.add("GAME_DISCOVERY")
+        elif re.search(
+            r"\b(?:patch|balance|buff|nerf|rework|adjust(?:ed|ment)?|changes?)\b",
+            searchable,
+            re.I,
+        ):
+            category_hits.add("PATCH_NOTES")
+        elif re.search(
+            r"\b(?:new|upcoming|next|announc(?:ed|ement)?|reveal(?:ed)?|"
+            r"teas(?:ed|er)|coming)\b",
+            searchable,
+            re.I,
+        ):
+            category_hits.add("ANNOUNCEMENT")
+        elif re.search(r"\b(?:found|discovered|uncovered)\b", searchable, re.I):
+            category_hits.add("GAME_DISCOVERY")
     official_author = bool(_OFFICIAL_AUTHOR.search(author))
 
     # A generic "announcement" label is not enough on its own: require a game

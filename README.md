@@ -293,19 +293,40 @@ Jersey хранит настройки сервера, конфигурацию 
 Перед обновлением создавайте и проверяйте резервные копии основной SQLite-базы и `data/reddit_state.sqlite3`. Процедура backup/restore и безопасного deployment описана в [`docs/backup-restore.md`](docs/backup-restore.md). Настройка защищённых GitHub credentials и read-only integration smoke tests: [`docs/github-secrets.md`](docs/github-secrets.md). Матрица разрешений Discord-команд и интерактивных компонентов: [`docs/permissions.md`](docs/permissions.md).
 
 
-## Official Game News
+## Официальные игровые новости (Game News)
 
-Jersey has an independent official-news subsystem. It runs the Steam `ISteamNews/GetNewsForApp/v2` public endpoint in a separate child process; it does not use Reddit, Redlisten, or the Reddit classifier. Steam's public endpoint accepts an AppID and returns announcement IDs, titles, content, publication timestamps, feed labels, and original URLs. See the [official Steamworks ISteamNews documentation](https://partner.steamgames.com/doc/webapi/ISteamNews).
+Game News — отдельная подсистема для официальных новостей игр из Steam. Она не использует Reddit, Redlisten или классификатор Reddit. Парсер запускается в отдельном дочернем процессе и передаёт результаты основному Discord-боту через проверяемый JSON-контракт. Для публичного Steam endpoint не требуется API-ключ издателя.
 
-Configure sources per Discord server with:
+### Настройка
 
-| Command | Назначение |
-| --- | --- |
-| `/news add` | Add a Steam game source with game name, AppID, destination channel, and optional role |
-| `/news list` | List configured official-news sources |\n| `/news edit` | Change the destination channel and role |\n| `/news toggle` | Enable or disable a source |
-| `/news remove` | Remove a source by its ID |
-| `/news force` | Force an immediate check |
+Команда `/news` открывает приватную панель управления Game News. В ней администратор может:
 
-The scheduler checks enabled sources every four hours and performs a daily mandatory check at **03:15 Europe/Moscow**. If both schedules become due together, only one fetch cycle runs. Schedule markers are stored in the database and survive bot restarts. A newly configured source starts from its creation time so old Steam announcements are not bulk-published. Successful deliveries are recorded with a unique key to prevent duplicates. The configured role is mentioned only in the matching game's destination channel.
+- добавить игру по названию и Steam AppID;
+- выбрать канал публикации и необязательную роль для уведомлений;
+- просмотреть список настроенных источников;
+- включить или отключить источник;
+- изменить канал и роль либо удалить источник;
+- запустить принудительную проверку для диагностики.
 
-The parser runs as `python -m jersey.game_news_parser fetch` and communicates with the Discord process through a validated JSON contract. The child process receives no Discord token or Redlisten key. Steam's public news endpoint does not require a publisher API key. Official website/RSS providers can be added later behind the same parser contract without coupling them to Reddit.
+Настройки каждого источника независимы от Reddit и сохраняются в основной SQLite-базе.
+
+### Публикация и уведомления
+
+1. Парсер получает официальные новости Steam для включённых источников.
+2. Jersey публикует новость в выбранный канал в виде Embed-карточки с заголовком, описанием, датой, разделом, ссылкой и доступным изображением.
+3. Бот закрепляет сообщение новости. Новые публикации не снимают предыдущие закрепления.
+4. Если для источника выбрана роль и закрепление прошло успешно, бот отправляет отдельное сообщение с упоминанием роли **ответом (Reply) на сообщение новости**. Сам Embed новости остаётся без упоминания.
+5. Если роль не настроена, отдельный ответ не отправляется. Если закрепить новость не удалось, уведомление роли также не отправляется.
+
+Для этой функции боту нужны права просмотра канала, отправки сообщений, встраивания ссылок, чтения истории сообщений и управления сообщениями (для закрепления).
+
+### Расписание и защита от повторов
+
+- Плановая проверка выполняется каждые 4 часа.
+- Дополнительно выполняется обязательная ежедневная проверка в **03:15 по московскому времени (Europe/Moscow)**.
+- Если оба запуска приходятся на один цикл, выполняется одна проверка.
+- Расписание сохраняется в базе и переживает перезапуск бота.
+- Для нового источника учитывается время его создания: старые публикации не отправляются массово. При первом запуске выбирается не более одной самой свежей исторической новости.
+- Успешные доставки записываются в базу с уникальным ключом, чтобы повторно не публиковать одну и ту же новость.
+
+Публичный Steam endpoint: [Steamworks ISteamNews](https://partner.steamgames.com/doc/webapi/ISteamNews).

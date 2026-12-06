@@ -132,6 +132,33 @@ def test_flair_editor_paginates_and_preserves_disabled_state() -> None:
     assert len(view.children) <= 25
 
 
+def test_flair_editor_preloads_recommended_deadlock_states() -> None:
+    feed = RedditFeed(
+        id=1,
+        guild_id=1,
+        subreddit="DeadlockTheGame",
+        channel_id=10,
+        allowed_flairs_json="[]",
+    )
+    tags = ["Announcement", "Meme", "Question", "Screenshot", "Bug"]
+    view = FlairEditorView(
+        bot=cast(commands.Bot, None),
+        guild_id=1,
+        owner_id=2,
+        feed=feed,
+        tags=tags,
+    )
+    defaults = {option.value: option.default for option in view.tag_select.options}
+
+    assert defaults == {
+        "Announcement": True,
+        "Meme": False,
+        "Question": False,
+        "Screenshot": False,
+        "Bug": True,
+    }
+
+
 def test_flair_editor_empty_catalog_remains_usable_and_safe() -> None:
     feed = RedditFeed(
         id=1,

@@ -5,6 +5,7 @@ import html
 import logging
 import re
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 from typing import Any
 
 import aiohttp
@@ -76,7 +77,23 @@ async def fetch_steam_news(
         news_id = str(item.get("gid") or "").strip()
         url = str(item.get("url") or "").strip()
         title = str(item.get("title") or "").strip()
-        if not news_id or not url.startswith("https://") or not title:
+        try:
+            parsed_url = urlsplit(url)
+            valid_url = (
+                parsed_url.scheme in {"http", "https"}
+                and bool(parsed_url.hostname)
+                and not any(character.isspace() for character in url)
+            )
+            _ = parsed_url.port
+        except ValueError:
+            valid_url = False
+        if not news_id or not valid_url or not title:
+            log.warning(
+                "Skipping Steam news item with invalid URL: app_id=%s news_id=%s url=%r",
+                app_id,
+                news_id,
+                url[:200],
+            )
             continue
         try:
             published_at = int(item.get("date") or 0)

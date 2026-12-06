@@ -13,7 +13,7 @@ from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from jersey.database import get_session
-from jersey.models import Reminder
+from jersey.models import PlannerItem, Reminder
 from jersey.permissions import is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
@@ -164,6 +164,160 @@ async def _claim_due_reminder_ids(
     return claimed_ids
 
 
+
+def parse_planner_schedule(value: str, timezone_name: str, kind: str, recurrence: str) -> tuple[datetime | None, datetime | None]:
+    if kind == "note":
+        if value.strip() or recurrence != "none":
+            raise ValueError("Для заметки не нужны дата и повтор.")
+        return None, None
+    if kind not in {"reminder", "timer", "event"}:
+        raise ValueError("Тип должен быть note, reminder, timer или event.")
+    if recurrence not in {"none", "daily", "weekly", "monthly", "yearly"}:
+        raise ValueError("Повтор должен быть none, daily, weekly, monthly или yearly.")
+    if kind == "timer":
+        import re
+        match = re.fullmatch(r"in\s+(\d+)\s*(m|min|h|d)", value.strip().casefold())
+        if match is None:
+            raise ValueError("Таймер укажи как: in 20m, in 2h или in 1d.")
+        amount, unit = int(match.group(1)), match.group(2)
+        if not 1 <= amount <= 365:
+            raise ValueError("Интервал таймера должен быть от 1 до 365 единиц.")
+        delta = timedelta(minutes=amount) if unit in {"m", "min"} else timedelta(hours=amount) if unit == "h" else timedelta(days=amount)
+        due = datetime.now(UTC) + delta
+        return due, due.replace(tzinfo=None)
+    return parse_reminder_time(value, timezone_name)
+
+
+def next_planner_occurrence(local_value: datetime, timezone_name: str, recurrence: str) -> tuple[datetime, datetime]:
+    zone = ZoneInfo(timezone_name)
+    if recurrence == "daily":
+        local = local_value + timedelta(days=1)
+    elif recurrence == "weekly":
+        local = local_value + timedelta(weeks=1)
+    elif recurrence == "monthly":
+        year = local_value.year + local_value.month // 12
+        month = local_value.month % 12 + 1
+        local = local_value.replace(year=year, month=month, day=min(local_value.day, calendar.monthrange(year, month)[1]))
+    elif recurrence == "yearly":
+        year = local_value.year + 1
+        local = local_value.replace(year=year, day=min(local_value.day, calendar.monthrange(year, local_value.month)[1]))
+    else:
+        raise ValueError("Unknown recurrence")
+    due = local.replace(tzinfo=zone).astimezone(UTC)
+    if due.astimezone(zone).replace(tzinfo=None) != local:
+        raise ValueError("Следующее местное время не существует из-за перехода на летнее время.")
+    return due, local
+
+
+async def _claim_due_planner_ids(session: AsyncSession, *, now: datetime, lease_token: str, lease_until: datetime, batch_size: int = 50) -> list[int]:
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    await session.exec(update(PlannerItem).where(
+        col(PlannerItem.status) == "active",
+        col(PlannerItem.delivery_attempts) >= 8,
+        (col(PlannerItem.delivery_lease_until).is_(None)) | (col(PlannerItem.delivery_lease_until) <= now),
+    ).values(status="failed", delivery_lease_token=None, delivery_lease_until=None, next_attempt_at=None))
+    due_ids = select(col(PlannerItem.id)).where(
+        col(PlannerItem.status) == "active",
+        col(PlannerItem.scheduled_at).is_not(None),
+        col(PlannerItem.scheduled_at) <= now,
+        (col(PlannerItem.next_attempt_at).is_(None)) | (col(PlannerItem.next_attempt_at) <= now),
+        (col(PlannerItem.delivery_lease_until).is_(None)) | (col(PlannerItem.delivery_lease_until) <= now),
+        col(PlannerItem.delivery_attempts) < 8,
+    ).order_by(col(PlannerItem.scheduled_at)).limit(min(batch_size, 100))
+    result = await session.exec(update(PlannerItem).where(
+        col(PlannerItem.id).in_(due_ids),
+        col(PlannerItem.status) == "active",
+        (col(PlannerItem.delivery_lease_until).is_(None)) | (col(PlannerItem.delivery_lease_until) <= now),
+    ).values(
+        delivery_lease_token=lease_token,
+        delivery_lease_until=lease_until,
+        delivery_attempts=col(PlannerItem.delivery_attempts) + 1,
+    ).returning(col(PlannerItem.id)))
+    claimed = [int(value) for value in result.scalars().all()]
+    await session.commit()
+    return claimed
+
+
+class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey"):
+    kind = discord.ui.TextInput(label="Тип: note / reminder / timer / event", default="reminder", max_length=12)
+    title_input = discord.ui.TextInput(label="Название", max_length=180)
+    schedule = discord.ui.TextInput(label="Дата DD.MM.YYYY HH:MM или таймер in 20m", required=False, max_length=40)
+    timezone = discord.ui.TextInput(label="Часовой пояс IANA", default="UTC", max_length=64)
+    recurrence = discord.ui.TextInput(label="Повтор: none / daily / weekly / monthly / yearly", default="none", max_length=10)
+    body = discord.ui.TextInput(label="Заметка / детали", style=discord.TextStyle.paragraph, required=False, max_length=1000)
+
+    def __init__(self, cog: RemindersCog) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        guild, channel = interaction.guild, interaction.channel
+        if guild is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
+            await send_embed(interaction, self.cog.bot, "Планировщик доступен только в текстовом канале сервера.")
+            return
+        kind = str(self.kind.value).strip().casefold()
+        kind = {"заметка": "note", "напоминание": "reminder", "таймер": "timer", "событие": "event"}.get(kind, kind)
+        recurrence = str(self.recurrence.value).strip().casefold()
+        timezone_name = str(self.timezone.value).strip()
+        title = str(self.title_input.value).strip()
+        if not title:
+            await send_embed(interaction, self.cog.bot, "Название не может быть пустым.")
+            return
+        try:
+            due, local = parse_planner_schedule(str(self.schedule.value), timezone_name, kind, recurrence)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            await send_embed(interaction, self.cog.bot, f"❌ {exc}")
+            return
+        item = PlannerItem(
+            guild_id=guild.id, channel_id=channel.id, user_id=interaction.user.id,
+            kind=kind, title=title, body=str(self.body.value).strip(),
+            scheduled_at=due, timezone=timezone_name,
+            local_datetime=local.isoformat(timespec="minutes") if local else None,
+            recurrence=recurrence,
+        )
+        async with get_session() as session:
+            session.add(item)
+            await session.commit()
+            item_id = item.id
+        due_text = f"\nСрок: <t:{int(due.timestamp())}:F>" if due else ""
+        repeat_text = f"\nПовтор: {recurrence}" if recurrence != "none" else ""
+        await send_embed(interaction, self.cog.bot, f"✅ Запись планировщика #{item_id} сохранена.{due_text}{repeat_text}")
+
+
+class PlannerPanelView(discord.ui.View):
+    def __init__(self, cog: RemindersCog) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+
+    @discord.ui.button(label="＋ Создать запись", style=discord.ButtonStyle.primary)
+    async def create_item(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.send_modal(PlannerItemModal(self.cog))
+
+    @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary)
+    async def list_items(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if interaction.guild_id is None:
+            await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
+            return
+        async with get_session() as session:
+            items = (await session.exec(select(PlannerItem).where(
+                PlannerItem.guild_id == interaction.guild_id,
+                PlannerItem.user_id == interaction.user.id,
+            ).order_by(col(PlannerItem.created_at).desc()).limit(15))).all()
+        if not items:
+            await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
+            return
+        lines = []
+        for item in items:
+            marker = {"active": "🟢", "completed": "✓", "failed": "⚠️", "cancelled": "✖"}.get(item.status, "•")
+            when = f" · <t:{int(item.scheduled_at.timestamp())}:R>" if item.scheduled_at else ""
+            repeat = f" · 🔁 {item.recurrence}" if item.recurrence != "none" else ""
+            lines.append(f"**#{item.id} · {discord.utils.escape_markdown(item.title)}**\n{marker} {item.kind} · {item.status}{when}{repeat}")
+        embed = create_embed(title="🗓️  Мой планировщик", description="\n\n".join(lines))
+        embed.set_footer(text="Jersey • Systems  ·  Последние 15 записей")
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
 class RemindersCog(commands.Cog):
     remind = app_commands.Group(name="remind", description="Создать и управлять напоминаниями")
 
@@ -175,6 +329,47 @@ class RemindersCog(commands.Cog):
 
     async def cog_unload(self) -> None:
         self.dispatch_due_reminders.cancel()
+
+    @remind.command(name="panel", description="Открыть личный планировщик заметок, таймеров и событий")
+    @app_commands.guild_only()
+    async def planner_panel(self, interaction: discord.Interaction) -> None:
+        embed = create_embed(
+            title="🗓️  Планировщик Jersey",
+            description=(
+                "Создавай личные заметки, таймеры, напоминания и события. "
+                "Поддерживаются повторы daily / weekly / monthly / yearly и часовые пояса IANA.\n\n"
+                "Для таймера используй формат in 20m, in 2h или in 1d. "
+                "Для заметки оставь поле даты пустым."
+            ),
+        )
+        embed.set_footer(text="Jersey • Systems  ·  Твои записи видны только тебе")
+        await interaction.response.send_message(embed=embed, view=PlannerPanelView(self), ephemeral=True)
+
+    @remind.command(name="planner_cancel", description="Отменить свою запись планировщика")
+    @app_commands.guild_only()
+    async def planner_cancel(self, interaction: discord.Interaction, item_id: int) -> None:
+        if interaction.guild_id is None:
+            return
+        async with get_session() as session:
+            item = (await session.exec(select(PlannerItem).where(
+                PlannerItem.id == item_id, PlannerItem.guild_id == interaction.guild_id
+            ))).first()
+            if item is None:
+                await send_embed(interaction, self.bot, "Запись не найдена.")
+                return
+            is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
+            if item.user_id != interaction.user.id and not is_admin:
+                await send_embed(interaction, self.bot, "Отменить чужую запись может только администратор.")
+                return
+            if item.status != "active":
+                await send_embed(interaction, self.bot, "Эта запись уже завершена или отменена.")
+                return
+            item.status = "cancelled"
+            item.delivery_lease_token = None
+            item.delivery_lease_until = None
+            session.add(item)
+            await session.commit()
+        await send_embed(interaction, self.bot, f"✅ Запись #{item_id} отменена.")
 
     @remind.command(name="create", description="Создать напоминание или ежегодное событие")
     @app_commands.guild_only()

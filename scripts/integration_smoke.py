@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 
 import discord
 
-from jersey.reddit_parser.client import fetch_reddit_posts
-from jersey.reddit_parser.state import RedditStateStore
+from jersey.parsers.reddit.client import fetch_reddit_posts
+from jersey.parsers.reddit.state import RedditStateStore
 
 
 def required(name: str) -> str:

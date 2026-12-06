@@ -64,7 +64,7 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
 
     assert reddit.name == "reddit"
-    assert reddit.description == "Open the Jersey Reddit control center"
+    assert reddit.description == "Открыть панель управления Reddit Jersey"
     role_groups = {
         command.name: command
         for command in roles.commands

@@ -1017,20 +1017,6 @@ class FilterSourceSelectView(discord.ui.View):
 
 
 class FilterEditorView(discord.ui.View):
-    @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary, row=3)
-    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        feeds = await _get_feeds(self.guild_id)
-        view = FilterSourceSelectView(self.bot, self.guild_id, self.owner_id, feeds)
-        await interaction.response.edit_message(
-            embed=create_embed(
-                title="Выбор сообщества (subreddit)",
-                description="Выберите сообщество, для которого нужно настроить фильтры.",
-                guild=interaction.guild,
-                bot=self.bot,
-            ),
-            view=view,
-        )
-
     def __init__(
         self,
         bot: commands.Bot,
@@ -1056,6 +1042,11 @@ class FilterEditorView(discord.ui.View):
 
     def _build_items(self) -> None:
         self.clear_items()
+        back = discord.ui.Button(
+            label="Назад", style=discord.ButtonStyle.secondary, row=3
+        )
+        back.callback = self._back
+        self.add_item(back)
         options = [
             discord.SelectOption(
                 label=label,
@@ -1104,6 +1095,21 @@ class FilterEditorView(discord.ui.View):
         cancel = discord.ui.Button(label="Отмена", style=discord.ButtonStyle.danger, row=2)
         cancel.callback = self._cancel
         self.add_item(cancel)
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        feeds = await _get_feeds(self.guild_id)
+        view = FilterSourceSelectView(self.bot, self.guild_id, self.owner_id, feeds)
+        await interaction.response.edit_message(
+            embed=create_embed(
+                title="Выбор сообщества (subreddit)",
+                description="Выберите сообщество, для которого нужно настроить фильтры.",
+                guild=interaction.guild,
+                bot=self.bot,
+            ),
+            view=view,
+        )
 
     async def _get_feed(self) -> RedditFeed:
         async with get_session() as session:

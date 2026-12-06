@@ -192,21 +192,13 @@ class GameNewsCog(commands.Cog):
             for source in sources:
                 source_by_app.setdefault(int(source["app_id"]), []).append(source)
             published = 0
-            for article in articles:
-                app_id = article.get("app_id")
-                if not isinstance(app_id, int):
-                    continue
-                for source in source_by_app.get(app_id, []):
-                    published_at = article.get("published_at")
-                    created_at = datetime.fromisoformat(str(source["created_at"]))
-                    if created_at.tzinfo is None:
-                        created_at = created_at.replace(tzinfo=UTC)
-                    # A newly added source starts from now; old Steam history is not spammed.
-                    if (
-                        not isinstance(published_at, int)
-                        or published_at < int(created_at.timestamp()) - 120
-                    ):
-                        continue
+            for source in sources:
+                source_articles = [
+                    article
+                    for article in articles
+                    if article.get("app_id") == source["app_id"]
+                ]
+                for article in await self._select_source_articles(source, source_articles):
                     if await self._deliver(source, article):
                         published += 1
 
@@ -228,6 +220,51 @@ class GameNewsCog(commands.Cog):
                 force,
             )
             return True
+
+    async def _select_source_articles(
+        self,
+        source: JSONDict,
+        articles: list[JSONDict],
+    ) -> list[JSONDict]:
+        """Deliver all new articles and, on first contact only, the newest historical one."""
+        created_at = datetime.fromisoformat(str(source["created_at"]))
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        cutoff = int(created_at.timestamp()) - 120
+        valid = [
+            article
+            for article in articles
+            if isinstance(article.get("published_at"), int)
+            and int(article["published_at"]) > 0
+            and isinstance(article.get("id"), str)
+            and article["id"]
+        ]
+        valid.sort(key=lambda item: int(item["published_at"]), reverse=True)
+        current = [
+            article for article in valid if int(article["published_at"]) >= cutoff
+        ]
+        async with get_session() as session:
+            previous_delivery = (
+                await session.exec(
+                    select(GameNewsDelivery.id)
+                    .where(GameNewsDelivery.guild_id == int(source["guild_id"]))
+                    .where(GameNewsDelivery.source_id == int(source["id"]))
+                    .limit(1)
+                )
+            ).first()
+        if previous_delivery is None:
+            historical = [
+                article for article in valid if int(article["published_at"]) < cutoff
+            ]
+            if historical:
+                current.append(historical[0])
+                log.info(
+                    "Game News first-run backfill: selected one latest historical article "
+                    "for source_id=%s article_id=%s",
+                    source["id"],
+                    historical[0]["id"],
+                )
+        return current
 
     async def _deliver(self, source: JSONDict, article: JSONDict) -> bool:
         source_id = int(source["id"])
@@ -273,6 +310,37 @@ class GameNewsCog(commands.Cog):
         except (discord.Forbidden, discord.HTTPException):
             log.exception("Failed to publish official game news to channel_id=%s", channel_id)
             return False
+
+        # Pin the new announcement first. Only replace previous Jersey Game News pins
+        # after the new message was successfully pinned, so a pin-limit/permission error
+        # never leaves the channel without its current announcement.
+        try:
+            await message.pin(reason="Jersey Game News: актуальная официальная новость")
+        except (discord.Forbidden, discord.HTTPException):
+            log.exception(
+                "Published Game News message could not be pinned: channel_id=%s message_id=%s",
+                channel_id,
+                message.id,
+            )
+        else:
+            bot_user_id = self.bot.user.id if self.bot.user is not None else None
+            try:
+                pinned_messages = await channel.pins()
+                for pinned in pinned_messages:
+                    if pinned.id == message.id or pinned.author.id != bot_user_id:
+                        continue
+                    if any(
+                        embed.footer.text.startswith("Jersey • News •")
+                        for embed in pinned.embeds
+                        if embed.footer.text
+                    ):
+                        await pinned.unpin(reason="Jersey Game News: замена актуальной новости")
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception(
+                    "Could not replace previous Jersey Game News pin in channel_id=%s",
+                    channel_id,
+                )
+
         async with get_session() as session:
             session.add(
                 GameNewsDelivery(

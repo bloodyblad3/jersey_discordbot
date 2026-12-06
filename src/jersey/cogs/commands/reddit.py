@@ -208,11 +208,19 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
         empty["subreddit_stats"] = subreddit_stats
         empty["published_by_subreddit"] = published_by_subreddit
         empty["category_stats"] = category_stats
-        all_subreddits = set(flair_catalog) | {"dota2", "deadlockthegame", "wutheringwaves", "wutheringwavesleaks"}
+        all_subreddits = set(flair_catalog) | {
+            "dota2",
+            "deadlockthegame",
+            "wutheringwaves",
+            "wutheringwavesleaks",
+        }
         empty["flair_catalog"] = {
             subreddit: list(
                 dict.fromkeys(
-                    [*default_flair_catalog(subreddit), *sorted(flair_catalog.get(subreddit, set()), key=str.casefold)]
+                    [
+                        *default_flair_catalog(subreddit),
+                        *sorted(flair_catalog.get(subreddit, set()), key=str.casefold),
+                    ]
                 )
             )
             for subreddit in all_subreddits
@@ -475,9 +483,7 @@ def _dashboard_embed(
                     ]
                 )
             )
-            disabled = disabled_flairs_for_editor(
-                feed.allowed_flairs_json, tags, feed.subreddit
-            )
+            disabled = disabled_flairs_for_editor(feed.allowed_flairs_json, tags, feed.subreddit)
             enabled_count = sum(1 for tag in tags if normalize_flair(tag) not in disabled)
             if not tags:
                 value = (
@@ -1436,9 +1442,7 @@ class FlairEditorView(discord.ui.View):
             set(pending_disabled)
             if pending_disabled is not None
             else set(
-                disabled_flairs_for_editor(
-                    feed.allowed_flairs_json, self.tags, self.subreddit
-                )
+                disabled_flairs_for_editor(feed.allowed_flairs_json, self.tags, self.subreddit)
             )
         )
         self.page = min(

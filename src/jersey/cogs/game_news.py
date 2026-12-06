@@ -724,6 +724,9 @@ class GameNewsSourcesView(discord.ui.View):
             for source in sources[:25]
         ]
         if not sources:
+            view.selector.options = [
+                discord.SelectOption(label="Нет добавленных источников", value="__none__")
+            ]
             view.selector.placeholder = "Нет добавленных источников"
             view.selector.disabled = True
         return view

@@ -244,7 +244,9 @@ def passes_flair_policy(
     the per-subreddit flair editor.
     """
     normalized = {normalize_flair(tag) for tag in tags if normalize_flair(tag)}
-    if not normalized or any(tag in disabled for tag in normalized):
+    if not normalized:
+        return True
+    if any(tag in disabled for tag in normalized):
         return False
     return known is None or bool(normalized & known)
 

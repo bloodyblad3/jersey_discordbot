@@ -321,35 +321,16 @@ class GameNewsCog(commands.Cog):
             log.exception("Failed to publish official game news to channel_id=%s", channel_id)
             return False
 
-        # Pin the new announcement first. Only replace previous Jersey Game News pins
-        # after the new message was successfully pinned, so a pin-limit/permission error
-        # never leaves the channel without its current announcement.
+        # Keep every official announcement pinned as a permanent channel archive.
+        # A newer article must never unpin an older one.
         try:
-            await message.pin(reason="Jersey Game News: актуальная официальная новость")
+            await message.pin(reason="Jersey Game News: официальная новость")
         except (discord.Forbidden, discord.HTTPException):
             log.exception(
                 "Published Game News message could not be pinned: channel_id=%s message_id=%s",
                 channel_id,
                 message.id,
             )
-        else:
-            bot_user_id = self.bot.user.id if self.bot.user is not None else None
-            try:
-                pinned_messages = await channel.pins()
-                for pinned in pinned_messages:
-                    if pinned.id == message.id or pinned.author.id != bot_user_id:
-                        continue
-                    if any(
-                        embed.footer.text.startswith("Jersey • News •")
-                        for embed in pinned.embeds
-                        if embed.footer.text
-                    ):
-                        await pinned.unpin(reason="Jersey Game News: замена актуальной новости")
-            except (discord.Forbidden, discord.HTTPException):
-                log.exception(
-                    "Could not replace previous Jersey Game News pin in channel_id=%s",
-                    channel_id,
-                )
 
         async with get_session() as session:
             session.add(

@@ -75,7 +75,10 @@ def test_extract_steam_image_accepts_markdown_image() -> None:
 
 
 def test_clean_steam_content_removes_markdown_image() -> None:
-    assert clean_steam_content("![art](https://cdn.example.com/hero.png)Patch details") == "Patch details"
+    assert (
+        clean_steam_content("![art](https://cdn.example.com/hero.png)Patch details")
+        == "Patch details"
+    )
 
 
 def test_clean_steam_content_removes_p_tags_and_preserves_paragraphs() -> None:

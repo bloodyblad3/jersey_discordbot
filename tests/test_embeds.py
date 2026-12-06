@@ -82,9 +82,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert any(
         field.name == "Сообщество" and field.value == "r/WutheringWaves" for field in embed.fields
     )
-    assert embed.thumbnail.url == (
-        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3513350/header.jpg"
-    )
+    assert embed.thumbnail.url == "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536"
 
 
 @pytest.mark.asyncio

@@ -78,6 +78,22 @@ class RedditStateStore:
                 );
                 CREATE INDEX IF NOT EXISTS ix_reddit_queue_status
                     ON reddit_post_queue(status, lease_until, sequence);
+                CREATE TABLE IF NOT EXISTS reddit_classification_log (
+                    feed_key TEXT NOT NULL,
+                    post_id TEXT NOT NULL,
+                    subreddit TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    rss_tags_json TEXT NOT NULL DEFAULT '[]',
+                    categories_json TEXT NOT NULL DEFAULT '[]',
+                    decision TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(feed_key, post_id)
+                );
+                CREATE INDEX IF NOT EXISTS ix_reddit_classification_recent
+                    ON reddit_classification_log(updated_at DESC);
                 """
             )
             # Add-only upgrades preserve existing queued payloads and leases.
@@ -213,6 +229,98 @@ class RedditStateStore:
             "last_error": row["last_error"],
         }
 
+    def record_classification(
+        self,
+        *,
+        feed_key: str,
+        post_id: str,
+        subreddit: str,
+        title: str,
+        url: str,
+        rss_tags: list[str],
+        categories: list[str],
+        decision: str,
+        reason: str,
+    ) -> None:
+        """Persist the latest decision for a post without growing history on every poll."""
+        now = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO reddit_classification_log(
+                    feed_key, post_id, subreddit, title, url, rss_tags_json,
+                    categories_json, decision, reason, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(feed_key, post_id) DO UPDATE SET
+                    title = excluded.title,
+                    url = excluded.url,
+                    rss_tags_json = excluded.rss_tags_json,
+                    categories_json = excluded.categories_json,
+                    decision = excluded.decision,
+                    reason = excluded.reason,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    feed_key, post_id, subreddit, title[:512], url[:2048],
+                    json.dumps(rss_tags[:25], ensure_ascii=False),
+                    json.dumps(categories[:25], ensure_ascii=False),
+                    decision, reason[:500], now, now,
+                ),
+            )
+            connection.execute(
+                "DELETE FROM reddit_classification_log WHERE updated_at < ?",
+                ((datetime.now(UTC) - timedelta(days=30)).isoformat(),),
+            )
+            connection.execute(
+                """
+                DELETE FROM reddit_classification_log
+                WHERE rowid NOT IN (
+                    SELECT rowid FROM reddit_classification_log
+                    ORDER BY updated_at DESC LIMIT 5000
+                )
+                """
+            )
+
+    def get_recent_classifications(
+        self, *, limit: int = 20, feed_key: str | None = None
+    ) -> list[dict[str, Any]]:
+        safe_limit = min(max(int(limit), 1), 100)
+        with self._connect() as connection:
+            if feed_key is None:
+                rows = connection.execute(
+                    "SELECT * FROM reddit_classification_log "
+                    "ORDER BY updated_at DESC LIMIT ?", (safe_limit,)
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM reddit_classification_log WHERE feed_key = ? "
+                    "ORDER BY updated_at DESC LIMIT ?", (feed_key, safe_limit)
+                ).fetchall()
+        return [
+            {
+                **dict(row),
+                "rss_tags": json.loads(row["rss_tags_json"]),
+                "categories": json.loads(row["categories_json"]),
+            }
+            for row in rows
+        ]
+
+    def get_classification_stats(self, *, days: int = 7) -> dict[str, int]:
+        safe_days = min(max(int(days), 1), 30)
+        since = (datetime.now(UTC) - timedelta(days=safe_days)).isoformat()
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT decision, COUNT(*) AS count
+                FROM reddit_classification_log
+                WHERE updated_at >= ?
+                GROUP BY decision
+                """,
+                (since,),
+            ).fetchall()
+        counts = {str(row["decision"]): int(row["count"]) for row in rows}
+        return {"accepted": counts.get("ACCEPT", 0), "rejected": counts.get("REJECT", 0)}
+
     def enqueue(self, feed_key: str, post: dict[str, Any]) -> bool:
         post_id = str(post["post_id"])
         with self._connect() as connection:
@@ -231,8 +339,9 @@ class RedditStateStore:
         *,
         batch_size: int = 25,
         max_attempts: int = 8,
+        feed_keys: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Atomically lease a bounded batch, recovering expired leases safely."""
+        """Atomically lease a bounded batch, optionally scoped to enabled feeds."""
         if lease_seconds <= 0 or batch_size <= 0 or max_attempts <= 0:
             raise ValueError("lease_seconds, batch_size and max_attempts must be positive")
         batch_size = min(batch_size, 100)
@@ -240,6 +349,13 @@ class RedditStateStore:
         cutoff = now.isoformat()
         lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
         token = uuid.uuid4().hex
+        if feed_keys is not None and not feed_keys:
+            return []
+        feed_filter = ""
+        feed_params: list[str] = []
+        if feed_keys is not None:
+            feed_filter = " AND feed_key IN (" + ",".join("?" for _ in feed_keys) + ")"
+            feed_params = list(feed_keys)
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
@@ -250,9 +366,8 @@ class RedditStateStore:
                 WHERE attempts >= ? AND (
                     status = 'pending'
                     OR (status = 'leased' AND lease_until <= ?)
-                )
-                """,
-                (max_attempts, cutoff),
+                )""" + feed_filter,
+                (max_attempts, cutoff, *feed_params),
             )
             rows = connection.execute(
                 """
@@ -260,11 +375,11 @@ class RedditStateStore:
                 WHERE attempts < ? AND (
                     (status = 'pending' AND (available_at IS NULL OR available_at <= ?))
                     OR (status = 'leased' AND lease_until <= ?)
-                )
+                )""" + feed_filter + """
                 ORDER BY sequence ASC
                 LIMIT ?
                 """,
-                (max_attempts, cutoff, cutoff, batch_size),
+                (max_attempts, cutoff, cutoff, *feed_params, batch_size),
             ).fetchall()
             if not rows:
                 return []

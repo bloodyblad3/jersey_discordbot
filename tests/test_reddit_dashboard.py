@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from collections import Counter
+from typing import cast
+
+from discord.ext import commands
+
+from jersey.cogs.commands.reddit import (
+    CATEGORY_LABELS,
+    FilterEditorView,
+    RedditDashboardView,
+    RECOMMENDED_CATEGORIES,
+)
+from jersey.models import RedditFeed
+
+
+def _assert_discord_view_limits(view) -> None:
+    assert len(view.children) <= 25
+    counts = Counter(item.row for item in view.children)
+    assert all(count <= 5 for count in counts.values())
+
+
+def test_reddit_dashboard_respects_discord_component_limits() -> None:
+    view = RedditDashboardView(bot=cast(commands.Bot, None), guild_id=1, owner_id=2)
+
+    _assert_discord_view_limits(view)
+
+
+def test_filter_editor_has_bounded_multiselect_and_recommended_defaults() -> None:
+    feed = RedditFeed(
+        id=1,
+        guild_id=1,
+        subreddit="WutheringWaves",
+        channel_id=10,
+        filter_categories_json="null",
+    )
+    view = FilterEditorView(bot=cast(commands.Bot, None), guild_id=1, owner_id=2, feed=feed)
+
+    _assert_discord_view_limits(view)
+    assert view.pending == RECOMMENDED_CATEGORIES
+    assert len(CATEGORY_LABELS) <= 25
+    category_select = view.category_select
+    assert category_select.min_values == 0
+    assert category_select.max_values == len(CATEGORY_LABELS)
+
+
+def test_filter_editor_preserves_custom_saved_policy() -> None:
+    feed = RedditFeed(
+        id=1,
+        guild_id=1,
+        subreddit="DeadlockTheGame",
+        channel_id=10,
+        filter_categories_json='["LEAK", "DATAMINE"]',
+    )
+    view = FilterEditorView(bot=None, guild_id=1, owner_id=2, feed=feed)
+
+    assert view.pending == {"LEAK", "DATAMINE"}
+    assert {
+        option.value for option in view.category_select.options if option.default
+    } == {"LEAK", "DATAMINE"}

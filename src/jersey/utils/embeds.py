@@ -111,11 +111,35 @@ def create_reddit_embed(
     if isinstance(image_url, str) and image_url.startswith(("https://", "http://")):
         embed.set_image(url=image_url)
     subreddit = str(post.get("subreddit") or "")
-    post_id = str(post.get("post_id") or "")
-    footer = NEWS_FOOTER
     if subreddit:
-        footer += f" • r/{subreddit}"
-    if post_id:
-        footer += f" • {post_id}"
-    embed.set_footer(text=footer[:2048], icon_url=guild.icon.url if guild and guild.icon else None)
+        embed.add_field(name="Subreddit", value=f"r/{subreddit}"[:1024], inline=True)
+    category_labels = {
+        "OFFICIAL_NEWS": "Official news",
+        "ANNOUNCEMENT": "Announcement",
+        "UPDATE": "Game update",
+        "PATCH_NOTES": "Patch / balance",
+        "LEAK": "Leak",
+        "DATAMINE": "Datamine",
+        "GAME_DISCOVERY": "Game discovery",
+        "UPCOMING_CONTENT": "Upcoming content",
+        "BUG_FIXES": "Bug / exploit",
+        "KNOWN_ISSUES": "Known issue",
+        "HOTFIX": "Hotfix",
+        "GAMEPLAY_FINDING": "Gameplay discovery",
+        "ESPORTS_NEWS": "Esports news",
+        "ROSTER_CHANGE": "Roster change",
+    }
+    raw_categories = post.get("classifier_categories")
+    if isinstance(raw_categories, list):
+        labels = [
+            category_labels[item]
+            for item in raw_categories
+            if isinstance(item, str) and item in category_labels
+        ]
+        if labels:
+            embed.add_field(name="Topic", value=", ".join(labels)[:1024], inline=True)
+    published = post.get("published")
+    if isinstance(published, str) and published:
+        embed.add_field(name="Published", value=published[:100], inline=True)
+    embed.set_footer(text=NEWS_FOOTER, icon_url=guild.icon.url if guild and guild.icon else None)
     return embed

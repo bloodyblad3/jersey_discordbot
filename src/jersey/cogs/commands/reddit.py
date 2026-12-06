@@ -1,239 +1,813 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import func
 from sqlmodel import select
 
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditFeed
 from jersey.permissions import can_manage_reddit
-from jersey.utils.embeds import create_embed, send_embed
+from jersey.parsers.rss import FeedEntry
+from jersey.reddit_parser.relevance import classify_entry
+from jersey.utils.embeds import create_embed, create_reddit_embed
 from jersey.utils.subreddit import normalize_subreddit
 
 log = logging.getLogger(__name__)
 
+CATEGORY_LABELS: tuple[tuple[str, str], ...] = (
+    ("OFFICIAL_NEWS", "Official news"),
+    ("ANNOUNCEMENT", "Announcements"),
+    ("UPDATE", "Game updates"),
+    ("PATCH_NOTES", "Patch notes & balance"),
+    ("LEAK", "Leaks"),
+    ("DATAMINE", "Datamines"),
+    ("GAME_DISCOVERY", "Game discoveries"),
+    ("UPCOMING_CONTENT", "Upcoming content"),
+    ("BUG_FIXES", "Bugs & exploits"),
+    ("KNOWN_ISSUES", "Known issues"),
+    ("HOTFIX", "Hotfixes"),
+    ("GAMEPLAY_FINDING", "Gameplay discoveries"),
+    ("ESPORTS_NEWS", "Esports news"),
+    ("ROSTER_CHANGE", "Roster changes"),
+)
+CATEGORY_NAMES = {key: label for key, label in CATEGORY_LABELS}
+RECOMMENDED_CATEGORIES = {key for key, _ in CATEGORY_LABELS}
+NEWS_ONLY = {
+    "OFFICIAL_NEWS", "ANNOUNCEMENT", "UPDATE", "PATCH_NOTES", "KNOWN_ISSUES", "HOTFIX"
+}
+NEWS_AND_LEAKS = NEWS_ONLY | {"LEAK", "DATAMINE", "UPCOMING_CONTENT"}
+PRESETS = {
+    "recommended": RECOMMENDED_CATEGORIES,
+    "news": NEWS_ONLY,
+    "news_leaks": NEWS_AND_LEAKS,
+    "important": RECOMMENDED_CATEGORIES,
+}
 
-def _clean_subreddit(value: str) -> str:
-    return normalize_subreddit(value)
+
+def _parse_categories(value: str | None) -> set[str] | None:
+    if not value or value == "null":
+        return None
+    try:
+        parsed = json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if not isinstance(parsed, list):
+        return None
+    return {item for item in parsed if isinstance(item, str) and item in CATEGORY_NAMES}
 
 
-class RedditCommandsCog(commands.Cog):
-    reddit = app_commands.Group(name="reddit", description="Управлять Reddit-лентами и RSS")
+def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
+    path = Path(settings.reddit_state_db)
+    empty: dict[str, Any] = {
+        "available": path.exists(),
+        "last_attempt": None,
+        "last_success": None,
+        "last_error": None,
+        "queue": {},
+        "stats": {"accepted": 0, "rejected": 0},
+        "recent": [],
+    }
+    if not path.exists():
+        return empty
+    try:
+        with sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True) as connection:
+            connection.row_factory = sqlite3.Row
+            health = connection.execute(
+                "SELECT last_attempt_at, last_success_at, last_error "
+                "FROM reddit_fetch_status WHERE id = 1"
+            ).fetchone()
+            queue_rows = connection.execute(
+                "SELECT status, COUNT(*) AS count FROM reddit_post_queue "
+                "WHERE feed_key LIKE ? GROUP BY status",
+                (f"{guild_id}:%",),
+            ).fetchall()
+            try:
+                since = (datetime.now(UTC) - timedelta(days=7)).isoformat()
+                stats_rows = connection.execute(
+                    "SELECT decision, COUNT(*) AS count FROM reddit_classification_log "
+                    "WHERE feed_key LIKE ? AND updated_at >= ? GROUP BY decision",
+                    (f"{guild_id}:%", since),
+                ).fetchall()
+                recent_rows = connection.execute(
+                    "SELECT subreddit, title, decision, reason, categories_json, updated_at "
+                    "FROM reddit_classification_log WHERE feed_key LIKE ? "
+                    "ORDER BY updated_at DESC LIMIT 12",
+                    (f"{guild_id}:%",),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                stats_rows, recent_rows = [], []
+        if health:
+            empty["last_attempt"] = health["last_attempt_at"]
+            empty["last_success"] = health["last_success_at"]
+            empty["last_error"] = health["last_error"]
+        empty["queue"] = {str(row["status"]): int(row["count"]) for row in queue_rows}
+        stats = {str(row["decision"]): int(row["count"]) for row in stats_rows}
+        empty["stats"] = {"accepted": stats.get("ACCEPT", 0), "rejected": stats.get("REJECT", 0)}
+        empty["recent"] = [
+            {
+                "subreddit": row["subreddit"],
+                "title": row["title"],
+                "decision": row["decision"],
+                "reason": row["reason"],
+                "categories": json.loads(row["categories_json"]),
+                "updated_at": row["updated_at"],
+            }
+            for row in recent_rows
+        ]
+    except sqlite3.Error:
+        log.exception("Could not read Reddit parser diagnostics")
+        empty["error"] = "Не удалось прочитать локальную SQLite-базу парсера."
+    return empty
 
-    def __init__(self, bot: commands.Bot) -> None:
-        self.bot = bot
 
-    @reddit.command(name="add", description="Привязать или изменить канал для сабреддита")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_reddit)
-    @app_commands.describe(
-        subreddit="Название сообщества Reddit, например: Dota2",
-        channel="Канал, куда публиковать новые записи",
-    )
-    async def setup_reddit(
-        self, interaction: discord.Interaction, subreddit: str, channel: discord.TextChannel
-    ) -> None:
-        clean_sub = _clean_subreddit(subreddit)
-        guild = interaction.guild
-        if guild is None or not clean_sub or channel.guild.id != guild.id:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Укажите корректный subreddit и канал этого сервера.",
-            )
-            return
-        guild_id = guild.id
-        await interaction.response.defer(ephemeral=True)
-        async with get_session() as session:
-            existing = (
+async def _get_feeds(guild_id: int) -> list[RedditFeed]:
+    async with get_session() as session:
+        return list(
+            (
                 await session.exec(
-                    select(RedditFeed).where(
-                        RedditFeed.guild_id == guild_id,
-                        func.lower(RedditFeed.subreddit) == clean_sub,
-                    )
-                )
-            ).first()
-            if existing:
-                existing.channel_id = channel.id
-                session.add(existing)
-                message = f"🔄 Канал для r/{clean_sub} успешно изменён на {channel.mention}."
-            else:
-                session.add(
-                    RedditFeed(
-                        guild_id=guild_id,
-                        subreddit=clean_sub,
-                        channel_id=channel.id,
-                    )
-                )
-                message = f"✅ Новые посты из r/{clean_sub} будут появляться в {channel.mention}."
-            await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            message,
-        )
-
-    @reddit.command(name="list", description="Показать все активные Reddit-ленты на сервере")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_reddit)
-    async def list_reddit_feeds(self, interaction: discord.Interaction) -> None:
-        await interaction.response.defer(ephemeral=True)
-        guild = interaction.guild
-        if guild is None:
-            return
-        async with get_session() as session:
-            feeds = (
-                await session.exec(
-                    select(RedditFeed).where(RedditFeed.guild_id == interaction.guild_id)
+                    select(RedditFeed)
+                    .where(RedditFeed.guild_id == guild_id)
+                    .order_by(RedditFeed.subreddit)
                 )
             ).all()
+        )
+
+
+def _dashboard_embed(
+    section: str,
+    guild: discord.Guild,
+    bot: commands.Bot,
+    feeds: list[RedditFeed],
+    snapshot: dict[str, Any],
+) -> discord.Embed:
+    titles = {
+        "overview": "REDDIT CONTROL CENTER",
+        "sources": "REDDIT • SOURCES",
+        "filters": "REDDIT • FILTERS",
+        "flair": "REDDIT • FLAIR AVAILABILITY",
+        "logs": "REDDIT • RECENT DECISIONS",
+        "diagnostics": "REDDIT • DIAGNOSTICS",
+    }
+    embed = create_embed(
+        title=titles.get(section, "REDDIT CONTROL CENTER"),
+        guild=guild,
+        bot=bot,
+    )
+    active = sum(feed.enabled for feed in feeds)
+    if section == "overview":
+        queue = snapshot.get("queue", {})
+        stats = snapshot.get("stats", {})
+        embed.description = (
+            "RSS monitoring and delivery status. This panel reads local state only; "
+            "opening it does not contact Reddit or the RSS provider."
+        )
+        embed.add_field(
+            name="RSS polling",
+            value=f"• Interval: `{settings.reddit_poll_interval_minutes} min`\n"
+            f"• Last attempt: `{snapshot.get('last_attempt') or '—'}`\n"
+            f"• Last success: `{snapshot.get('last_success') or '—'}`",
+            inline=False,
+        )
+        embed.add_field(
+            name="Sources",
+            value=f"`{active}` active / `{len(feeds)}` configured",
+            inline=True,
+        )
+        embed.add_field(
+            name="Decisions • 7 days",
+            value=f"ACCEPT `{stats.get('accepted', 0)}`\nREJECT `{stats.get('rejected', 0)}`",
+            inline=True,
+        )
+        embed.add_field(
+            name="Delivery queue",
+            value=(
+                f"Pending `{queue.get('pending', 0)}` • "
+                f"Leased `{queue.get('leased', 0)}`\n"
+                f"Sent `{queue.get('sent', 0)}` • Failed `{queue.get('failed', 0)}`"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="Parser database",
+            value="Available" if snapshot.get("available") else "Not created yet",
+            inline=True,
+        )
+        embed.add_field(
+            name="RSS credential",
+            value="Configured" if settings.redlisten_key else "Missing",
+            inline=True,
+        )
+        if snapshot.get("last_error"):
+            embed.add_field(name="Latest RSS error", value=str(snapshot["last_error"])[:900], inline=False)
+    elif section == "sources":
+        embed.description = "Manage the four game communities and their delivery destinations."
         if not feeds:
-            await send_embed(
-                interaction,
-                self.bot,
-                "На сервере пока нет активных лент.",
-            )
-            return
-        embed = create_embed(title="📡 Активные Reddit-ленты", guild=guild, bot=self.bot)
-        for feed in feeds:
+            embed.description += "\n\nNo sources are configured yet. Use **Add source** below."
+        for feed in feeds[:20]:
             channel = guild.get_channel(feed.channel_id)
-            channel_mention = channel.mention if channel else "❌ Удалён"
+            state = "🟢 Enabled" if feed.enabled else "⚫ Disabled"
+            destination = channel.mention if channel else "⚠️ Channel unavailable"
+            embed.add_field(
+                name=f"r/{feed.subreddit} • {state}",
+                value=f"Destination: {destination}",
+                inline=True,
+            )
+        if len(feeds) > 20:
+            embed.set_footer(text=f"Showing 20 of {len(feeds)} sources")
+    elif section == "filters":
+        embed.description = (
+            "Category policy is independent for each subreddit. A post must first pass "
+            "the content classifier; enabled categories then decide whether it is queued.\n\n"
+            "**Presets:** Recommended, News only, News + Leaks, Everything important.\n"
+            "Critical hotfixes and officially acknowledged service incidents remain visible."
+        )
+        for feed in feeds[:20]:
+            categories = _parse_categories(feed.filter_categories_json)
+            label = "All categories" if categories is None else (
+                ", ".join(CATEGORY_NAMES[item] for item in sorted(categories)) or "No categories"
+            )
             embed.add_field(
                 name=f"r/{feed.subreddit}",
-                value=f"Канал: {channel_mention}",
+                value=f"{'Enabled' if feed.enabled else 'Disabled'} • {label[:700]}",
                 inline=False,
             )
-        await interaction.followup.send(embed=embed, ephemeral=True)
+    elif section == "flair":
+        embed.description = (
+            "**Flair controls are not safely available through the current RSS source.**\n\n"
+            "The current Redlisten RSS response does not expose a dependable Reddit post-flair "
+            "field. Its Atom/RSS categories can describe the feed or subreddit and must not be "
+            "treated as post flair. The bot therefore does not invent a flair list or apply "
+            "misleading allow/deny rules.\n\n"
+            "When the provider supplies actual post-flair metadata, it can be added as a "
+            "separate policy layer without changing the content classifier."
+        )
+    elif section == "logs":
+        recent = snapshot.get("recent", [])
+        if not recent:
+            embed.description = (
+                "No classification history is available yet. The parser records recent "
+                "ACCEPT/REJECT decisions after the updated parser has run."
+            )
+        else:
+            for item in recent[:10]:
+                decision = "🟢 ACCEPT" if item["decision"] == "ACCEPT" else "🔴 REJECT"
+                categories = ", ".join(item["categories"]) or "OTHER"
+                value = f"{decision} • {categories}\n{item['reason'][:180]}"
+                embed.add_field(
+                    name=f"r/{item['subreddit']} • {item['title'][:180]}",
+                    value=value[:1000],
+                    inline=False,
+                )
+    elif section == "diagnostics":
+        queue = snapshot.get("queue", {})
+        embed.description = (
+            f"Parser DB: {'available' if snapshot.get('available') else 'not created'}\n"
+            f"RSS key: {'configured' if settings.redlisten_key else 'missing'}\n"
+            f"Polling interval: {settings.reddit_poll_interval_minutes} minutes\n"
+            f"Active sources: {active}/{len(feeds)}"
+        )
+        embed.add_field(
+            name="Queue",
+            value="\n".join(f"{key}: `{value}`" for key, value in sorted(queue.items())) or "Empty",
+            inline=True,
+        )
+        embed.add_field(
+            name="Last successful check",
+            value=str(snapshot.get("last_success") or "No successful check recorded"),
+            inline=True,
+        )
+        if snapshot.get("last_error"):
+            embed.add_field(name="Last error", value=str(snapshot["last_error"])[:1000], inline=False)
+        if snapshot.get("error"):
+            embed.add_field(name="Database warning", value=str(snapshot["error"]), inline=False)
+    return embed
 
-    @reddit.command(name="remove", description="Удалить Reddit-ленту с сервера")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_reddit)
-    @app_commands.describe(subreddit="Название сообщества Reddit, например: Dota2")
-    async def remove_reddit(self, interaction: discord.Interaction, subreddit: str) -> None:
-        clean_sub = _clean_subreddit(subreddit)
-        await interaction.response.defer(ephemeral=True)
+
+class RedditDashboardView(discord.ui.View):
+    def __init__(self, bot: commands.Bot, guild_id: int, owner_id: int, section: str = "overview"):
+        super().__init__(timeout=600)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+        self.section = section
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if (
+            interaction.guild_id != self.guild_id
+            or not can_manage_reddit(interaction)
+        ):
+            await interaction.response.send_message(
+                "У вас нет прав на управление Reddit этой гильдии.", ephemeral=True
+            )
+            return False
+        return True
+
+    async def render(self, interaction: discord.Interaction, section: str | None = None) -> None:
+        self.section = section or self.section
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message("Эта панель доступна только на сервере.", ephemeral=True)
+            return
+        feeds = await _get_feeds(self.guild_id)
+        snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
+        embed = _dashboard_embed(self.section, guild, self.bot, feeds, snapshot)
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="Overview", style=discord.ButtonStyle.primary, row=0)
+    async def overview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.render(interaction, "overview")
+
+    @discord.ui.button(label="Sources", style=discord.ButtonStyle.secondary, row=0)
+    async def sources(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.render(interaction, "sources")
+
+    @discord.ui.button(label="Filters", style=discord.ButtonStyle.secondary, row=0)
+    async def filters(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.render(interaction, "filters")
+
+    @discord.ui.button(label="Flair", style=discord.ButtonStyle.secondary, row=0)
+    async def flair(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.render(interaction, "flair")
+
+    @discord.ui.button(label="Logs", style=discord.ButtonStyle.secondary, row=0)
+    async def logs(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.render(interaction, "logs")
+
+    @discord.ui.button(label="Diagnostics", style=discord.ButtonStyle.secondary, row=1)
+    async def diagnostics(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.render(interaction, "diagnostics")
+
+    @discord.ui.button(label="Add source", style=discord.ButtonStyle.success, row=1)
+    async def add_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.send_modal(AddSourceModal(self.bot, self.guild_id, self.owner_id))
+
+    @discord.ui.button(label="Enable / disable", style=discord.ButtonStyle.secondary, row=1)
+    async def toggle_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "toggle")
+
+    @discord.ui.button(label="Change channel", style=discord.ButtonStyle.secondary, row=1)
+    async def change_channel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "channel")
+
+    @discord.ui.button(label="Remove source", style=discord.ButtonStyle.danger, row=1)
+    async def remove_source(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await _show_source_action(interaction, self.bot, self.guild_id, self.owner_id, "remove")
+
+    @discord.ui.button(label="Edit category policy", style=discord.ButtonStyle.secondary, row=2)
+    async def edit_filters(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        feeds = await _get_feeds(self.guild_id)
+        if not feeds:
+            await interaction.response.send_message("Сначала добавьте subreddit.", ephemeral=True)
+            return
+        view = FilterEditorView(self.bot, self.guild_id, self.owner_id, feeds[0])
+        embed = view.make_embed()
+        await interaction.response.edit_message(embed=embed, view=view)
+
+    @discord.ui.button(label="Test classification", style=discord.ButtonStyle.secondary, row=2)
+    async def test_classification(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.send_modal(TestClassificationModal(self.bot, interaction.guild))
+
+
+class AddSourceModal(discord.ui.Modal, title="Add Reddit source"):
+    subreddit = discord.ui.TextInput(
+        label="Subreddit name",
+        placeholder="WutheringWaves",
+        min_length=2,
+        max_length=64,
+    )
+
+    def __init__(self, bot: commands.Bot, guild_id: int, owner_id: int):
+        super().__init__(timeout=300)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return
+        subreddit = normalize_subreddit(str(self.subreddit.value))
+        if not subreddit:
+            await interaction.response.send_message("Некорректное имя subreddit.", ephemeral=True)
+            return
+        view = ChannelSelectView(
+            self.bot, self.guild_id, self.owner_id, subreddit=subreddit, mode="add"
+        )
+        await interaction.response.send_message(
+            f"Выберите канал для r/{subreddit}.", view=view, ephemeral=True
+        )
+
+
+class ChannelSelectView(discord.ui.View):
+    def __init__(
+        self,
+        bot: commands.Bot,
+        guild_id: int,
+        owner_id: int,
+        *,
+        subreddit: str,
+        mode: str,
+    ):
+        super().__init__(timeout=180)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+        self.subreddit = subreddit
+        self.mode = mode
+        self.channel_select = discord.ui.ChannelSelect(
+            placeholder="Select a text or announcement channel",
+            channel_types=[discord.ChannelType.text, discord.ChannelType.news],
+            min_values=1,
+            max_values=1,
+        )
+        self.channel_select.callback = self._selected
+        self.add_item(self.channel_select)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return False
+        return True
+
+    async def _selected(self, interaction: discord.Interaction) -> None:
+        channel = self.channel_select.values[0]
+        if interaction.guild is None or interaction.guild.id != self.guild_id:
+            await interaction.response.send_message("Канал должен принадлежать этому серверу.", ephemeral=True)
+            return
         async with get_session() as session:
             feed = (
                 await session.exec(
-                    select(RedditFeed).where(
-                        RedditFeed.guild_id == interaction.guild_id,
-                        RedditFeed.subreddit == clean_sub,
+                    select(RedditFeed)
+                    .where(
+                        RedditFeed.guild_id == self.guild_id,
+                        RedditFeed.subreddit == self.subreddit,
                     )
                 )
             ).first()
             if feed is None:
-                await send_embed(
-                    interaction,
-                    self.bot,
-                    f"❌ Лента r/{clean_sub} не найдена.",
+                feed = RedditFeed(
+                    guild_id=self.guild_id,
+                    subreddit=self.subreddit,
+                    channel_id=channel.id,
                 )
-                return
-            await session.delete(feed)
+                session.add(feed)
+            else:
+                feed.channel_id = channel.id
+                feed.enabled = True
+                session.add(feed)
             await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            f"🗑️ Лента r/{clean_sub} удалена.",
-        )
-
-    @reddit.command(
-        name="status",
-        description="Показать состояние Reddit RSS, очереди и месячного лимита",
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_reddit)
-    async def reddit_status(self, interaction: discord.Interaction) -> None:
-        await interaction.response.defer(ephemeral=True)
-
-        def read_metrics() -> tuple[int, int, int, int, str | None, str | None, str | None]:
-            path = settings.reddit_state_db
-            if not Path(path).exists():
-                return 0, 0, 0, 0, None, None, None
-            month = datetime.now(UTC).strftime("%Y-%m")
-            try:
-                with sqlite3.connect(
-                    f"file:{Path(path).resolve()}?mode=ro", uri=True
-                ) as connection:
-                    usage = connection.execute(
-                        "SELECT request_count FROM reddit_monthly_usage WHERE month = ?",
-                        (month,),
-                    ).fetchone()
-                    rows = connection.execute(
-                        "SELECT status, COUNT(*) FROM reddit_post_queue GROUP BY status"
-                    ).fetchall()
-                    health = connection.execute(
-                        "SELECT last_attempt_at, last_success_at, last_error "
-                        "FROM reddit_fetch_status WHERE id = 1"
-                    ).fetchone()
-                counts = {str(status): int(count) for status, count in rows}
-                health_values = tuple(health) if health else (None, None, None)
-                return (
-                    int(usage[0]) if usage else 0,
-                    counts.get("pending", 0),
-                    counts.get("leased", 0),
-                    counts.get("sent", 0),
-                    health_values[0],
-                    health_values[1],
-                    health_values[2],
-                )
-            except sqlite3.Error:
-                log.exception("Could not read Reddit parser state database")
-                return -1, 0, 0, 0, None, None, "Не удалось прочитать SQLite"
-
-        (
-            usage,
-            pending,
-            leased,
-            sent,
-            last_attempt,
-            last_success,
-            last_error,
-        ) = await asyncio.to_thread(read_metrics)
-        async with get_session() as session:
-            feeds = (await session.exec(select(RedditFeed))).all()
-        remaining = max(0, 950 - usage) if usage >= 0 else 0
         embed = create_embed(
-            title="📡 Reddit RSS — состояние",
-            description="Метрики читаются из локальной SQLite; дополнительный запрос к Redlisten не выполняется.",
+            title="Reddit source saved",
+            description=f"r/{self.subreddit} → <#{channel.id}>",
             guild=interaction.guild,
             bot=self.bot,
         )
-        embed.add_field(name="Ленты", value=f"`{len(feeds)}`", inline=True)
-        embed.add_field(
-            name="Опрос", value=f"`{settings.reddit_poll_interval_minutes} мин.`", inline=True
+        dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "sources")
+        await interaction.response.edit_message(embed=embed, view=dashboard)
+
+
+class SourceActionView(discord.ui.View):
+    def __init__(
+        self,
+        bot: commands.Bot,
+        guild_id: int,
+        owner_id: int,
+        action: str,
+        feeds: list[RedditFeed],
+    ):
+        super().__init__(timeout=180)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+        self.action = action
+        options = [
+            discord.SelectOption(
+                label=f"r/{feed.subreddit}"[:100],
+                value=str(feed.id),
+                description=("Enabled" if feed.enabled else "Disabled"),
+            )
+            for feed in feeds[:25]
+        ]
+        self.selector = discord.ui.Select(
+            placeholder="Select a subreddit",
+            min_values=1,
+            max_values=1,
+            options=options,
+        )
+        self.selector.callback = self._selected
+        self.add_item(self.selector)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return False
+        return True
+
+    async def _selected(self, interaction: discord.Interaction) -> None:
+        feed_id = int(self.selector.values[0])
+        async with get_session() as session:
+            feed = await session.get(RedditFeed, feed_id)
+            if feed is None or feed.guild_id != self.guild_id:
+                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                return
+            if self.action == "toggle":
+                feed.enabled = not feed.enabled
+                session.add(feed)
+                result = f"r/{feed.subreddit}: {'enabled' if feed.enabled else 'disabled'}"
+                await session.commit()
+            elif self.action == "channel":
+                subreddit = feed.subreddit
+                channel_view = ChannelSelectView(
+                    self.bot, self.guild_id, self.owner_id,
+                    subreddit=subreddit, mode="channel",
+                )
+                await interaction.response.edit_message(
+                    embed=create_embed(
+                        title="Change delivery channel",
+                        description=f"Choose a new destination for r/{subreddit}.",
+                        guild=interaction.guild,
+                        bot=self.bot,
+                    ),
+                    view=channel_view,
+                )
+                return
+            else:
+                result = f"r/{feed.subreddit} removed"
+                await session.delete(feed)
+                await session.commit()
+        dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "sources")
+        await interaction.response.edit_message(
+            embed=create_embed(
+                title="Reddit source updated",
+                description=result,
+                guild=interaction.guild,
+                bot=self.bot,
+            ),
+            view=dashboard,
+        )
+
+
+async def _show_source_action(
+    interaction: discord.Interaction,
+    bot: commands.Bot,
+    guild_id: int,
+    owner_id: int,
+    action: str,
+) -> None:
+    feeds = await _get_feeds(guild_id)
+    if not feeds:
+        await interaction.response.send_message("Нет настроенных источников.", ephemeral=True)
+        return
+    view = SourceActionView(bot, guild_id, owner_id, action, feeds)
+    await interaction.response.edit_message(
+        embed=create_embed(
+            title="Select source",
+            description="Выберите subreddit для выполнения операции.",
+            guild=interaction.guild,
+            bot=bot,
+        ),
+        view=view,
+    )
+
+
+class FilterEditorView(discord.ui.View):
+    def __init__(
+        self,
+        bot: commands.Bot,
+        guild_id: int,
+        owner_id: int,
+        feed: RedditFeed,
+        pending: set[str] | None = None,
+    ):
+        super().__init__(timeout=600)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+        if feed.id is None:
+            raise ValueError("Reddit source must be persisted before editing filters")
+        self.feed_id = feed.id
+        self.subreddit = feed.subreddit
+        if pending is None:
+            configured = _parse_categories(feed.filter_categories_json)
+            self.pending = set(RECOMMENDED_CATEGORIES) if configured is None else configured
+        else:
+            self.pending = set(pending)
+        self._build_items()
+
+    def _build_items(self) -> None:
+        self.clear_items()
+        options = [
+            discord.SelectOption(
+                label=label,
+                value=key,
+                default=key in (self.pending or set()),
+            )
+            for key, label in CATEGORY_LABELS
+        ]
+        self.category_select = discord.ui.Select(
+            placeholder="Choose allowed content categories",
+            min_values=0,
+            max_values=len(CATEGORY_LABELS),
+            options=options,
+            row=0,
+        )
+        self.category_select.callback = self._categories_changed
+        self.add_item(self.category_select)
+
+        for label, preset, row in (
+            ("Recommended", "recommended", 1),
+            ("News only", "news", 1),
+            ("News + Leaks", "news_leaks", 1),
+            ("Everything important", "important", 2),
+        ):
+            button = discord.ui.Button(
+                label=label, style=discord.ButtonStyle.secondary, row=row
+            )
+            async def callback(interaction: discord.Interaction, p: str = preset) -> None:
+                if not await self.interaction_check(interaction):
+                    return
+                updated = set(PRESETS[p])
+                view = FilterEditorView(
+                    self.bot, self.guild_id, self.owner_id,
+                    await self._get_feed(), pending=updated,
+                )
+                await interaction.response.edit_message(embed=view.make_embed(), view=view)
+            button.callback = callback
+            self.add_item(button)
+
+        save = discord.ui.Button(label="Save", style=discord.ButtonStyle.success, row=2)
+        save.callback = self._save
+        self.add_item(save)
+        cancel = discord.ui.Button(label="Cancel", style=discord.ButtonStyle.danger, row=2)
+        cancel.callback = self._cancel
+        self.add_item(cancel)
+
+    async def _get_feed(self) -> RedditFeed:
+        async with get_session() as session:
+            feed = await session.get(RedditFeed, self.feed_id)
+            if feed is None or feed.guild_id != self.guild_id:
+                raise RuntimeError("Reddit source no longer exists")
+            return feed
+
+    def make_embed(self) -> discord.Embed:
+        chosen = self.pending or set()
+        labels = [CATEGORY_NAMES[key] for key in sorted(chosen)]
+        embed = create_embed(
+            title=f"REDDIT • FILTER POLICY • r/{self.subreddit}",
+            description=(
+                "Changes are staged locally until **Save** is pressed. "
+                "Use a preset or select individual categories below.\n\n"
+                + ("\n".join(f"• {label}" for label in labels) if labels else "No optional categories selected.")
+                + "\n\nHotfixes and officially acknowledged service incidents remain enabled."
+            ),
+            bot=self.bot,
         )
         embed.add_field(
-            name="Ключ", value="настроен" if settings.redlisten_key else "не задан", inline=True
+            name="Unsaved changes",
+            value=f"`{len(chosen)}/{len(CATEGORY_LABELS)}` categories enabled",
+            inline=False,
+        )
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return False
+        return True
+
+    async def _categories_changed(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        self.pending = set(self.category_select.values)
+        view = FilterEditorView(
+            self.bot, self.guild_id, self.owner_id, await self._get_feed(), pending=self.pending
+        )
+        await interaction.response.edit_message(embed=view.make_embed(), view=view)
+
+    async def _save(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        async with get_session() as session:
+            feed = await session.get(RedditFeed, self.feed_id)
+            if feed is None or feed.guild_id != self.guild_id:
+                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                return
+            feed.filter_categories_json = json.dumps(sorted(self.pending or set()))
+            session.add(feed)
+            await session.commit()
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message("Эта панель доступна только на сервере.", ephemeral=True)
+            return
+        dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "filters")
+        feeds = await _get_feeds(self.guild_id)
+        snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
+        await interaction.response.edit_message(
+            embed=_dashboard_embed("filters", guild, self.bot, feeds, snapshot),
+            view=dashboard,
+        )
+
+    async def _cancel(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message("Эта панель доступна только на сервере.", ephemeral=True)
+            return
+        dashboard = RedditDashboardView(self.bot, self.guild_id, self.owner_id, "filters")
+        feeds = await _get_feeds(self.guild_id)
+        snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
+        await interaction.response.edit_message(
+            embed=_dashboard_embed("filters", guild, self.bot, feeds, snapshot),
+            view=dashboard,
+        )
+
+
+class TestClassificationModal(discord.ui.Modal, title="Test Reddit classification"):
+    title_input = discord.ui.TextInput(
+        label="Post title",
+        placeholder="Official update: new character and balance changes",
+        max_length=512,
+    )
+    summary_input = discord.ui.TextInput(
+        label="Post text / summary",
+        style=discord.TextStyle.paragraph,
+        required=False,
+        max_length=1500,
+    )
+
+    def __init__(self, bot: commands.Bot, guild: discord.Guild | None):
+        super().__init__(timeout=300)
+        self.bot = bot
+        self.guild = guild
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        if not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return
+        entry = FeedEntry(
+            id="preview",
+            title=str(self.title_input.value),
+            url="https://www.reddit.com/r/preview/",
+            summary=str(self.summary_input.value or ""),
+            author="preview",
+            published=None,
+            image_url=None,
+            categories=(),
+        )
+        result = classify_entry(entry)
+        embed = create_reddit_embed(
+            {
+                "title": entry.title,
+                "summary": entry.summary,
+                "url": entry.url,
+                "subreddit": "Preview",
+                "post_id": "preview",
+                "author": "preview",
+            },
+            self.guild,
+            self.bot,
         )
         embed.add_field(
-            name="Запросы UTC месяц",
-            value=f"`{usage}/950`" if usage >= 0 else "ошибка чтения",
-            inline=True,
+            name="Test result",
+            value=(
+                f"**{'ACCEPT' if result.relevant else 'REJECT'}**\n"
+                f"Categories: {', '.join(sorted(result.categories))}\n"
+                f"Reason: {result.reason[:700]}"
+            ),
+            inline=False,
         )
-        embed.add_field(name="Осталось до лимита", value=f"`{remaining}`", inline=True)
-        embed.add_field(
-            name="Очередь",
-            value=f"pending: `{pending}`\nleased: `{leased}`\nsent: `{sent}`",
-            inline=True,
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+class RedditCommandsCog(commands.Cog):
+    def __init__(self, bot: commands.Bot) -> None:
+        self.bot = bot
+
+    @app_commands.command(name="reddit", description="Open the Jersey Reddit control center")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_reddit)
+    async def reddit(self, interaction: discord.Interaction) -> None:
+        if interaction.guild is None:
+            return
+        feeds = await _get_feeds(interaction.guild.id)
+        snapshot = await asyncio.to_thread(_read_parser_snapshot, interaction.guild.id)
+        embed = _dashboard_embed("overview", interaction.guild, self.bot, feeds, snapshot)
+        view = RedditDashboardView(
+            self.bot, interaction.guild.id, interaction.user.id, "overview"
         )
-        embed.add_field(name="Последняя попытка", value=last_attempt or "ещё не было", inline=False)
-        embed.add_field(name="Последний успех", value=last_success or "ещё не было", inline=False)
-        if last_error:
-            embed.add_field(name="Последняя ошибка", value=last_error[:1024], inline=False)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
 async def setup(bot: commands.Bot) -> None:

@@ -16,6 +16,9 @@ _SIGNAL_CATEGORIES = frozenset(
         "BUG_FIXES",
         "KNOWN_ISSUES",
         "HOTFIX",
+        "GAMEPLAY_FINDING",
+        "ESPORTS_NEWS",
+        "ROSTER_CHANGE",
     }
 )
 
@@ -302,6 +305,54 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             re.I,
         ),
     ),
+    "GAMEPLAY_FINDING": (
+        re.compile(
+            r"\b(?:new|hidden|unknown|undocumented)\s+(?:gameplay\s+)?"
+            r"(?:mechanic|interaction|tech|strategy|combo)\b.{0,70}\b"
+            r"(?:found|discovered|uncovered|works?|confirmed)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:found|discovered|uncovered|confirmed)\b.{0,70}\b"
+            r"(?:hidden|new|undocumented)\s+(?:mechanic|interaction|tech|combo)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:unexpected|secret|hidden)\s+(?:interaction|mechanic|behavior)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:bug|glitch|exploit|physics error|collision issue)\b.{0,80}\b"
+            r"(?:found|discovered|demonstrated|reproduced|reproducible|shows?)\b",
+            re.I,
+        ),
+    ),
+    "ESPORTS_NEWS": (
+        re.compile(
+            r"\b(?:tournament|championship|esports?|major|finals|qualifiers?|"
+            r"league|series)\b.{0,100}\b(?:won|wins|defeated|beat|results?|"
+            r"champion|qualified|eliminated|starts?|announced|scheduled)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:won|wins|defeated|beat|results?|champion|qualified|eliminated)\b"
+            r".{0,100}\b(?:tournament|championship|esports?|major|finals|"
+            r"qualifiers?|league|series)\b",
+            re.I,
+        ),
+    ),
+    "ROSTER_CHANGE": (
+        re.compile(
+            r"\b(?:roster|team)\b.{0,80}\b(?:change|changes|transfer|"
+            r"signed|signs|joins?|leaves?|retires?|disbanded|rebuild)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:signed|joins?|leaves?|retires?|transferred|disbanded)\b"
+            r".{0,80}\b(?:team|roster|organization|org)\b",
+            re.I,
+        ),
+    )
 }
 
 _GAME_CONTEXT = re.compile(
@@ -310,7 +361,8 @@ _GAME_CONTEXT = re.compile(
     r"update|build|version|devs?|developers?|studio|roster|skin|ability|perk|"
     r"loadout|ranked|loot|raid|dungeon|files?|assets?|datamine|datamined|"
     r"bug|bugs|issue|issues|glitch|exploit|crash|hotfix|matchmaking|"
-    r"performance|fps|disconnect|login|error|stutter)\b|"
+    r"performance|fps|disconnect|login|error|stutter|esports?|tournament|"
+    r"championship|major|finals|qualifiers?|league|roster|team)\b|"
     r"\b(игр[ауы]|персонаж|геро[йя]|оружие|карта|режим|обновлени[ея]|"
     r"патч|сезон|разработчик|файл[а-я]*|датамайн[а-я]*|ошибк[а-я]*|"
     r"баг[а-я]*|вылет[а-я]*|исправлени[ея]|проблем[а-я]*)\b",
@@ -324,8 +376,8 @@ _CONTENT_OBJECT = re.compile(
     r"assets?|files?|strings?|models?|textures?|release date|bugs?|glitches?|"
     r"exploits?|crashes?|issues?|errors?|disconnects?|matchmaking|login|servers?|"
     r"performance|fps|stuttering|hotfixes?|version\s*"
-    r"(?:v|#)?\s*\d+(?:\.\d+){0,3}|(?:game\s+)?"
-    r"(?:update|patch|build))\b|"
+    r"(?:v|#)?\s*\d+(?:\.\d+){0,3}|tournaments?|championships?|"
+    r"esports?|rosters?|teams?|(?:game\s+)?(?:update|patch|build))\b|"
     r"\b(персонаж[а-я]*|геро[йя]|оружи[ея]|карт[ауы]|режим[а-я]*|"
     r"сезон[а-я]*|файл[а-я]*|обновлени[ея]|патч|ошибк[а-я]*|баг[а-я]*|"
     r"вылет[а-я]*|проблем[а-я]*|исправлени[ея])\b",
@@ -340,7 +392,8 @@ _NEWS_ACTION = re.compile(
     r"extracted|dumped|datamined|leaked|buffed|nerfed|reworked|adjusted|"
     r"changed|changes|fix(?:ed|es)?|resolved|patched|addressed|investigating|"
     r"acknowledged|aware|workaround|mitigated|hotfixed|rolled back|tuning|"
-    r"published|listed|details?|appears?)\b|"
+    r"published|listed|details?|appears?|wins?|defeated|beat|qualified|eliminated|"
+    r"signed|joins?|leaves?|retires?|transferred)\b|"
     r"\b(подтвердил[аи]?|объявил[аи]?|показал[аи]?|выпустил[аи]?|"
     r"добавил[аи]?|найден[а-я]*|обнаружен[а-я]*|изменен[а-я]*|"
     r"исправлен[а-я]*|устранен[а-я]*|починен[а-я]*)\b",
@@ -394,6 +447,9 @@ _HARD_EVIDENCE = frozenset(
         "BUG_FIXES",
         "KNOWN_ISSUES",
         "HOTFIX",
+        "GAMEPLAY_FINDING",
+        "ESPORTS_NEWS",
+        "ROSTER_CHANGE",
     }
 )
 
@@ -550,7 +606,10 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
     ]
     # A meme label, screenshot or guide title is not overridden by a coincidental
     # word such as "patch". A factual summary containing the actual change is.
-    if noise_reasons and not summary_hits:
+    technical_finding = bool(
+        category_hits & {"BUG_FIXES", "GAME_DISCOVERY", "GAMEPLAY_FINDING", "HOTFIX"}
+    )
+    if noise_reasons and not summary_hits and not technical_finding:
         return _reject("content type: " + ", ".join(noise_reasons))
 
     if _QUESTION_ONLY.search(title) and not category_hits:

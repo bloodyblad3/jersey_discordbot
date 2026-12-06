@@ -127,12 +127,15 @@ class RedditCog(commands.Cog):
                         "subreddit": row.subreddit,
                         "channel_id": row.channel_id,
                         "last_post_id": row.last_post_id,
+                        "enabled": row.enabled,
+                        "filter_categories_json": row.filter_categories_json,
                     }
                     for row in feed_rows
+                    if row.enabled
                 ]
             log.info("[R05] Загружено Reddit-лент из базы: %d", len(feeds))
             if not feeds:
-                log.warning("Reddit: нет настроенных лент. Используйте /setup_reddit.")
+                log.warning("Reddit: нет активных лент. Включите источник в /reddit.")
                 return
             if not settings.redlisten_key:
                 log.error("Reddit отключён: REDLISTEN_KEY не настроен")

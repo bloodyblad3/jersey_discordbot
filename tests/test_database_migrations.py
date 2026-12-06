@@ -125,7 +125,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
             assert tuple(row) == (10, 30, "[123, 456]")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0004_reminder_delivery"
+                == "0005_reddit_controls"
             )
     finally:
         engine.dispose()
@@ -256,11 +256,40 @@ def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss()
             assert tuple(reminder) == ("keep reminder", 0, 0, None, None)
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0004_reminder_delivery"
+                == "0005_reddit_controls"
             )
     finally:
         engine.dispose()
 
+
+
+def test_reddit_controls_migration_preserves_feeds_and_adds_safe_defaults() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            command.upgrade(_migration_config(connection), "0004_reminder_delivery")
+            connection.execute(
+                text(
+                    "INSERT INTO reddit_feeds "
+                    "(guild_id, subreddit, channel_id, allowed_flairs_json, created_at) "
+                    "VALUES (9, 'WutheringWaves', 10, '[]', '2026-12-01 00:00:00')"
+                )
+            )
+            _migrate_connection(connection)
+        with engine.connect() as connection:
+            feed = connection.execute(
+                text(
+                    "SELECT subreddit, channel_id, enabled, filter_categories_json "
+                    "FROM reddit_feeds WHERE guild_id=9"
+                )
+            ).one()
+            assert tuple(feed) == ("WutheringWaves", 10, 1, "null")
+            assert (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0005_reddit_controls"
+            )
+    finally:
+        engine.dispose()
 
 def test_partially_added_reminder_columns_are_not_mistaken_for_legacy_baseline() -> None:
     engine = create_engine("sqlite://")

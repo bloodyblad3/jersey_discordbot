@@ -16,6 +16,8 @@ class RedditFeed(SQLModel, table=True):
     channel_id: int
     # Legacy column retained for existing databases; Reddit RSS does not expose post flairs.
     allowed_flairs_json: str = Field(default="[]")
+    enabled: bool = Field(default=True)
+    filter_categories_json: str = Field(default="null")
     last_post_id: str | None = Field(default=None)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

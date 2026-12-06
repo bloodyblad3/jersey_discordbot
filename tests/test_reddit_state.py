@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from jersey.reddit_parser.state import RedditStateStore
+from jersey.parsers.reddit.state import RedditStateStore
 
 
 def post(post_id: str = "post-1") -> dict[str, str]:

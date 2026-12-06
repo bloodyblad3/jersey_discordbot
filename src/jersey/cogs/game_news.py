@@ -136,7 +136,7 @@ class GameNewsCog(commands.Cog):
 
     async def _run_parser(self, sources: list[JSONDict]) -> list[JSONDict]:
         result = await run_json_process(
-            "jersey.game_news_parser",
+            "jersey.parsers.game_news",
             "fetch",
             {"sources": sources},
             timeout_seconds=float(settings.game_news_parser_timeout_seconds),

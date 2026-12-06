@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def test_reddit_parser_has_no_discord_imports() -> None:
-    package = Path(__file__).parents[1] / "src" / "jersey" / "reddit_parser"
+    package = Path(__file__).parents[1] / "src" / "jersey" / "parsers" / "reddit"
     for source in package.rglob("*.py"):
         tree = ast.parse(source.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

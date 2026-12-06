@@ -106,7 +106,7 @@ class RedditCog(commands.Cog):
     async def _run_parser(self, operation: str, payload: JSONDict) -> JSONDict:
         log.info("[R10] Запуск Reddit-парсера: операция %s", operation)
         result = await run_json_process(
-            "jersey.reddit_parser",
+            "jersey.parsers.reddit",
             operation,
             payload,
             timeout_seconds=float(settings.reddit_parser_timeout_seconds),

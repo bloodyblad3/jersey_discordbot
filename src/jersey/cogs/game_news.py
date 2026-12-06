@@ -201,9 +201,6 @@ class GameNewsCog(commands.Cog):
                 log.exception("Independent Game News parser failed")
                 return False
 
-            source_by_app: dict[int, list[JSONDict]] = {}
-            for source in sources:
-                source_by_app.setdefault(int(source["app_id"]), []).append(source)
             published = 0
             for source in sources:
                 source_provider = str(source.get("provider") or "steam").casefold()
@@ -925,7 +922,12 @@ class GameNewsSourcesView(GameNewsView):
 
 
 class GameNewsAddModal(discord.ui.Modal, title="Добавить источник Game News"):
-    game = discord.ui.TextInput(label="Название игры", placeholder="Dota 2 / Fortnite", max_length=50)
+    game = discord.ui.TextInput(
+        label="Название игры",
+        placeholder="Dota 2 / Fortnite",
+        default="Fortnite",
+        max_length=50,
+    )
     provider = discord.ui.TextInput(
         label="Источник (steam или epic)",
         placeholder="steam",

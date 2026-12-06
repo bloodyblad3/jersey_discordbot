@@ -302,7 +302,7 @@ Configure sources per Discord server with:
 | Command | Назначение |
 | --- | --- |
 | `/news add` | Add a Steam game source with game name, AppID, destination channel, and optional role |
-| `/news list` | List configured official-news sources |
+| `/news list` | List configured official-news sources |\n| `/news edit` | Change the destination channel and role |\n| `/news toggle` | Enable or disable a source |
 | `/news remove` | Remove a source by its ID |
 | `/news force` | Force an immediate check |
 

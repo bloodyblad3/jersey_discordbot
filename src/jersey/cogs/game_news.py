@@ -163,7 +163,7 @@ class GameNewsCog(commands.Cog):
             async with get_session() as session:
                 source_rows = (
                     await session.exec(
-                        select(GameNewsSource).where(GameNewsSource.enabled.is_(True))
+                        select(GameNewsSource).where(GameNewsSource.enabled == True)  # noqa: E712
                     )
                 ).all()
                 sources: list[JSONDict] = [
@@ -255,7 +255,7 @@ class GameNewsCog(commands.Cog):
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                 log.warning("Game News destination unavailable: channel_id=%s", channel_id)
                 return False
-        if not hasattr(channel, "send"):
+        if not isinstance(channel, discord.abc.Messageable):
             log.warning("Game News destination is not messageable: channel_id=%s", channel_id)
             return False
         guild = self.bot.get_guild(guild_id)

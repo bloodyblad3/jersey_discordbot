@@ -20,11 +20,11 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("guild_id", sa.Integer(), nullable=False),
         sa.Column("game", sa.String(), nullable=False),
-        sa.Column("provider", sa.String(), nullable=False, server_default="steam"),
+        sa.Column("provider", sa.String(), nullable=False),
         sa.Column("app_id", sa.Integer(), nullable=False),
         sa.Column("channel_id", sa.Integer(), nullable=False),
         sa.Column("role_id", sa.Integer(), nullable=True),
-        sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("enabled", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("guild_id", "provider", "app_id", name="uq_game_news_source"),
     )

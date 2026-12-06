@@ -70,7 +70,7 @@ def test_clean_steam_content_removes_p_tags_and_preserves_paragraphs() -> None:
 
 def test_clean_steam_content_converts_steam_table_markup() -> None:
     result = clean_steam_content(
-        "[table equalcells=\"1\"][tr][th]Mode[/th][th]Details[/th][/tr]"
+        '[table equalcells="1"][tr][th]Mode[/th][th]Details[/th][/tr]'
         "[tr][td]Default[/td][td]Launcher[/td][/tr][/table]"
     )
 
@@ -94,6 +94,4 @@ def test_extract_steam_image_does_not_duplicate_clan_id() -> None:
         "103582791",
     )
 
-    assert image == (
-        "https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png"
-    )
+    assert image == ("https://clan.akamai.steamstatic.com/images/45549498/abcdef123.png")

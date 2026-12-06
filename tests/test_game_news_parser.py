@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from jersey.game_news_parser.client import (
+from jersey.parsers.game_news.client import (
     clean_steam_content,
     extract_page_image,
     extract_steam_image,

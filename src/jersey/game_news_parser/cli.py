@@ -13,7 +13,7 @@ from jersey.game_news_parser.client import fetch_sources
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Independent Jersey official game-news parser")
     parser.add_argument("operation", choices=("fetch",))
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     logging.basicConfig(
         level="INFO",
         stream=sys.stderr,

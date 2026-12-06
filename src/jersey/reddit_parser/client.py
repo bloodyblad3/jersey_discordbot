@@ -57,24 +57,66 @@ def _passes_category_policy(entry: FeedEntry, enabled_categories: set[str] | Non
     return bool(result.categories & (enabled_categories | _CRITICAL_CATEGORIES))
 
 
+_CRITICAL_FLAIR_OVERRIDE_CATEGORIES = frozenset(
+    {
+        "OFFICIAL_NEWS",
+        "ANNOUNCEMENT",
+        "UPDATE",
+        "PATCH_NOTES",
+        "LEAK",
+        "DATAMINE",
+        "GAME_DISCOVERY",
+        "BUG_FIXES",
+        "KNOWN_ISSUES",
+        "HOTFIX",
+    }
+)
+
+
+def _passes_flair_policy(
+    entry: FeedEntry,
+    disabled_flairs: frozenset[str],
+    categories: frozenset[str],
+) -> bool:
+    tags = extract_flair_tags(entry.categories)
+    if passes_flair_policy(tags, disabled_flairs):
+        return True
+
+    # Important facts in megathreads or posts with otherwise-disabled labels
+    # must not be lost. Bug/gameplay-finding memes are the explicit meme exception.
+    if categories & _CRITICAL_FLAIR_OVERRIDE_CATEGORIES:
+        return True
+    disabled_tags = {normalize_flair(tag) for tag in tags} & disabled_flairs
+    meme_tags = {"meme", "meme (oc)", "fluff / meme"}
+    return bool(disabled_tags & meme_tags and categories & {"BUG_FIXES", "GAMEPLAY_FINDING"})
+
+
 def select_new_entries(
     entries: list[FeedEntry],
     cursor: str | None,
     enabled_categories: set[str] | None = None,
     flair_policy_json: str | None = None,
+    subreddit: str = "",
 ) -> list[FeedEntry]:
-    """Select new posts that pass relevance, category and explicit flair policies."""
+    """Select posts through the existing classifier, category policy and flair policy."""
     boundary = next(
         (index for index, entry in enumerate(entries) if cursor and entry.id == cursor),
         len(entries),
     )
-    disabled_flairs = disabled_flairs_from_json(flair_policy_json)
-    return [
-        entry
-        for entry in entries[:boundary]
-        if _passes_category_policy(entry, enabled_categories)
-        and passes_flair_policy(extract_flair_tags(entry.categories), disabled_flairs)
-    ]
+    disabled_flairs = disabled_flairs_from_json(flair_policy_json, subreddit)
+    selected: list[FeedEntry] = []
+    for entry in entries[:boundary]:
+        classification = classify_entry(entry)
+        if not classification.relevant:
+            continue
+        if enabled_categories is not None and not (
+            classification.categories & (enabled_categories | _CRITICAL_CATEGORIES)
+        ):
+            continue
+        if not _passes_flair_policy(entry, disabled_flairs, classification.categories):
+            continue
+        selected.append(entry)
+    return selected
 
 
 def _feed_key(feed: dict[str, Any]) -> str:
@@ -231,8 +273,10 @@ async def fetch_reddit_posts(
             cursor = store.get_cursor(feed_key)
             enabled_categories = _enabled_categories(feed)
             flair_policy_json = feed.get("allowed_flairs_json")
+            subreddit = str(feed["subreddit"])
             disabled_flairs = disabled_flairs_from_json(
-                str(flair_policy_json) if flair_policy_json is not None else None
+                str(flair_policy_json) if flair_policy_json is not None else None,
+                subreddit,
             )
             boundary = next(
                 (
@@ -248,6 +292,7 @@ async def fetch_reddit_posts(
                 cursor,
                 enabled_categories,
                 str(flair_policy_json) if flair_policy_json is not None else None,
+                subreddit,
             )
             selected_ids = {entry.id for entry in selected}
             total_new += len(selected)

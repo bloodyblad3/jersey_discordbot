@@ -349,3 +349,20 @@ def test_planner_anchor_day_preserves_a_past_leap_day_input() -> None:
     assert _planner_anchor_day(
         "29.02.2020 09:00", datetime(2027, 2, 28, 9, 0)
     ) == 29
+
+
+def test_planner_panel_has_kind_selector_and_two_actions() -> None:
+    from jersey.cogs.reminders import PlannerPanelView
+
+    view = PlannerPanelView(None)  # type: ignore[arg-type]
+    assert view.timeout == 300
+    assert len(view.children) == 3
+    selector = next(
+        child for child in view.children if isinstance(child, jersey.cogs.reminders.discord.ui.Select)
+    )
+    assert {option.value for option in selector.options} == {
+        "note",
+        "timer",
+        "reminder",
+        "event",
+    }

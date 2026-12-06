@@ -281,6 +281,12 @@ class GameNewsCog(commands.Cog):
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(is_guild_admin)
+    @app_commands.describe(
+        game="Название игры, которое будет показано в новостном Embed",
+        app_id="Steam AppID (например, Dota 2 — 570)",
+        channel="Канал для официальных публикаций",
+        role="Роль, которую нужно упоминать при выходе новости",
+    )
     async def add_source(
         self,
         interaction: discord.Interaction,

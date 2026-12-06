@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+
 from collections.abc import Mapping
 
 import discord
@@ -34,6 +35,16 @@ def _selected_role_ids(interaction_data: Mapping[str, object] | None) -> list[in
         return None
 
 
+def _selected_role_id(interaction_data: Mapping[str, object] | None) -> int | None:
+    """Backward-compatible single-value parser for older integrations and tests."""
+    values = _selected_role_ids(interaction_data)
+    return values[0] if values else None
+
+
+def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> str:
+    return f"Панель создана: {jump_url}\\nMessage ID: `{message_id}`\\nСледующий шаг: {next_step}."
+
+
 def _role_options(raw: str) -> list[dict[str, str | int]]:
     value = load_json_list(raw)
     return [
@@ -58,7 +69,6 @@ def _safe_self_assignable(role: discord.Role, bot_member: discord.Member) -> boo
         or permissions.manage_channels
         or permissions.manage_webhooks
         or permissions.manage_messages
-        or permissions.manage_permissions
         or permissions.kick_members
         or permissions.ban_members
         or permissions.moderate_members

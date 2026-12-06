@@ -1007,7 +1007,7 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить источни�
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Игра уже добавлена",
-                    description=f"Этот AppID уже добавлен как **{existing.game}**.",
+                    description=f"Этот источник уже добавлен как **{'Fortnite' if existing.provider == 'epic' else existing.game}**.",
                     guild=interaction.guild,
                 ),
                 ephemeral=True,
@@ -1139,7 +1139,7 @@ class GameNewsDestinationView(GameNewsView):
                 await interaction.response.send_message(
                     embed=create_embed(
                         title="⚠️ Не удалось выполнить действие",
-                        description=f"Этот AppID уже добавлен как **{existing.game}**.",
+                        description=f"Этот источник уже добавлен как **{'Fortnite' if existing.provider == 'epic' else existing.game}**.",
                         guild=interaction.guild,
                     ),
                     ephemeral=True,

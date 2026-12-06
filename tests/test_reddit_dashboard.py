@@ -28,7 +28,7 @@ def test_reddit_dashboard_respects_discord_component_limits() -> None:
     view = RedditDashboardView(bot=cast(commands.Bot, None), guild_id=1, owner_id=2)
 
     _assert_discord_view_limits(view)
-    assert any(getattr(item, "label", None) == "Force • сейчас" for item in view.children)
+    assert any(getattr(item, "label", None) == "Force • следующий источник" for item in view.children)
 
 
 def test_filter_source_selector_exposes_each_subreddit() -> None:

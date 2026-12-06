@@ -47,6 +47,7 @@ def test_filter_source_selector_exposes_each_subreddit() -> None:
         f"r/{feed.subreddit}" for feed in feeds
     ]
     assert len(view.children) <= 25
+    assert any(getattr(item, "label", None) == "Назад" for item in view.children)
 
 
 def test_filter_editor_has_bounded_multiselect_and_recommended_defaults() -> None:
@@ -65,6 +66,7 @@ def test_filter_editor_has_bounded_multiselect_and_recommended_defaults() -> Non
     category_select = view.category_select
     assert category_select.min_values == 0
     assert category_select.max_values == len(CATEGORY_LABELS)
+    assert any(getattr(item, "label", None) == "Назад" for item in view.children)
 
 
 def test_filter_editor_preserves_custom_saved_policy() -> None:

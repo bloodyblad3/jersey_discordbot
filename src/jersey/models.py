@@ -197,6 +197,7 @@ class PlannerItem(SQLModel, table=True):
     timezone: str = Field(default="UTC")
     local_datetime: str | None = Field(default=None)
     recurrence: str = Field(default="none")
+    recurrence_anchor_day: int | None = Field(default=None)
     status: str = Field(default="active", index=True)
     delivery_lease_token: str | None = Field(default=None)
     delivery_lease_until: datetime | None = Field(default=None, index=True)

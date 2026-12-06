@@ -199,7 +199,19 @@ def parse_planner_schedule(
         )
         due = datetime.now(UTC) + delta
         return due, due.replace(tzinfo=None)
-    return parse_reminder_time(value, timezone_name)
+    return parse_reminder_time(
+        value, timezone_name, yearly=recurrence == "yearly"
+    )
+
+
+def _planner_anchor_day(value: str, local: datetime | None) -> int | None:
+    """Preserve the original day when yearly recurrences cross February."""
+    for date_format in ("%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M", "%Y-%m-%d", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(value.strip(), date_format).day
+        except ValueError:
+            continue
+    return local.day if local is not None else None
 
 
 def next_planner_occurrence(
@@ -353,7 +365,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey")
             timezone=timezone_name,
             local_datetime=local.isoformat(timespec="minutes") if local else None,
             recurrence=recurrence,
-            recurrence_anchor_day=local.day if local else None,
+            recurrence_anchor_day=_planner_anchor_day(str(self.schedule.value), local),
         )
         async with get_session() as session:
             session.add(item)
@@ -585,7 +597,10 @@ class RemindersCog(commands.Cog):
                     return
                 item.scheduled_at = due
                 item.local_datetime = local.isoformat(timespec="minutes") if local else None
-                item.recurrence_anchor_day = local.day if local else None
+                if when is not None:
+                    item.recurrence_anchor_day = _planner_anchor_day(when, local)
+                elif item.recurrence_anchor_day is None and local is not None:
+                    item.recurrence_anchor_day = local.day
                 item.delivery_attempts = 0
                 item.next_attempt_at = None
                 item.delivery_lease_token = None

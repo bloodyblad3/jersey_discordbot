@@ -14,7 +14,7 @@ class RedditFeed(SQLModel, table=True):
     guild_id: int = Field(index=True)
     subreddit: str = Field(index=True)
     channel_id: int
-    # Legacy column retained for existing databases; Reddit RSS does not expose post flairs.
+    # Existing column stores the per-subreddit deny-list for RSS flair/category terms.
     allowed_flairs_json: str = Field(default="[]")
     enabled: bool = Field(default=True)
     filter_categories_json: str = Field(default="null")

@@ -1142,7 +1142,7 @@ class GameNewsEditDestinationView(GameNewsView):
             return
         channel = self.channel_select.values[0]
         role = self.role_select.values[0] if self.role_select.values else None
-        if not isinstance(channel, discord.TextChannel) or channel.guild.id != self.guild_id:
+        if not isinstance(channel, discord.TextChannel):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
@@ -1152,17 +1152,6 @@ class GameNewsEditDestinationView(GameNewsView):
                 ephemeral=True,
             )
             return
-        if role is not None and role.guild.id != self.guild_id:
-            await interaction.response.send_message(
-                embed=create_embed(
-                    title="⚠️ Требуется действие",
-                    description="Выберите роль этого сервера.",
-                    guild=interaction.guild,
-                ),
-                ephemeral=True,
-            )
-            return
-
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.source_id)
             if source is None or source.guild_id != self.guild_id:

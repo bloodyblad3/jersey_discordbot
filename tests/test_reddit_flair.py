@@ -78,9 +78,7 @@ def test_important_post_with_unknown_flair_is_not_lost() -> None:
 def test_important_post_without_flair_is_not_lost() -> None:
     post = _entry("Developers announce a new character", "r/WutheringWaves")
 
-    selected = select_new_entries(
-        [post], None, flair_policy_json='{"disabled":["Meme"]}'
-    )
+    selected = select_new_entries([post], None, flair_policy_json='{"disabled":["Meme"]}')
 
     assert selected == [post]
 

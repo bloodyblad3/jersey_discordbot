@@ -633,6 +633,16 @@ class GameNewsDashboardView(discord.ui.View):
             return False
         return True
 
+    @classmethod
+    async def create(
+        cls,
+        cog: GameNewsCog,
+        guild_id: int,
+        owner_id: int,
+        section: str = "overview",
+    ) -> GameNewsDashboardView:
+        return cls(cog, guild_id, owner_id, section)
+
     async def make_embed(self) -> discord.Embed:
         async with get_session() as session:
             sources = (

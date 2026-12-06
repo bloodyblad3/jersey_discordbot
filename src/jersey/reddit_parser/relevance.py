@@ -669,6 +669,8 @@ def priority_for_categories(categories: typing.Iterable[str]) -> str:
         return "P0"
     if values & {"PATCH_NOTES", "LEAK", "DATAMINE", "UPCOMING_CONTENT"}:
         return "P1"
+    if "GUIDE" in values and not values & {"BUG_FIXES", "KNOWN_ISSUES"}:
+        return "P4"
     if values & {"GAME_DISCOVERY", "GAMEPLAY_FINDING", "BUG_FIXES", "KNOWN_ISSUES"}:
         return "P2"
     if values & {"ESPORTS_NEWS", "ROSTER_CHANGE"}:

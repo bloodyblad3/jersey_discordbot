@@ -55,18 +55,6 @@ def _normalize_steam_news_url(value: object) -> str | None:
 
 
 def _valid_http_url(value: object) -> str | None:
-'()*+,;=%")
-    try:
-        parsed = urlsplit(candidate)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            return None
-        _ = parsed.port
-    except ValueError:
-        return None
-    return candidate
-
-
-def _valid_http_url(value: object) -> str | None:
     if not isinstance(value, str):
         return None
     candidate = html.unescape(value).strip()

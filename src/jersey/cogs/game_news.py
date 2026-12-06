@@ -36,6 +36,33 @@ def _as_utc(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
+def _select_articles_for_delivery(
+    articles: list[JSONDict],
+    cutoff: int,
+    *,
+    has_previous_delivery: bool,
+) -> list[JSONDict]:
+    valid = [
+        article
+        for article in articles
+        if isinstance(article.get("published_at"), int)
+        and int(article["published_at"]) > 0
+        and isinstance(article.get("id"), str)
+        and article["id"]
+    ]
+    valid.sort(key=lambda item: int(item["published_at"]), reverse=True)
+    selected = [
+        article for article in valid if int(article["published_at"]) >= cutoff
+    ]
+    if not has_previous_delivery:
+        historical = [
+            article for article in valid if int(article["published_at"]) < cutoff
+        ]
+        if historical:
+            selected.append(historical[0])
+    return selected
+
+
 class GameNewsCog(commands.Cog):
     """Discord delivery and scheduling adapter for the isolated official-news parser."""
 
@@ -231,18 +258,6 @@ class GameNewsCog(commands.Cog):
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=UTC)
         cutoff = int(created_at.timestamp()) - 120
-        valid = [
-            article
-            for article in articles
-            if isinstance(article.get("published_at"), int)
-            and int(article["published_at"]) > 0
-            and isinstance(article.get("id"), str)
-            and article["id"]
-        ]
-        valid.sort(key=lambda item: int(item["published_at"]), reverse=True)
-        current = [
-            article for article in valid if int(article["published_at"]) >= cutoff
-        ]
         async with get_session() as session:
             previous_delivery = (
                 await session.exec(
@@ -252,19 +267,20 @@ class GameNewsCog(commands.Cog):
                     .limit(1)
                 )
             ).first()
-        if previous_delivery is None:
-            historical = [
-                article for article in valid if int(article["published_at"]) < cutoff
-            ]
-            if historical:
-                current.append(historical[0])
-                log.info(
-                    "Game News first-run backfill: selected one latest historical article "
-                    "for source_id=%s article_id=%s",
-                    source["id"],
-                    historical[0]["id"],
-                )
-        return current
+        selected = _select_articles_for_delivery(
+            articles,
+            cutoff,
+            has_previous_delivery=previous_delivery is not None,
+        )
+        if previous_delivery is None and any(
+            int(item["published_at"]) < cutoff for item in selected
+        ):
+            log.info(
+                "Game News first-run backfill: selected one latest historical article "
+                "for source_id=%s",
+                source["id"],
+            )
+        return selected
 
     async def _deliver(self, source: JSONDict, article: JSONDict) -> bool:
         source_id = int(source["id"])
@@ -292,8 +308,8 @@ class GameNewsCog(commands.Cog):
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                 log.warning("Game News destination unavailable: channel_id=%s", channel_id)
                 return False
-        if not isinstance(channel, discord.abc.Messageable):
-            log.warning("Game News destination is not messageable: channel_id=%s", channel_id)
+        if not isinstance(channel, discord.TextChannel):
+            log.warning("Game News destination is not a text channel: channel_id=%s", channel_id)
             return False
         guild = self.bot.get_guild(guild_id)
         embed = create_game_news_embed(article, str(source["game"]), guild, self.bot)

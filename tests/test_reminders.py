@@ -313,3 +313,33 @@ def test_planner_modal_respects_discord_five_component_limit() -> None:
 
     modal = PlannerItemModal(None, "reminder")  # type: ignore[arg-type]
     assert len(modal.children) == 5
+
+
+def test_monthly_planner_recurrence_preserves_original_day_after_short_month() -> None:
+    from jersey.cogs.reminders import next_planner_occurrence
+
+    first_due, february = next_planner_occurrence(
+        datetime(2027, 1, 31, 9, 0), "UTC", "monthly", anchor_day=31
+    )
+    assert february == datetime(2027, 2, 28, 9, 0)
+    second_due, march = next_planner_occurrence(
+        february, "UTC", "monthly", anchor_day=31
+    )
+    assert march == datetime(2027, 3, 31, 9, 0)
+    assert first_due == february.replace(tzinfo=UTC)
+    assert second_due == march.replace(tzinfo=UTC)
+
+
+def test_yearly_planner_recurrence_preserves_leap_day_anchor() -> None:
+    from jersey.cogs.reminders import next_planner_occurrence
+
+    due, next_local = next_planner_occurrence(
+        datetime(2028, 2, 29, 9, 0), "UTC", "yearly", anchor_day=29
+    )
+    assert next_local == datetime(2029, 2, 28, 9, 0)
+    due_again, following = next_planner_occurrence(
+        next_local, "UTC", "yearly", anchor_day=29
+    )
+    assert following == datetime(2030, 2, 28, 9, 0)
+    assert due == next_local.replace(tzinfo=UTC)
+    assert due_again == following.replace(tzinfo=UTC)

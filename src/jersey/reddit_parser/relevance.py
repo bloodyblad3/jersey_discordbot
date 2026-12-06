@@ -569,7 +569,7 @@ def classify_entry(entry: FeedEntryLike) -> Relevance:
         elif re.search(r"\b(?:game files?|beta files?|assets?)\b", searchable, re.I):
             category_hits.add("GAME_DISCOVERY")
         elif re.search(
-            r"\b(?:patch|balance|buff|nerf|rework|adjust(?:ed|ment)?|changes?)\b",
+            r"\b(?:patch|balance|buff|nerf|rework(?:ed)?|adjust(?:ed|ment)?|changes?)\b",
             searchable,
             re.I,
         ):

@@ -182,13 +182,21 @@ def normalize_flair(value: str) -> str:
     return _SPACE_RE.sub(" ", value.casefold().replace("_", " ").replace("-", " ")).strip()
 
 
-def extract_flair_tags(values: Iterable[str]) -> tuple[str, ...]:
-    """Return RSS category terms that represent tags, excluding subreddit routing terms."""
+def extract_flair_tags(
+    values: Iterable[str],
+    subreddit: str = "",
+) -> tuple[str, ...]:
+    """Return actual flair terms, excluding RSS subreddit/community labels."""
     result: list[str] = []
     seen: set[str] = set()
+    community = normalize_flair(subreddit.removeprefix("r/").strip("/"))
     for raw in values:
         value = str(raw).strip()
-        if not value or _SUBREDDIT_TAG_RE.fullmatch(value):
+        if (
+            not value
+            or _SUBREDDIT_TAG_RE.fullmatch(value)
+            or (community and normalize_flair(value.removeprefix("r/").strip("/")) == community)
+        ):
             continue
         normalized = normalize_flair(value)
         if normalized and normalized not in seen:

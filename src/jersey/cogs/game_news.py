@@ -837,7 +837,7 @@ class GameNewsSourcesView(discord.ui.View):
             return
         async with get_session() as session:
             source = await session.get(GameNewsSource, self.selected_id)
-        if source is None or source.guild_id != self.guild_id:
+        if source is None or source.id is None or source.guild_id != self.guild_id:
             await interaction.response.send_message("Источник не найден.", ephemeral=True)
             return
         await interaction.response.send_message(

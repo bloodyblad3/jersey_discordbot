@@ -12,6 +12,8 @@ import aiohttp
 
 log = logging.getLogger(__name__)
 STEAM_NEWS_URL = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/"
+EPIC_NEWS_URL = "https://www.epicgames.com/fortnite/api/blog/getPosts"
+DEFAULT_EPIC_LOCALE = "en-US"
 
 
 class _TextExtractor(HTMLParser):
@@ -232,9 +234,22 @@ async def fetch_steam_news(
             published_at = int(item.get("date") or 0)
         except (TypeError, ValueError):
             published_at = 0
-        image_url = extract_steam_image(item.get("contents"), item.get("clanid"))
+        image_url = None
+        # Prefer article-specific assets; never substitute a generic game header.
+        for candidate in (
+            item.get("header_image"),
+            item.get("preview"),
+            item.get("image"),
+            item.get("feedimage"),
+            item.get("feed_image"),
+            item.get("capsule_image"),
+            item.get("capsule_imagev5"),
+        ):
+            image_url = _resolve_steam_image(str(candidate or ""), item.get("clanid"))
+            if image_url:
+                break
         if not image_url:
-            image_url = _resolve_steam_image(str(item.get("preview") or ""), item.get("clanid"))
+            image_url = extract_steam_image(item.get("contents"), item.get("clanid"))
         if image_url:
             log.debug("Steam news image found: app_id=%s news_id=%s", app_id, news_id)
         else:
@@ -244,6 +259,7 @@ async def fetch_steam_news(
         result.append(
             {
                 "id": news_id,
+                "provider": "steam",
                 "app_id": app_id,
                 "title": title[:256],
                 "url": url,
@@ -273,26 +289,158 @@ async def fetch_steam_news(
     return result
 
 
+
+
+def _first_text(item: dict[str, Any], *keys: str) -> str:
+    for key in keys:
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _epic_timestamp(value: object) -> int:
+    if isinstance(value, (int, float)):
+        return int(value / 1000) if value > 10_000_000_000 else int(value)
+    if isinstance(value, str) and value.strip():
+        from datetime import UTC, datetime
+        from email.utils import parsedate_to_datetime
+
+        raw = value.strip()
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                parsed = parsedate_to_datetime(raw)
+            except (TypeError, ValueError, OverflowError):
+                return 0
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return int(parsed.timestamp())
+    return 0
+
+
+def _epic_image(item: dict[str, Any]) -> str | None:
+    for key in ("shareImage", "image", "imageUrl", "thumbnail", "featuredImage", "heroImage"):
+        value = item.get(key)
+        if isinstance(value, dict):
+            value = value.get("url") or value.get("src")
+        if isinstance(value, str):
+            image = _valid_http_url(value)
+            if image:
+                return image
+    return None
+
+
+def _epic_content(item: dict[str, Any]) -> str:
+    value = _first_text(item, "description", "excerpt", "summary", "body")
+    return clean_steam_content(value, limit=3000) if value else ""
+
+
+def normalize_epic_post(item: dict[str, Any], locale: str = DEFAULT_EPIC_LOCALE) -> dict[str, Any] | None:
+    """Normalize an Epic Fortnite blog item to the common Game News contract."""
+    title = _first_text(item, "title", "headline")
+    slug = _first_text(item, "slug", "id", "urlPattern", "url")
+    if not title or not slug:
+        return None
+    raw_url = _first_text(item, "url", "link", "articleUrl", "urlPattern")
+    if raw_url.startswith("/"):
+        raw_url = f"https://www.fortnite.com{raw_url}"
+    url = _valid_http_url(raw_url)
+    if not url:
+        slug_path = slug.lstrip("/")
+        if not slug_path.startswith("news/"):
+            slug_path = f"news/{slug_path}"
+        url = f"https://www.fortnite.com/{slug_path}"
+    published_at = _epic_timestamp(
+        item.get("date") or item.get("publishedAt") or item.get("createdAt")
+    )
+    category_value = item.get("categories") or item.get("category") or []
+    if isinstance(category_value, list):
+        category = ", ".join(
+            str(entry.get("name") or entry.get("title") or "")
+            if isinstance(entry, dict) else str(entry)
+            for entry in category_value
+        )
+    elif isinstance(category_value, dict):
+        category = str(category_value.get("name") or category_value.get("title") or "")
+    else:
+        category = str(category_value or "")
+    return {
+        "id": f"epic:{slug.strip('/').casefold()}",
+        "provider": "epic",
+        "app_id": 0,
+        "title": title[:256],
+        "url": url,
+        "content": _epic_content(item),
+        "image_url": _epic_image(item),
+        "author": "Epic Games",
+        "published_at": published_at,
+        "feed_label": category[:100] or "Fortnite News",
+        "locale": locale,
+    }
+
+
+async def fetch_epic_news(
+    session: aiohttp.ClientSession,
+    *,
+    locale: str = DEFAULT_EPIC_LOCALE,
+    count: int = 50,
+) -> list[dict[str, Any]]:
+    params = {
+        "category": "",
+        "postsPerPage": count,
+        "offset": 0,
+        "locale": locale,
+        "rootPageSlug": "blog",
+    }
+    async with session.get(EPIC_NEWS_URL, params=params) as response:
+        response.raise_for_status()
+        payload = await response.json(content_type=None)
+    if not isinstance(payload, dict):
+        raise ValueError("Epic Games blog endpoint returned a non-object payload")
+    raw_items = payload.get("blogList") or payload.get("posts") or payload.get("items") or []
+    if not isinstance(raw_items, list):
+        raise ValueError("Epic Games blog endpoint returned an invalid post list")
+    articles = [
+        normalized
+        for item in raw_items
+        if isinstance(item, dict)
+        if (normalized := normalize_epic_post(item, locale)) is not None
+    ]
+    log.info("Epic Games news fetched: locale=%s articles=%d", locale, len(articles))
+    return articles
+
+
 async def fetch_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    app_ids = sorted(
-        {
-            int(source["app_id"])
-            for source in sources
-            if str(source.get("provider", "steam")) == "steam" and int(source.get("app_id", 0)) > 0
-        }
+    """Fetch providers independently; one provider failure never blocks another."""
+    steam_ids = sorted({
+        int(source["app_id"])
+        for source in sources
+        if str(source.get("provider", "steam")).casefold() == "steam"
+        and int(source.get("app_id", 0)) > 0
+    })
+    epic_enabled = any(
+        str(source.get("provider", "")).casefold() == "epic" for source in sources
     )
     timeout = aiohttp.ClientTimeout(total=35, connect=10)
-    connector = aiohttp.TCPConnector(limit=5, ttl_dns_cache=300)
+    connector = aiohttp.TCPConnector(limit=8, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+        jobs: list[tuple[str, Any]] = [
+            (f"steam:{app_id}", fetch_steam_news(session, app_id)) for app_id in steam_ids
+        ]
+        if epic_enabled:
+            jobs.append(("epic:fortnite", fetch_epic_news(session)))
         results = await asyncio.gather(
-            *(fetch_steam_news(session, app_id) for app_id in app_ids),
+            *(job for _, job in jobs),
             return_exceptions=True,
         )
     articles: list[dict[str, Any]] = []
-    for app_id, result in zip(app_ids, results, strict=True):
+    for (source_name, _), result in zip(jobs, results, strict=True):
         if isinstance(result, asyncio.CancelledError):
             raise result
         if isinstance(result, BaseException):
-            raise RuntimeError(f"Steam news fetch failed for app_id={app_id}") from result
+            log.error("Game News provider failed independently: %s: %s", source_name, result)
+            continue
         articles.extend(result)
     return articles

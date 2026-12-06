@@ -7,9 +7,9 @@ from discord.ext import commands
 
 from jersey.cogs.commands.reddit import (
     CATEGORY_LABELS,
+    RECOMMENDED_CATEGORIES,
     FilterEditorView,
     RedditDashboardView,
-    RECOMMENDED_CATEGORIES,
 )
 from jersey.models import RedditFeed
 

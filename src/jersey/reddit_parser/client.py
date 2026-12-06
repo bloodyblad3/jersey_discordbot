@@ -12,7 +12,8 @@ from urllib.parse import quote, unquote, urlparse
 import aiohttp
 
 from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
-from jersey.reddit_parser.relevance import classify_entry, is_relevant as is_relevant
+from jersey.reddit_parser.relevance import classify_entry
+from jersey.reddit_parser.relevance import is_relevant as is_relevant
 from jersey.reddit_parser.state import RedditStateStore
 
 log = logging.getLogger(__name__)

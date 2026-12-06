@@ -16,8 +16,8 @@ from sqlmodel import select
 from jersey.config import settings
 from jersey.database import get_session
 from jersey.models import RedditFeed
-from jersey.permissions import can_manage_reddit
 from jersey.parsers.rss import FeedEntry
+from jersey.permissions import can_manage_reddit
 from jersey.reddit_parser.relevance import classify_entry
 from jersey.utils.embeds import create_embed, create_reddit_embed
 from jersey.utils.subreddit import normalize_subreddit

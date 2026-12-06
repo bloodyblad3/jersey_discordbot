@@ -115,7 +115,7 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит участников")
             await interaction.response.send_message(embed=_voice_embed("⚠️ Некорректный лимит", "Укажи целое число от 0 до 99."), ephemeral=True)
             return
         if not 0 <= limit <= 99:
-            await interaction.response.send_message("Укажи число от 0 до 99.", ephemeral=True)
+            await interaction.response.send_message(embed=_voice_embed("⚠️ Некорректный лимит", "Укажи целое число от 0 до 99."), ephemeral=True)
             return
         if channel is not None:
             await interaction.response.defer()
@@ -622,7 +622,7 @@ class VoiceSettingsView(discord.ui.View):
         except discord.HTTPException:
             log.exception("Could not update temporary voice panel %s", self.panel_message_id)
             await interaction.followup.send(
-                "Не удалось обновить панель. Повтори команду /voice.", ephemeral=True
+                embed=_voice_embed("⚠️ Не удалось обновить панель", "Повтори команду `/voice`."), ephemeral=True
             )
 
     def embed(self, message: str) -> discord.Embed:
@@ -675,13 +675,12 @@ class VoiceSettingsView(discord.ui.View):
         member = interaction.user
         if not isinstance(member, discord.Member):
             await interaction.response.send_message(
-                "Эта функция доступна только участникам сервера.", ephemeral=True
+                embed=_voice_embed("⚠️ Недоступно", "Эта функция доступна только участникам сервера."), ephemeral=True
             )
             return
         if member.voice is None or member.voice.channel is None:
             await interaction.response.send_message(
-                f"Discord не позволяет боту подключить отключённого пользователя. "
-                f"Открой комнату вручную: {channel.mention}",
+                embed=_voice_embed("ℹ️ Подключение вручную", f"Discord не позволяет боту подключить отключённого пользователя. Открой комнату вручную: {channel.mention}"),
                 ephemeral=True,
             )
             return
@@ -697,13 +696,12 @@ class VoiceSettingsView(discord.ui.View):
                 channel.id,
             )
             await interaction.followup.send(
-                "Не удалось переместить тебя. Проверь, что ты всё ещё "
-                "подключён к голосовому каналу.",
+                embed=_voice_embed("⚠️ Не удалось подключиться", "Проверь, что ты всё ещё подключён к голосовому каналу."),
                 ephemeral=True,
             )
             return
         await interaction.followup.send(
-            f"Переместил тебя в {channel.mention}.",
+            embed=_voice_embed("✅ Подключение выполнено", f"Переместил тебя в {channel.mention}."),
             ephemeral=True,
         )
 
@@ -768,7 +766,7 @@ class VoiceSettingsView(discord.ui.View):
             except discord.HTTPException:
                 log.exception("Could not toggle access for temporary room %s", channel.id)
                 await interaction.followup.send(
-                    "Не удалось изменить доступ к комнате. Проверь права бота.", ephemeral=True
+                    embed=_voice_embed("⚠️ Не удалось изменить доступ", "Проверь права бота."), ephemeral=True
                 )
                 return
             self.is_locked = not locked
@@ -794,7 +792,7 @@ class VoiceSettingsView(discord.ui.View):
             return
         if not await self.check_state(interaction):
             await interaction.response.send_message(
-                "Сначала закрой комнату, чтобы управлять индивидуальным доступом.",
+                embed=_voice_embed("⚠️ Комната открыта", "Сначала закрой комнату, чтобы управлять индивидуальным доступом."),
                 ephemeral=True,
             )
             return

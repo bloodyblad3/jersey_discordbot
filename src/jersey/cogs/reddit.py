@@ -129,6 +129,7 @@ class RedditCog(commands.Cog):
                         "last_post_id": row.last_post_id,
                         "enabled": row.enabled,
                         "filter_categories_json": row.filter_categories_json,
+                        "allowed_flairs_json": row.allowed_flairs_json,
                     }
                     for row in feed_rows
                     if row.enabled

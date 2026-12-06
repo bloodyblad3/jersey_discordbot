@@ -424,7 +424,7 @@ def _dashboard_embed(
                 value = "Пока нет обнаруженных тегов. После получения публикаций с RSS они появятся здесь."
             else:
                 states = [
-                    f"{'🔴' if tag.casefold().replace('_', ' ').replace('-', ' ') in disabled else '🟢'} {tag}"
+                    f"{'🔴' if normalize_flair(tag) in disabled else '🟢'} {tag}"
                     for tag in tags[:12]
                 ]
                 value = (

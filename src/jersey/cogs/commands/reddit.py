@@ -19,6 +19,7 @@ from jersey.models import RedditFeed
 from jersey.parsers.rss import FeedEntry
 from jersey.permissions import can_manage_reddit
 from jersey.reddit_parser.flair import (
+    disabled_flairs_for_editor,
     disabled_flairs_from_json,
     extract_flair_tags,
     normalize_flair,
@@ -1370,7 +1371,7 @@ class FlairEditorView(discord.ui.View):
         self.pending_disabled = (
             set(pending_disabled)
             if pending_disabled is not None
-            else set(disabled_flairs_from_json(feed.allowed_flairs_json))
+            else set(disabled_flairs_for_editor(feed.allowed_flairs_json, self.tags))
         )
         self.page = min(
             max(page, 0),

@@ -47,37 +47,48 @@ def _valid_http_url(value: object) -> str | None:
     return candidate
 
 
-def extract_steam_image(value: object, clan_id: object = None) -> str | None:
-    """Extract the first usable announcement image from Steam HTML/BBCode."""
-    raw = str(value or "")
-    match = re.search(r"\[img\]\s*(.*?)\s*\[/img\]", raw, flags=re.I | re.S)
-    if match is None:
-        match = re.search(
-            r"<img\b[^>]*?src=[\"']([^\"']+)[\"']",
-            raw,
-            flags=re.I | re.S,
-        )
-    if match is None:
-        return None
-    image = html.unescape(match.group(1)).strip()
+def _resolve_steam_image(value: str, clan_id: object = None) -> str | None:
+    image = html.unescape(value).strip().strip("\"'")
     if image.startswith(("{STEAM_CLAN_IMAGE}", "{STEAM_CLAN_LOC_IMAGE}")):
-        if not str(clan_id or "").isdigit():
+        path = image.split("}", 1)[1].lstrip("/")
+        # Steam's placeholder already contains the image path (usually
+        # <clanid>/<filename>); do not prepend the article clanid again.
+        if not path:
             return None
-        image = image.split("}", 1)[1].lstrip("/")
-        image = f"https://clan.akamai.steamstatic.com/images/{clan_id}/{image}"
+        image = f"https://clan.akamai.steamstatic.com/images/{path}"
     elif image.startswith("//"):
         image = f"https:{image}"
     return _valid_http_url(image)
 
 
-def clean_steam_content(value: object, limit: int = 3000) -> str:
+def extract_steam_image(value: object, clan_id: object = None) -> str | None:
+    """Extract the first usable image from Steam HTML or BBCode variants."""
     raw = str(value or "")
-    # Remove media blocks (they are rendered separately as an Embed image).
-    raw = re.sub(r"\[img\].*?\[/img\]", "", raw, flags=re.I | re.S)
-    raw = re.sub(r"<img\b[^>]*>", "", raw, flags=re.I)
-    # Preserve the useful label of Steam links without leaking BBCode.
+    patterns = (
+        r"\[img\b[^\]]*\bsrc\s*=\s*[\"']([^\"']+)[\"'][^\]]*\]",
+        r"\[img\]\s*(.*?)\s*\[/img\]",
+        r"<img\b[^>]*?\bsrc=[\"']([^\"']+)[\"']",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, raw, flags=re.I | re.S)
+        if match:
+            image = _resolve_steam_image(match.group(1), clan_id)
+            if image:
+                return image
+    return None
+
+
+def clean_steam_content(value: object, limit: int = 3000) -> str:
+    """Convert Steam HTML/BBCode into readable Discord Markdown."""
+    raw = str(value or "")
+    # Drop images and video embeds; images are rendered separately on the Embed.
+    raw = re.sub(r"\[img\b[^\]]*\].*?(?:\[/img\]|(?=\[))", "", raw, flags=re.I | re.S)
+    raw = re.sub(r"<img\b[^>]*>", "", raw, flags=re.I | re.S)
+    raw = re.sub(r"\[previewyoutube\b[^\]]*\].*?\[/previewyoutube\]", "", raw, flags=re.I | re.S)
+
+    # Convert links before stripping generic BBCode tags.
     raw = re.sub(
-        r"\[url=([^]]+)\](.*?)\[/url\]",
+        r"\[url\s*=\s*[\"']?([^\]\s\"']+)[\"']?\s*\](.*?)\[/url\]",
         lambda m: f"{m.group(2).strip()} ({m.group(1).strip()})",
         raw,
         flags=re.I | re.S,
@@ -88,11 +99,26 @@ def clean_steam_content(value: object, limit: int = 3000) -> str:
         raw,
         flags=re.I | re.S,
     )
-    raw = re.sub(r"\[/?(?:h[1-6]|list|olist|quote|hr|previewyoutube)[^]]*\]", "\n", raw, flags=re.I)
+
+    # Steam uses both HTML and BBCode. Handle structural tags first so
+    # paragraphs, lists and tables remain readable instead of leaking tokens.
+    raw = re.sub(r"\[(?:/?p|/?div|/?h[1-6])\]", "\n", raw, flags=re.I)
+    raw = re.sub(r"\[/?(?:table|tbody|thead)\b[^\]]*\]", "\n", raw, flags=re.I)
+    raw = re.sub(r"\[/?tr\b[^\]]*\]", "\n", raw, flags=re.I)
+    raw = re.sub(r"\[/?t[dh]\b[^\]]*\]", "  |  ", raw, flags=re.I)
+    raw = re.sub(r"\[/?li\b[^\]]*\]", "\n• ", raw, flags=re.I)
+    raw = re.sub(r"\[/?(?:list|olist|quote|hr)\b[^\]]*\]", "\n", raw, flags=re.I)
+    raw = raw.replace("[*]", "\n• ")
+
+    # Inline formatting.
     raw = re.sub(r"\[b\](.*?)\[/b\]", r"**\1**", raw, flags=re.I | re.S)
     raw = re.sub(r"\[i\](.*?)\[/i\]", r"*\1*", raw, flags=re.I | re.S)
-    raw = re.sub(r"\[/?(?:u|code)\]", "", raw, flags=re.I)
-    raw = raw.replace("[*]", "\n• ")
+    raw = re.sub(r"\[u\](.*?)\[/u\]", r"__\1__", raw, flags=re.I | re.S)
+    raw = re.sub(r"\[/?(?:code|strike|spoiler)\]", "", raw, flags=re.I)
+
+    # Remove any remaining well-formed BBCode tags, including tags with attributes.
+    raw = re.sub(r"\[[^\]]+\]", " ", raw)
+
     parser = _TextExtractor()
     try:
         parser.feed(raw)
@@ -100,8 +126,9 @@ def clean_steam_content(value: object, limit: int = 3000) -> str:
     except Exception:
         text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
     text = html.unescape(text).replace("\r", "")
-    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    lines = [re.sub(r"[ \t]+", " ", line).strip(" |") for line in text.splitlines()]
     result = "\n".join(line for line in lines if line).strip()
+    result = re.sub(r"\n{3,}", "\n\n", result)
     if len(result) > limit:
         result = result[: limit - 1].rsplit(" ", 1)[0].rstrip() + "…"
     return result

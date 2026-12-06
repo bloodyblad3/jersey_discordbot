@@ -37,3 +37,21 @@ def test_first_delivery_does_not_duplicate_historical_article_when_none_exist() 
     selected = _select_articles_for_delivery(articles, 400, has_previous_delivery=False)
 
     assert [item["id"] for item in selected] == ["new"]
+
+
+def test_game_news_source_pagination_matches_discord_select_limit() -> None:
+    from jersey.cogs.game_news import SOURCES_PER_PAGE, _source_page_state
+
+    assert SOURCES_PER_PAGE == 25
+    assert _source_page_state(0, 0) == (0, 1)
+    assert _source_page_state(25, 0) == (0, 1)
+    assert _source_page_state(26, 0) == (0, 2)
+    assert _source_page_state(26, 1) == (1, 2)
+
+
+def test_game_news_source_pagination_clamps_invalid_page_numbers() -> None:
+    from jersey.cogs.game_news import _source_page_state
+
+    assert _source_page_state(26, -1) == (0, 2)
+    assert _source_page_state(26, 99) == (1, 2)
+    assert _source_page_state(0, 99) == (0, 1)

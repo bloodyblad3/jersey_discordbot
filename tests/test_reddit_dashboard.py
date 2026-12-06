@@ -9,6 +9,7 @@ from jersey.cogs.commands.reddit import (
     CATEGORY_LABELS,
     RECOMMENDED_CATEGORIES,
     FilterEditorView,
+    FilterSourceSelectView,
     RedditDashboardView,
 )
 from jersey.models import RedditFeed
@@ -25,6 +26,30 @@ def test_reddit_dashboard_respects_discord_component_limits() -> None:
 
     _assert_discord_view_limits(view)
 
+
+
+def test_filter_source_selector_exposes_each_subreddit() -> None:
+    feeds = [
+        RedditFeed(
+            id=index,
+            guild_id=1,
+            subreddit=subreddit,
+            channel_id=10,
+            filter_categories_json="null",
+        )
+        for index, subreddit in enumerate(
+            ("WutheringWaves", "WutheringWavesLeaks", "DeadlockTheGame", "DotA2"),
+            start=1,
+        )
+    ]
+    view = FilterSourceSelectView(
+        bot=cast(commands.Bot, None), guild_id=1, owner_id=2, feeds=feeds
+    )
+
+    assert [option.label for option in view.selector.options] == [
+        f"r/{feed.subreddit}" for feed in feeds
+    ]
+    assert len(view.children) <= 25
 
 def test_filter_editor_has_bounded_multiselect_and_recommended_defaults() -> None:
     feed = RedditFeed(

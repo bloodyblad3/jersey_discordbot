@@ -387,8 +387,13 @@ class RedditDashboardView(discord.ui.View):
         if not feeds:
             await interaction.response.send_message("Сначала добавьте subreddit.", ephemeral=True)
             return
-        view = FilterEditorView(self.bot, self.guild_id, self.owner_id, feeds[0])
-        embed = view.make_embed()
+        view = FilterSourceSelectView(self.bot, self.guild_id, self.owner_id, feeds)
+        embed = create_embed(
+            title="Choose subreddit",
+            description="Select the community whose category policy you want to edit.",
+            guild=interaction.guild,
+            bot=self.bot,
+        )
         await interaction.response.edit_message(embed=embed, view=view)
 
     @discord.ui.button(label="Test classification", style=discord.ButtonStyle.secondary, row=2)
@@ -604,6 +609,54 @@ async def _show_source_action(
         ),
         view=view,
     )
+
+
+class FilterSourceSelectView(discord.ui.View):
+    def __init__(
+        self,
+        bot: commands.Bot,
+        guild_id: int,
+        owner_id: int,
+        feeds: list[RedditFeed],
+    ):
+        super().__init__(timeout=180)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+        options = [
+            discord.SelectOption(
+                label=f"r/{feed.subreddit}"[:100],
+                value=str(feed.id),
+                description=("Enabled" if feed.enabled else "Disabled"),
+            )
+            for feed in feeds[:25]
+        ]
+        self.selector = discord.ui.Select(
+            placeholder="Choose subreddit to configure",
+            min_values=1,
+            max_values=1,
+            options=options,
+        )
+        self.selector.callback = self._selected
+        self.add_item(self.selector)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return False
+        return True
+
+    async def _selected(self, interaction: discord.Interaction) -> None:
+        feed_id = int(self.selector.values[0])
+        async with get_session() as session:
+            feed = await session.get(RedditFeed, feed_id)
+            if feed is None or feed.guild_id != self.guild_id:
+                await interaction.response.send_message(
+                    "Источник больше не существует.", ephemeral=True
+                )
+                return
+        editor = FilterEditorView(self.bot, self.guild_id, self.owner_id, feed)
+        await interaction.response.edit_message(embed=editor.make_embed(), view=editor)
 
 
 class FilterEditorView(discord.ui.View):

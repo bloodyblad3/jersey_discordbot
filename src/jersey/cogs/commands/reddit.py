@@ -239,6 +239,58 @@ async def _get_feeds(guild_id: int) -> list[RedditFeed]:
         )
 
 
+def _localize_classification_reason(reason: str) -> str:
+    fixed_reasons = {
+        "question without concrete news evidence": "вопрос без конкретных признаков новости",
+        "speculation/discussion without concrete evidence": (
+            "спекуляция или обсуждение без подтверждённых сведений"
+        ),
+        "no concrete game-news signals": "нет конкретных признаков игровой новости",
+        "insufficient game-news context": "недостаточно игрового контекста",
+        "filtered by this subreddit category policy": (
+            "отфильтровано настройками категорий сообщества"
+        ),
+        "official author with factual update": "официальный автор и фактическое обновление",
+    }
+    if reason in fixed_reasons:
+        return fixed_reasons[reason]
+    if reason.startswith("flair disabled by this subreddit policy: "):
+        flair = reason.partition(": ")[2]
+        return f"flair отключён настройками сообщества: {flair}"
+    if reason.startswith("content type: "):
+        labels = {
+            "meme": "мем",
+            "fan_art": "фан-арт",
+            "gameplay_media": "игровой клип или скриншот",
+            "guide": "руководство",
+            "personal_opinion": "личное мнение или обзор",
+            "poll": "опрос",
+        }
+        values = reason.partition(": ")[2].split(", ")
+        return "Тип публикации: " + ", ".join(labels.get(value, value) for value in values)
+
+    localized_parts: list[str] = []
+    for part in reason.split(", "):
+        if part.startswith("title:"):
+            category = part.partition(":")[2]
+            localized_parts.append(
+                f"Заголовок: {CATEGORY_NAMES.get(category, category)}"
+            )
+        elif part.startswith("summary:"):
+            category = part.partition(":")[2]
+            localized_parts.append(
+                f"Текст публикации: {CATEGORY_NAMES.get(category, category)}"
+            )
+        elif part.startswith("subreddit-context:"):
+            category = part.partition(":")[2]
+            localized_parts.append(
+                f"Контекст сообщества: {CATEGORY_NAMES.get(category, category)}"
+            )
+        else:
+            localized_parts.append(part)
+    return " • ".join(localized_parts)
+
+
 def _dashboard_embed(
     section: str,
     guild: discord.Guild,
@@ -450,7 +502,8 @@ def _dashboard_embed(
                     or "ДРУГОЕ"
                 )
                 priority = priority_for_categories(item["categories"])
-                value = f"{decision} • {priority} • {categories}\n{item['reason'][:180]}"
+                reason = _localize_classification_reason(item["reason"])
+                value = f"{decision} • {priority} • {categories}\n{reason[:180]}"
                 embed.add_field(
                     name=f"r/{item['subreddit']} • {item['title'][:180]}",
                     value=value[:1000],
@@ -952,7 +1005,7 @@ class SourceActionView(discord.ui.View):
             await interaction.response.defer()
             test_embed = create_reddit_embed(
                 {
-                    "title": "Jersey Reddit test delivery",
+                    "title": "Тестовая публикация Jersey Reddit",
                     "summary": (
                         "Это тестовое сообщение. Оно не изменяет RSS-курсор, "
                         "очередь парсера или историю публикаций Reddit."

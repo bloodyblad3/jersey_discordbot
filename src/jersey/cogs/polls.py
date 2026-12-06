@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlmodel import select, update
+from sqlmodel import col, select, update
 
 from jersey.database import get_session
 from jersey.models import Poll, PollVote

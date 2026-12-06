@@ -146,7 +146,7 @@ def create_game_news_embed(
         footer_text=f"{NEWS_FOOTER} • {game[:50]}",
         thumbnail_url=game_art,
     )
-    embed.set_author(name=f"{game[:80].upper()}  •  STEAM NEWS")
+    embed.set_author(name=f"{game[:80]} • Steam News")
     image_url = _valid_http_url(article.get("image_url"))
     if image_url:
         embed.set_image(url=image_url)
@@ -154,12 +154,12 @@ def create_game_news_embed(
     if isinstance(published_at, int) and published_at > 0:
         published = datetime.fromtimestamp(published_at, UTC)
         embed.add_field(
-            name="ДАТА ПУБЛИКАЦИИ",
+            name="Дата публикации",
             value=published.strftime("%d.%m.%Y  •  %H:%M UTC"),
             inline=True,
         )
     feed_label = str(article.get("feed_label") or "Steam News")[:100]
-    embed.add_field(name="РАЗДЕЛ", value=feed_label, inline=True)
+    embed.add_field(name="Раздел", value=feed_label, inline=True)
     return embed
 
 

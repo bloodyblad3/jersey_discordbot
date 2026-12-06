@@ -428,7 +428,7 @@ _NEWS_ACTION = re.compile(
     r"teas(?:ed|es)|showcased?|shared|posted|said|stated|released?|launched?|"
     r"arriv(?:e|es|ed)|coming|dropping|go(?:es)? live|available|added|"
     r"introduc(?:ed|es)|includes?|contains?|found|discovered|uncovered|"
-    r"extracted|dumped|datamined|leaked|buffed|nerfed|reworked|adjusted|"
+    r"extracted|dumped|datamined|leak(?:ed|s|ing)?|buffed|nerfed|reworked|adjusted|"
     r"changed|changes|fix(?:ed|es)?|resolved|patched|addressed|investigating|"
     r"acknowledged|aware|workaround|mitigated|hotfixed|rolled back|tuning|"
     r"published|listed|details?|appears?|wins?|defeated|beat|qualified|eliminated|"

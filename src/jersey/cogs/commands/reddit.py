@@ -18,6 +18,7 @@ from jersey.database import get_session
 from jersey.models import RedditFeed
 from jersey.parsers.rss import FeedEntry
 from jersey.permissions import can_manage_reddit
+from jersey.reddit_parser.flair import disabled_flairs_from_json, extract_flair_tags
 from jersey.reddit_parser.relevance import classify_entry, priority_for_categories
 from jersey.utils.embeds import create_embed, create_reddit_embed
 from jersey.utils.subreddit import normalize_subreddit
@@ -80,6 +81,7 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
         "published_by_subreddit": {},
         "category_stats": {},
         "recent": [],
+        "flair_catalog": {},
     }
     if not path.exists():
         return empty
@@ -105,6 +107,7 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
             subreddit_stats: dict[str, dict[str, int]] = {}
             published_by_subreddit: dict[str, int] = {}
             category_stats: dict[str, int] = {}
+            flair_catalog: dict[str, set[str]] = {}
             recent_rows: list[sqlite3.Row] = []
             try:
                 for days in (1, 7, 30):
@@ -162,6 +165,19 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
                         name = str(category)
                         category_stats[name] = category_stats.get(name, 0) + 1
 
+                flair_rows = connection.execute(
+                    "SELECT subreddit, rss_tags_json FROM reddit_classification_log "
+                    "WHERE feed_key LIKE ? AND created_at >= ?",
+                    (f"{guild_id}:%", since_30d),
+                ).fetchall()
+                for row in flair_rows:
+                    subreddit = str(row["subreddit"]).casefold()
+                    raw_tags = json.loads(row["rss_tags_json"])
+                    if isinstance(raw_tags, list):
+                        flair_catalog.setdefault(subreddit, set()).update(
+                            extract_flair_tags(str(tag) for tag in raw_tags)
+                        )
+
                 recent_rows = connection.execute(
                     "SELECT subreddit, title, decision, reason, categories_json, updated_at "
                     "FROM reddit_classification_log WHERE feed_key LIKE ? "
@@ -186,6 +202,10 @@ def _read_parser_snapshot(guild_id: int) -> dict[str, Any]:
         empty["subreddit_stats"] = subreddit_stats
         empty["published_by_subreddit"] = published_by_subreddit
         empty["category_stats"] = category_stats
+        empty["flair_catalog"] = {
+            subreddit: sorted(tags, key=str.casefold)
+            for subreddit, tags in flair_catalog.items()
+        }
         empty["recent"] = [
             {
                 "subreddit": row["subreddit"],
@@ -383,20 +403,34 @@ def _dashboard_embed(
             )
     elif section == "flair":
         embed.description = (
-            "**Фильтрация по настоящим Reddit flair возможна.**\n\n"
-            "Раньше Jersey использовал `allowed_flairs_json` и проверял теги публикаций. "
-            "Эту возможность удалили при переходе на RSS, поскольку Atom/RSS-поток "
-            "не гарантировал "
-            "наличие отдельного поля flair.\n\n"
-            "Я проверил актуальную документацию Redlisten: в объекте публикации есть "
-            "поле `flair`, "
-            "которое возвращается через Reddit-совместимый JSON endpoint. Значит, можно "
-            "восстановить "
-            "фильтрацию по реальным тегам, не подключая Reddit API напрямую. Для этого "
-            "нужно перевести "
-            "получение публикаций с RSS на JSON Redlisten; текущий классификатор можно оставить "
-            "дополнительной проверкой."
+            "Настройки применяются отдельно к каждому subreddit. "
+            "Отключённый тег блокирует публикацию с этим тегом; неизвестные и отсутствующие "
+            "теги пропускаются, а окончательное решение всё равно принимает классификатор. "
+            "Список строится по тегам, реально встреченным в RSS за последние 30 дней."
         )
+        catalog = snapshot.get("flair_catalog", {})
+        for feed in feeds[:20]:
+            tags = catalog.get(feed.subreddit.casefold(), [])
+            disabled = disabled_flairs_from_json(feed.allowed_flairs_json)
+            enabled_count = sum(
+                1 for tag in tags
+                if tag.casefold().replace("_", " ").replace("-", " ") not in disabled
+            )
+            if not tags:
+                value = "Пока нет обнаруженных тегов. После получения публикаций с RSS они появятся здесь."
+            else:
+                states = [
+                    f"{'🔴' if tag.casefold().replace('_', ' ').replace('-', ' ') in disabled else '🟢'} {tag}"
+                    for tag in tags[:12]
+                ]
+                value = (
+                    f"Включено {enabled_count}/{len(tags)}\n"
+                    + "\n".join(states)
+                    + (f"\n…и ещё {len(tags) - 12}" if len(tags) > 12 else "")
+                )
+            embed.add_field(name=f"r/{feed.subreddit}", value=value[:1024], inline=False)
+        if not feeds:
+            embed.description += "\n\nСначала добавьте хотя бы один subreddit."
     elif section == "logs":
         recent = snapshot.get("recent", [])
         if not recent:
@@ -597,6 +631,25 @@ class RedditDashboardView(discord.ui.View):
             bot=self.bot,
         )
         await interaction.response.edit_message(embed=embed, view=view)
+
+    @discord.ui.button(label="Настроить flair", style=discord.ButtonStyle.secondary, row=3)
+    async def edit_flairs(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        feeds = await _get_feeds(self.guild_id)
+        if not feeds:
+            await interaction.response.send_message("Сначала добавьте subreddit.", ephemeral=True)
+            return
+        view = FlairSourceSelectView(self.bot, self.guild_id, self.owner_id, feeds)
+        await interaction.response.edit_message(
+            embed=create_embed(
+                title="Выбор сообщества для настройки flair",
+                description="Выберите subreddit. Теги обнаруживаются автоматически по RSS.",
+                guild=interaction.guild,
+                bot=self.bot,
+            ),
+            view=view,
+        )
 
     @discord.ui.button(label="Проверить отправку", style=discord.ButtonStyle.secondary, row=2)
     async def test_delivery(
@@ -1199,6 +1252,174 @@ class FilterEditorView(discord.ui.View):
             view=dashboard,
         )
 
+
+class FlairSourceSelectView(discord.ui.View):
+    def __init__(self, bot: commands.Bot, guild_id: int, owner_id: int, feeds: list[RedditFeed]):
+        super().__init__(timeout=300)
+        self.bot, self.guild_id, self.owner_id = bot, guild_id, owner_id
+        options = [discord.SelectOption(label=f"r/{feed.subreddit}"[:100], value=str(feed.id)) for feed in feeds[:25]]
+        self.selector = discord.ui.Select(placeholder="Выберите subreddit", min_values=1, max_values=1, options=options, row=0)
+        self.selector.callback = self._selected
+        self.add_item(self.selector)
+        back = discord.ui.Button(label="Назад", style=discord.ButtonStyle.secondary, row=1)
+        back.callback = self._back
+        self.add_item(back)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return False
+        return True
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        if await self.interaction_check(interaction):
+            await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "flair")
+
+    async def _selected(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        feed_id = int(self.selector.values[0])
+        async with get_session() as session:
+            feed = await session.get(RedditFeed, feed_id)
+            if feed is None or feed.guild_id != self.guild_id:
+                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                return
+        snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
+        tags = snapshot.get("flair_catalog", {}).get(feed.subreddit.casefold(), [])
+        view = FlairEditorView(self.bot, self.guild_id, self.owner_id, feed, tags)
+        await interaction.response.edit_message(embed=view.make_embed(), view=view)
+
+
+class FlairEditorView(discord.ui.View):
+    PAGE_SIZE = 25
+
+    def __init__(self, bot: commands.Bot, guild_id: int, owner_id: int, feed: RedditFeed, tags: list[str], *, pending_disabled: set[str] | None = None, page: int = 0):
+        super().__init__(timeout=600)
+        if feed.id is None:
+            raise ValueError("Reddit source must be persisted before editing flair")
+        self.bot, self.guild_id, self.owner_id = bot, guild_id, owner_id
+        self.feed_id, self.subreddit = feed.id, feed.subreddit
+        self.tags = list(dict.fromkeys(tags))
+        self.pending_disabled = set(pending_disabled) if pending_disabled is not None else set(disabled_flairs_from_json(feed.allowed_flairs_json))
+        self.page = min(max(page, 0), max(0, (len(self.tags) - 1) // self.PAGE_SIZE))
+        self._build_items()
+
+    def _page_tags(self) -> list[str]:
+        start = self.page * self.PAGE_SIZE
+        return self.tags[start:start + self.PAGE_SIZE]
+
+    def _build_items(self) -> None:
+        self.clear_items()
+        page_tags = self._page_tags()
+        if page_tags:
+            self.tag_select = discord.ui.Select(
+                placeholder="Выберите включённые flair на этой странице", min_values=0,
+                max_values=len(page_tags), row=0,
+                options=[discord.SelectOption(label=tag[:100], value=tag, default=tag.casefold().replace("_", " ").replace("-", " ") not in self.pending_disabled) for tag in page_tags],
+            )
+            self.tag_select.callback = self._tags_changed
+            self.add_item(self.tag_select)
+        pages = max(1, (len(self.tags) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
+        previous = discord.ui.Button(label="← Назад", style=discord.ButtonStyle.secondary, row=1, disabled=self.page <= 0)
+        previous.callback = self._previous
+        self.add_item(previous)
+        next_button = discord.ui.Button(label="Вперёд →", style=discord.ButtonStyle.secondary, row=1, disabled=self.page + 1 >= pages)
+        next_button.callback = self._next
+        self.add_item(next_button)
+        enable = discord.ui.Button(label="Включить все", style=discord.ButtonStyle.success, row=2, disabled=not self.tags)
+        enable.callback = self._enable_all
+        self.add_item(enable)
+        disable = discord.ui.Button(label="Отключить все", style=discord.ButtonStyle.danger, row=2, disabled=not self.tags)
+        disable.callback = self._disable_all
+        self.add_item(disable)
+        save = discord.ui.Button(label="Сохранить", style=discord.ButtonStyle.primary, row=3)
+        save.callback = self._save
+        self.add_item(save)
+        cancel = discord.ui.Button(label="Отмена", style=discord.ButtonStyle.secondary, row=3)
+        cancel.callback = self._cancel
+        self.add_item(cancel)
+        back = discord.ui.Button(label="К сообществам", style=discord.ButtonStyle.secondary, row=3)
+        back.callback = self._back
+        self.add_item(back)
+
+    def make_embed(self) -> discord.Embed:
+        pages = max(1, (len(self.tags) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
+        enabled = sum(1 for tag in self.tags if tag.casefold().replace("_", " ").replace("-", " ") not in self.pending_disabled)
+        description = ("Отключённые теги блокируют публикации с ними. Неизвестные и отсутствующие теги пропускаются; классификатор остаётся обязательной проверкой.\n\nИзменения применятся после нажатия **Сохранить**.")
+        if not self.tags:
+            description += "\n\nВ RSS пока не обнаружены flair. После следующего цикла парсера откройте этот раздел снова."
+        embed = create_embed(title=f"REDDIT • FLAIR • r/{self.subreddit}", description=description, bot=self.bot)
+        embed.add_field(name="Состояние", value=f"Включено {enabled}/{len(self.tags)} • Отключено {len(self.tags) - enabled}", inline=True)
+        embed.add_field(name="Страница", value=f"{self.page + 1}/{pages}", inline=True)
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id != self.guild_id or not can_manage_reddit(interaction):
+            await interaction.response.send_message("Доступ запрещён.", ephemeral=True)
+            return False
+        return True
+
+    async def _refresh(self, interaction: discord.Interaction, page: int | None = None) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        if page is not None:
+            self.page = min(max(page, 0), max(0, (len(self.tags) - 1) // self.PAGE_SIZE))
+        self._build_items()
+        await interaction.response.edit_message(embed=self.make_embed(), view=self)
+
+    async def _tags_changed(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        selected = set(self.tag_select.values)
+        for tag in self._page_tags():
+            normalized = tag.casefold().replace("_", " ").replace("-", " ")
+            if tag in selected:
+                self.pending_disabled.discard(normalized)
+            else:
+                self.pending_disabled.add(normalized)
+        await self._refresh(interaction)
+
+    async def _previous(self, interaction: discord.Interaction) -> None:
+        await self._refresh(interaction, self.page - 1)
+
+    async def _next(self, interaction: discord.Interaction) -> None:
+        await self._refresh(interaction, self.page + 1)
+
+    async def _enable_all(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        self.pending_disabled.clear()
+        await self._refresh(interaction)
+
+    async def _disable_all(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        self.pending_disabled.update(tag.casefold().replace("_", " ").replace("-", " ") for tag in self.tags)
+        await self._refresh(interaction)
+
+    async def _save(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        async with get_session() as session:
+            feed = await session.get(RedditFeed, self.feed_id)
+            if feed is None or feed.guild_id != self.guild_id:
+                await interaction.response.send_message("Источник больше не существует.", ephemeral=True)
+                return
+            feed.allowed_flairs_json = json.dumps({"disabled": sorted(self.pending_disabled)}, ensure_ascii=False)
+            session.add(feed)
+            await session.commit()
+        await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "flair")
+
+    async def _cancel(self, interaction: discord.Interaction) -> None:
+        if await self.interaction_check(interaction):
+            await _return_to_dashboard(interaction, self.bot, self.guild_id, self.owner_id, "flair")
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        if not await self.interaction_check(interaction):
+            return
+        feeds = await _get_feeds(self.guild_id)
+        view = FlairSourceSelectView(self.bot, self.guild_id, self.owner_id, feeds)
+        await interaction.response.edit_message(embed=create_embed(title="Выбор сообщества для настройки flair", description="Выберите subreddit.", guild=interaction.guild, bot=self.bot), view=view)
 
 class TestClassificationModal(discord.ui.Modal, title="Проверка классификации Reddit"):
     title_input = discord.ui.TextInput(

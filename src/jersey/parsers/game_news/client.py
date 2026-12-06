@@ -318,7 +318,15 @@ def _epic_timestamp(value: object) -> int:
 
 
 def _epic_image(item: dict[str, Any]) -> str | None:
-    for key in ("shareImage", "image", "imageUrl", "imgSrc", "thumbnail", "featuredImage", "heroImage"):
+    for key in (
+        "shareImage",
+        "image",
+        "imageUrl",
+        "imgSrc",
+        "thumbnail",
+        "featuredImage",
+        "heroImage",
+    ):
         value = item.get(key)
         if isinstance(value, dict):
             value = value.get("url") or value.get("src")
@@ -352,7 +360,10 @@ def normalize_epic_post(
             slug_path = f"news/{slug_path}"
         url = f"https://www.fortnite.com/{slug_path}"
     published_at = _epic_timestamp(
-        item.get("date") or item.get("publishedAt") or item.get("publishedDate") or item.get("createdAt")
+        item.get("date")
+        or item.get("publishedAt")
+        or item.get("publishedDate")
+        or item.get("createdAt")
     )
     category_value = item.get("categories") or item.get("category") or item.get("tags") or []
     if isinstance(category_value, list):

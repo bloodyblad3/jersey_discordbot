@@ -97,6 +97,7 @@ def clean_steam_content(value: object, limit: int = 3000) -> str:
     """Convert Steam HTML/BBCode into readable Discord Markdown."""
     raw = html.unescape(str(value or ""))
     # Drop images and video embeds; images are rendered separately on the Embed.
+    raw = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", raw)
     raw = re.sub(r"\[img\b[^\]]*\].*?(?:\[/img\]|(?=\[))", "", raw, flags=re.I | re.S)
     raw = re.sub(r"<img\b[^>]*>", "", raw, flags=re.I | re.S)
     raw = re.sub(r"\[previewyoutube\b[^\]]*\].*?\[/previewyoutube\]", "", raw, flags=re.I | re.S)

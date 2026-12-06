@@ -260,7 +260,10 @@ async def fetch_reddit_posts(
                         tag for tag in tags if normalize_flair(tag) in disabled_flairs
                     ]
                     if disabled_tags:
-                        reason = f"flair disabled by this subreddit policy: {', '.join(disabled_tags)}"
+                        reason = (
+                            "flair disabled by this subreddit policy: "
+                            f"{', '.join(disabled_tags)}"
+                        )
                     else:
                         reason = "filtered by this subreddit category policy"
                 store.record_classification(

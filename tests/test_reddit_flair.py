@@ -45,9 +45,7 @@ def test_missing_flair_is_never_rejected_by_flair_policy() -> None:
 
 
 def test_subreddit_route_category_is_not_treated_as_flair() -> None:
-    assert extract_flair_tags(("r/DotA2", "News", "https://www.reddit.com/r/DotA2/")) == (
-        "News",
-    )
+    assert extract_flair_tags(("r/DotA2", "News", "https://www.reddit.com/r/DotA2/")) == ("News",)
 
 
 def test_legacy_allowlist_is_fail_open_until_user_saves_new_policy() -> None:
@@ -62,9 +60,7 @@ def test_rss_selection_applies_flair_policy_after_content_classification() -> No
         "Meme",
     )
 
-    assert select_new_entries(
-        [post], None, flair_policy_json='{"disabled":["Meme"]}'
-    ) == []
+    assert select_new_entries([post], None, flair_policy_json='{"disabled":["Meme"]}') == []
 
 
 def test_important_post_with_unknown_flair_is_not_lost() -> None:
@@ -74,9 +70,7 @@ def test_important_post_with_unknown_flair_is_not_lost() -> None:
         "Unrecognized new flair",
     )
 
-    selected = select_new_entries(
-        [post], None, flair_policy_json='{"disabled":["Meme"]}'
-    )
+    selected = select_new_entries([post], None, flair_policy_json='{"disabled":["Meme"]}')
 
     assert selected == [post]
 

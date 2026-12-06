@@ -5,8 +5,8 @@ import html
 import logging
 import re
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 

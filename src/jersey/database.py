@@ -59,6 +59,7 @@ def _matches_initial_schema(connection: Connection) -> bool:
         "game_news_sources",
         "game_news_deliveries",
         "game_news_scheduler_state",
+        "planner_items",
     }
     missing_tables = expected_tables - actual_tables
     if missing_tables - optional_new_tables:

@@ -74,7 +74,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert embed.description is not None
     assert embed.description == ("x" * 397) + "..."
     assert len(embed.description) == 400
-    assert embed.footer.text == NEWS_FOOTER
+    assert embed.footer.text == f"{NEWS_FOOTER} • r/WutheringWaves"
     assert any(
         field.name == "Сообщество" and field.value == "r/WutheringWaves" for field in embed.fields
     )

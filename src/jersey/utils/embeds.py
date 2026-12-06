@@ -112,23 +112,26 @@ def create_reddit_embed(
         embed.set_image(url=image_url)
     subreddit = str(post.get("subreddit") or "")
     if subreddit:
-        embed.add_field(name="Subreddit", value=f"r/{subreddit}"[:1024], inline=True)
+        embed.add_field(name="Сообщество", value=f"r/{subreddit}"[:1024], inline=True)
+    flair = str(post.get("flair") or "").strip()
+    if flair:
+        embed.add_field(name="Flair", value=flair[:1024], inline=True)
     category_labels = {
-        "OFFICIAL_NEWS": "Official news",
-        "ANNOUNCEMENT": "Announcement",
-        "UPDATE": "Game update",
-        "PATCH_NOTES": "Patch / balance",
-        "LEAK": "Leak",
-        "DATAMINE": "Datamine",
-        "GAME_DISCOVERY": "Game discovery",
-        "UPCOMING_CONTENT": "Upcoming content",
-        "BUG_FIXES": "Bug / exploit",
-        "KNOWN_ISSUES": "Known issue",
-        "HOTFIX": "Hotfix",
-        "GAMEPLAY_FINDING": "Gameplay discovery",
-        "ESPORTS_NEWS": "Esports news",
-        "ROSTER_CHANGE": "Roster change",
-        "GUIDE": "Useful guide",
+        "OFFICIAL_NEWS": "Официальные новости",
+        "ANNOUNCEMENT": "Анонс",
+        "UPDATE": "Обновление игры",
+        "PATCH_NOTES": "Патч / баланс",
+        "LEAK": "Утечка",
+        "DATAMINE": "Датамайн",
+        "GAME_DISCOVERY": "Игровое открытие",
+        "UPCOMING_CONTENT": "Будущий контент",
+        "BUG_FIXES": "Баг / эксплойт",
+        "KNOWN_ISSUES": "Известная проблема",
+        "HOTFIX": "Хотфикс",
+        "GAMEPLAY_FINDING": "Находка игрового процесса",
+        "ESPORTS_NEWS": "Киберспорт",
+        "ROSTER_CHANGE": "Изменение состава",
+        "GUIDE": "Полезный гайд",
     }
     raw_categories = post.get("classifier_categories")
     if isinstance(raw_categories, list):
@@ -138,26 +141,26 @@ def create_reddit_embed(
             if isinstance(item, str) and item in category_labels
         ]
         if labels:
-            embed.add_field(name="Topic", value=", ".join(labels)[:1024], inline=True)
+            embed.add_field(name="Тема", value=", ".join(labels)[:1024], inline=True)
     priority = post.get("priority")
     if isinstance(priority, str) and priority:
         priority_labels = {
-            "P0": "Critical",
-            "P1": "High",
-            "P2": "Important",
-            "P3": "Esports",
-            "P4": "Useful guide",
-            "P5": "Quality meme",
-            "P6": "Discussion",
-            "P7": "Low relevance",
+            "P0": "Критический",
+            "P1": "Высокий",
+            "P2": "Важный",
+            "P3": "Киберспорт",
+            "P4": "Полезный гайд",
+            "P5": "Качественный мем",
+            "P6": "Обсуждение",
+            "P7": "Низкая релевантность",
         }
         embed.add_field(
-            name="Priority",
+            name="Приоритет",
             value=f"{priority} • {priority_labels.get(priority, priority)}",
             inline=True,
         )
     published = post.get("published")
     if isinstance(published, str) and published:
-        embed.add_field(name="Published", value=published[:100], inline=True)
+        embed.add_field(name="Опубликовано", value=published[:100], inline=True)
     embed.set_footer(text=NEWS_FOOTER, icon_url=guild.icon.url if guild and guild.icon else None)
     return embed

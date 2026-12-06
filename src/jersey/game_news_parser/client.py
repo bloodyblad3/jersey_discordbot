@@ -48,7 +48,7 @@ def _valid_http_url(value: object) -> str | None:
 
 
 def _resolve_steam_image(value: str, clan_id: object = None) -> str | None:
-    image = html.unescape(value).strip().strip("\\"'")
+    image = html.unescape(value).strip().strip("\"'")
     for macro in ("{STEAM_CLAN_LOC_IMAGE}", "{STEAM_CLAN_IMAGE}"):
         if image.startswith(macro):
             path = image.split("}", 1)[1].lstrip("/")

@@ -153,6 +153,42 @@ def clean_steam_content(value: object, limit: int = 3000) -> str:
     return result
 
 
+class _MetaImageExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.image: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.casefold() != "meta" or self.image:
+            return
+        values = {key.casefold(): value for key, value in attrs if value}
+        property_name = (values.get("property") or values.get("name") or "").casefold()
+        if property_name in {"og:image", "og:image:url", "twitter:image"}:
+            self.image = values.get("content")
+
+
+def extract_page_image(document: object) -> str | None:
+    """Extract a public preview image from a Steam announcement page."""
+    parser = _MetaImageExtractor()
+    try:
+        parser.feed(str(document or ""))
+    except Exception:
+        return None
+    return _valid_http_url(parser.image)
+
+
+async def _fetch_page_image(session: aiohttp.ClientSession, url: str) -> str | None:
+    try:
+        async with session.get(url, allow_redirects=True) as response:
+            if response.status != 200:
+                return None
+            document = await response.text(errors="replace")
+        return extract_page_image(document)
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        log.debug("Could not fetch Steam announcement preview image: %s", url)
+        return None
+
+
 async def fetch_steam_news(
     session: aiohttp.ClientSession,
     app_id: int,
@@ -216,6 +252,22 @@ async def fetch_steam_news(
                 "feed_label": str(item.get("feedlabel") or item.get("feedname") or "News"),
             }
         )
+    missing_previews = [article for article in result[:20] if not article.get("image_url")]
+    if missing_previews:
+        semaphore = asyncio.Semaphore(4)
+
+        async def fill_preview(article: dict[str, Any]) -> None:
+            async with semaphore:
+                image_url = await _fetch_page_image(session, str(article["url"]))
+            if image_url:
+                article["image_url"] = image_url
+                log.debug(
+                    "Steam announcement preview recovered from page metadata: app_id=%s news_id=%s",
+                    article["app_id"],
+                    article["id"],
+                )
+
+        await asyncio.gather(*(fill_preview(article) for article in missing_previews))
     return result
 
 

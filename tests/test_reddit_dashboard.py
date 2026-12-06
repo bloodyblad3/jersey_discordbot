@@ -88,7 +88,6 @@ def test_filter_editor_preserves_custom_saved_policy() -> None:
     }
 
 
-
 def test_flair_source_selector_has_back_navigation() -> None:
     feeds = [
         RedditFeed(

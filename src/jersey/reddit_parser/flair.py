@@ -149,6 +149,30 @@ def default_disabled_flairs(subreddit: str) -> frozenset[str]:
     return DEFAULT_DISABLED_FLAIRS.get(subreddit.casefold(), frozenset())
 
 
+def known_flairs_from_json(value: str | None, subreddit: str = "") -> frozenset[str]:
+    """Return tags explicitly known to the saved editor or built-in catalogue.
+
+    Newly observed RSS tags stay neutral until the user saves the flair editor.
+    Legacy policies fall back to the curated catalogue for backwards compatibility.
+    """
+    known = {normalize_flair(tag) for tag in default_flair_catalog(subreddit)}
+    if not value:
+        return frozenset(known)
+    try:
+        parsed = json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return frozenset(known)
+    if isinstance(parsed, dict):
+        saved = parsed.get("known")
+        if isinstance(saved, list):
+            known.update(
+                normalized
+                for item in saved
+                if isinstance(item, str) and (normalized := normalize_flair(item))
+            )
+    return frozenset(known)
+
+
 _SPACE_RE = re.compile(r"\s+")
 _SUBREDDIT_TAG_RE = re.compile(r"^(?:https?://(?:www\.)?reddit\.com)?/?r/[^/]+/?$", re.I)
 
@@ -208,9 +232,21 @@ def disabled_flairs_from_json(value: str | None, subreddit: str = "") -> frozens
     return default_disabled_flairs(subreddit)
 
 
-def passes_flair_policy(tags: Iterable[str], disabled: frozenset[str]) -> bool:
-    """Unknown and missing flair pass; only explicitly disabled tags are rejected."""
-    return not any(normalize_flair(tag) in disabled for tag in tags)
+def passes_flair_policy(
+    tags: Iterable[str],
+    disabled: frozenset[str],
+    known: frozenset[str] | None = None,
+) -> bool:
+    """Approve only known, enabled tags; unknown tags remain neutral.
+
+    A neutral/unknown tag never blocks a semantic approval. It simply cannot
+    independently bypass semantic classification until the tag is saved in
+    the per-subreddit flair editor.
+    """
+    normalized = {normalize_flair(tag) for tag in tags if normalize_flair(tag)}
+    if not normalized or any(tag in disabled for tag in normalized):
+        return False
+    return known is None or bool(normalized & known)
 
 
 def disabled_flairs_for_editor(

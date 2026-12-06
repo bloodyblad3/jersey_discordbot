@@ -6,6 +6,7 @@ import pytest
 
 import jersey.parsers.game_news.client as game_news_client
 from jersey.parsers.game_news.client import (
+    _decode_fortnite_data,
     _epic_timestamp,
     extract_steam_image,
     normalize_epic_post,
@@ -49,6 +50,36 @@ def test_epic_post_normalizes_common_fields_and_image() -> None:
     assert article["url"] == "https://www.fortnite.com/news/fortnite-update"
     assert article["image_url"] == "https://cdn.example.com/fortnite.jpg"
     assert article["feed_label"] == "Battle Royale"
+
+
+def test_fortnite_page_data_decoder_resolves_indexed_objects() -> None:
+    payload = [
+        {"_1": 1},
+        "title",
+        "Fortnite update",
+    ]
+
+    assert _decode_fortnite_data(payload) == {"title": "Fortnite update"}
+
+
+def test_epic_post_normalizes_fortnite_news_card_shape() -> None:
+    article = normalize_epic_post(
+        {
+            "heading": "Fortnite Chapter Update",
+            "link": "/news/fortnite-chapter-update",
+            "imgSrc": "https://cdn.example.com/chapter.jpg",
+            "publishedDate": "2026-12-05T12:30:00Z",
+            "tags": [{"label": "Battle Royale"}],
+        }
+    )
+
+    assert article is not None
+    assert article["id"] == "epic:/news/fortnite-chapter-update"
+    assert article["title"] == "Fortnite Chapter Update"
+    assert article["url"] == "https://www.fortnite.com/news/fortnite-chapter-update"
+    assert article["image_url"] == "https://cdn.example.com/chapter.jpg"
+    assert article["feed_label"] == "Battle Royale"
+    assert article["published_at"] == 1796473800
 
 
 def test_epic_post_without_image_remains_publishable() -> None:

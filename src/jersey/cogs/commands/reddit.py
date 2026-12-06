@@ -463,18 +463,18 @@ def _dashboard_embed(
             "Настройки применяются отдельно к каждому subreddit. "
             "Отключённый тег блокирует публикацию с этим тегом; неизвестные и отсутствующие "
             "теги пропускаются, а окончательное решение всё равно принимает классификатор. "
-            "Список строится по тегам, реально встреченным в RSS за последние 30 дней."
+            "Показаны известные теги сообщества и новые значения, обнаруженные в RSS."
         )
         catalog = snapshot.get("flair_catalog", {})
         for feed in feeds[:20]:
             tags = list(
-            dict.fromkeys(
-                [
-                    *default_flair_catalog(feed.subreddit),
-                    *catalog.get(feed.subreddit.casefold(), []),
-                ]
+                dict.fromkeys(
+                    [
+                        *default_flair_catalog(feed.subreddit),
+                        *catalog.get(feed.subreddit.casefold(), []),
+                    ]
+                )
             )
-        )
             disabled = disabled_flairs_for_editor(
                 feed.allowed_flairs_json, tags, feed.subreddit
             )
@@ -1388,7 +1388,14 @@ class FlairSourceSelectView(discord.ui.View):
                 )
                 return
         snapshot = await asyncio.to_thread(_read_parser_snapshot, self.guild_id)
-        tags = snapshot.get("flair_catalog", {}).get(feed.subreddit.casefold(), [])
+        tags = list(
+            dict.fromkeys(
+                [
+                    *default_flair_catalog(feed.subreddit),
+                    *snapshot.get("flair_catalog", {}).get(feed.subreddit.casefold(), []),
+                ]
+            )
+        )
         view = FlairEditorView(
             self.bot,
             self.guild_id,

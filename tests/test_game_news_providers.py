@@ -8,6 +8,7 @@ import jersey.parsers.game_news.client as game_news_client
 from jersey.parsers.game_news.client import (
     _decode_fortnite_data,
     _epic_timestamp,
+    _parse_epic_rss,
     extract_steam_image,
     normalize_epic_post,
 )
@@ -80,6 +81,36 @@ def test_epic_post_normalizes_fortnite_news_card_shape() -> None:
     assert article["image_url"] == "https://cdn.example.com/chapter.jpg"
     assert article["feed_label"] == "Battle Royale"
     assert article["published_at"] == 1796473800
+
+
+def test_fortnite_rss_fallback_normalizes_article_and_image() -> None:
+    payload = """<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+      <channel>
+        <item>
+          <title>Fortnite RSS update</title>
+          <link>https://www.fortnite.com/news/fortnite-rss-update?lang=en-US</link>
+          <guid>fortnite-rss-update</guid>
+          <pubDate>Sat, 05 Dec 2026 12:30:00 GMT</pubDate>
+          <category>Battle Royale</category>
+          <description><![CDATA[<p>New content is coming.</p>]]></description>
+          <enclosure url="https://cdn.example.com/fortnite-rss.jpg" type="image/jpeg" />
+        </item>
+      </channel>
+    </rss>
+    """
+
+    articles = _parse_epic_rss(payload, "en-US", 50)
+
+    assert len(articles) == 1
+    assert articles[0]["id"] == "epic:fortnite-rss-update"
+    assert articles[0]["title"] == "Fortnite RSS update"
+    assert articles[0]["url"] == (
+        "https://www.fortnite.com/news/fortnite-rss-update?lang=en-US"
+    )
+    assert articles[0]["image_url"] == "https://cdn.example.com/fortnite-rss.jpg"
+    assert articles[0]["feed_label"] == "Battle Royale"
+    assert articles[0]["published_at"] == 1796473800
 
 
 def test_epic_post_without_image_remains_publishable() -> None:

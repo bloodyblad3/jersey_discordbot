@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING
 
 import discord
@@ -81,6 +83,24 @@ def _game_thumbnail(subreddit: str) -> str | None:
     return _GAME_THUMBNAILS.get(subreddit.casefold())
 
 
+def _format_reddit_published(value: object) -> str | None:
+    """Format RSS dates compactly and consistently instead of exposing raw ISO text."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip()
+    try:
+        published = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            published = parsedate_to_datetime(raw)
+        except (TypeError, ValueError, OverflowError):
+            return raw[:40]
+    if published.tzinfo is None:
+        published = published.replace(tzinfo=UTC)
+    published = published.astimezone(UTC)
+    return published.strftime("%d.%m.%Y • %H:%M UTC")
+
+
 def create_reddit_embed(
     post: dict[str, object],
     guild: discord.Guild | None,
@@ -159,8 +179,13 @@ def create_reddit_embed(
             value=f"{priority} • {priority_labels.get(priority, priority)}",
             inline=True,
         )
-    published = post.get("published")
-    if isinstance(published, str) and published:
-        embed.add_field(name="Опубликовано", value=published[:100], inline=True)
-    embed.set_footer(text=NEWS_FOOTER, icon_url=guild.icon.url if guild and guild.icon else None)
+    published = _format_reddit_published(post.get("published"))
+    if published:
+        embed.add_field(name="Опубликовано", value=published, inline=True)
+    footer_subreddit = subreddit.removeprefix("r/").strip()
+    footer_text = f"{NEWS_FOOTER} • r/{footer_subreddit}" if footer_subreddit else NEWS_FOOTER
+    embed.set_footer(
+        text=footer_text,
+        icon_url=guild.icon.url if guild and guild.icon else None,
+    )
     return embed

@@ -140,10 +140,21 @@ def disabled_flairs_from_json(value: str | None, subreddit: str = "") -> frozens
             if isinstance(item, str) and (normalized := normalize_flair(item))
         )
     # The old schema was an allow-list. Empty means "use recommended defaults";
-    # a non-empty legacy list is converted to a deny-list in the editor.
-    if isinstance(parsed, list) and not parsed:
-        return default_disabled_flairs(subreddit)
-    return frozenset()
+    # a non-empty legacy list is resolved against the known community catalogue.
+    if isinstance(parsed, list):
+        if not parsed:
+            return default_disabled_flairs(subreddit)
+        allowed = {
+            normalize_flair(item)
+            for item in parsed
+            if isinstance(item, str) and normalize_flair(item)
+        }
+        return frozenset(
+            normalized
+            for tag in default_flair_catalog(subreddit)
+            if (normalized := normalize_flair(tag)) and normalized not in allowed
+        )
+    return default_disabled_flairs(subreddit)
 
 
 def passes_flair_policy(tags: Iterable[str], disabled: frozenset[str]) -> bool:

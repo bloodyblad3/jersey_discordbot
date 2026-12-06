@@ -847,7 +847,7 @@ class VoiceSettingsView(discord.ui.View):
             return
         if not await self.check_state(interaction):
             await interaction.response.send_message(
-                "Сначала закрой комнату, чтобы управлять индивидуальным доступом.",
+                embed=_voice_embed("⚠️ Комната открыта", "Сначала закрой комнату, чтобы управлять индивидуальным доступом."),
                 ephemeral=True,
             )
             return

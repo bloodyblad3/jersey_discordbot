@@ -82,9 +82,7 @@ DEFAULT_FLAIR_CATALOG: dict[str, tuple[str, ...]] = {
 # disabled. The semantic classifier remains responsible for content quality.
 DEFAULT_DISABLED_FLAIRS: dict[str, frozenset[str]] = {
     "dota2": frozenset(),
-    "deadlockthegame": frozenset(
-        {"meme", "meme (oc)", "question", "screenshot"}
-    ),
+    "deadlockthegame": frozenset({"meme", "meme (oc)", "question", "screenshot"}),
     "wutheringwaves": frozenset({"fluff / meme"}),
     "wutheringwavesleaks": frozenset({"megathread"}),
 }

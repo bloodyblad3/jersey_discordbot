@@ -58,7 +58,7 @@ def test_legacy_allowlist_is_fail_open_until_user_saves_new_policy() -> None:
 
 def test_rss_selection_applies_flair_policy_after_content_classification() -> None:
     post = _entry(
-        "Developers announce a new character",
+        "When the enemy team sees me",
         "r/WutheringWaves",
         "Meme",
     )

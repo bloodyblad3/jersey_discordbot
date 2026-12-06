@@ -190,7 +190,7 @@ def test_game_news_embed_uses_announcement_art_as_hero_without_game_thumbnail() 
     assert [field.name for field in embed.fields] == ["Дата публикации", "Раздел"]
 
 
-def test_wuthering_waves_news_uses_official_game_header_not_article_art() -> None:
+def test_wuthering_waves_news_uses_article_specific_artwork() -> None:
     embed = create_game_news_embed(
         {
             "id": "wuwa-news-1",
@@ -205,10 +205,7 @@ def test_wuthering_waves_news_uses_official_game_header_not_article_art() -> Non
         None,
     )
 
-    assert embed.image.url == (
-        "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/"
-        "e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536"
-    )
+    assert embed.image.url == "https://cdn.example.com/article-specific-art.png"
 
 
 @pytest.mark.parametrize("subreddit", ["WutheringWaves", "r/WutheringWaves", "wutheringwaves"])

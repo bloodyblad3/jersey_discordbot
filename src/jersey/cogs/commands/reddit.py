@@ -1369,7 +1369,9 @@ class FilterEditorView(discord.ui.View):
 
     def _build_items(self) -> None:
         self.clear_items()
-        back = discord.ui.Button(label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️", row=3)
+        back = discord.ui.Button(
+            label="Назад", style=discord.ButtonStyle.secondary, emoji="↩️", row=3
+        )
         back.callback = self._back
         self.add_item(back)
         options = [
@@ -1399,7 +1401,9 @@ class FilterEditorView(discord.ui.View):
             button = discord.ui.Button(
                 label=label,
                 style=discord.ButtonStyle.secondary,
-                emoji={"recommended": "⭐", "news": "📰", "news_leaks": "🕵️", "important": "📢"}[preset],
+                emoji={"recommended": "⭐", "news": "📰", "news_leaks": "🕵️", "important": "📢"}[
+                    preset
+                ],
                 row=row,
             )
 
@@ -1419,10 +1423,14 @@ class FilterEditorView(discord.ui.View):
             button.callback = callback
             self.add_item(button)
 
-        save = discord.ui.Button(label="Сохранить", style=discord.ButtonStyle.success, emoji="💾", row=2)
+        save = discord.ui.Button(
+            label="Сохранить", style=discord.ButtonStyle.success, emoji="💾", row=2
+        )
         save.callback = self._save
         self.add_item(save)
-        cancel = discord.ui.Button(label="Отмена", style=discord.ButtonStyle.danger, emoji="✖️", row=2)
+        cancel = discord.ui.Button(
+            label="Отмена", style=discord.ButtonStyle.danger, emoji="✖️", row=2
+        )
         cancel.callback = self._cancel
         self.add_item(cancel)
 

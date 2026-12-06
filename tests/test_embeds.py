@@ -82,8 +82,9 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert any(
         field.name == "Сообщество" and field.value == "r/WutheringWaves" for field in embed.fields
     )
+    assert embed.thumbnail.url is None
     assert (
-        embed.thumbnail.url
+        embed.image.url
         == "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536"
     )
 
@@ -188,3 +189,62 @@ def test_game_news_embed_uses_announcement_art_as_hero_without_game_thumbnail() 
     assert embed.description == "A clean announcement summary."
     assert embed.footer.text == f"{NEWS_FOOTER} • Dota 2"
     assert [field.name for field in embed.fields] == ["Дата публикации", "Раздел"]
+
+
+
+def test_wuthering_waves_news_uses_official_game_header_not_article_art() -> None:
+    embed = create_game_news_embed(
+        {
+            "id": "wuwa-news-1",
+            "app_id": 3513350,
+            "title": "Wuthering Waves update",
+            "content": "Update details",
+            "url": "https://store.steampowered.com/news/app/3513350/view/123",
+            "image_url": "https://cdn.example.com/article-specific-art.png",
+            "published_at": 1796550000,
+        },
+        "Wuthering Waves",
+        None,
+    )
+
+    assert embed.image.url == (
+        "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/"
+        "e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536"
+    )
+
+
+@pytest.mark.parametrize("subreddit", ["WutheringWaves", "r/WutheringWaves", "wutheringwaves"])
+def test_reddit_wuthering_waves_uses_full_size_game_header(subreddit: str) -> None:
+    embed = create_reddit_embed(
+        {
+            "title": "Important update",
+            "summary": "Details",
+            "url": "https://reddit.com/r/WutheringWaves/comments/123",
+            "author": "poster",
+            "subreddit": subreddit,
+        },
+        None,
+    )
+
+    assert embed.thumbnail.url is None
+    assert embed.image.url == (
+        "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/"
+        "e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536"
+    )
+
+
+def test_reddit_wuthering_waves_leaks_uses_full_size_game_header() -> None:
+    embed = create_reddit_embed(
+        {
+            "title": "Leak",
+            "url": "https://reddit.com/r/WutheringWavesLeaks/comments/123",
+            "author": "poster",
+            "subreddit": "WutheringWavesLeaks",
+        },
+        None,
+    )
+
+    assert embed.image.url == (
+        "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/"
+        "e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536"
+    )

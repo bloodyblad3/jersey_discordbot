@@ -61,6 +61,14 @@ def test_extract_steam_image_accepts_https_image() -> None:
     )
 
 
+def test_extract_steam_image_accepts_html_and_escaped_steam_markup() -> None:
+    image = extract_steam_image(
+        '&lt;img src="{STEAM_CLAN_IMAGE}/45549498/cover.png"&gt;'
+    )
+
+    assert image == "https://clan.akamai.steamstatic.com/images/45549498/cover.png"
+
+
 def test_clean_steam_content_removes_p_tags_and_preserves_paragraphs() -> None:
     result = clean_steam_content("[p]First paragraph.[/p][p]Second paragraph.[/p]")
 

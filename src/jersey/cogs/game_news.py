@@ -30,6 +30,19 @@ def _is_dict(value: object) -> TypeGuard[JSONDict]:
     return isinstance(value, dict) and all(isinstance(key, str) for key in value)
 
 
+def _component_selected_id(data: object) -> int | None:
+    """Read a selected snowflake from the raw component interaction payload."""
+    if not isinstance(data, dict):
+        return None
+    values = data.get("values")
+    if not isinstance(values, list) or not values:
+        return None
+    try:
+        return int(values[0])
+    except (TypeError, ValueError):
+        return None
+
+
 def _as_utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
@@ -1006,13 +1019,21 @@ class GameNewsDestinationView(GameNewsView):
         self.add_item(self.role_select)
 
     async def _select_channel(self, interaction: discord.Interaction) -> None:
-        values = self.channel_select.values
-        self.selected_channel_id = values[0].id if values else None
+        self.selected_channel_id = _component_selected_id(interaction.data)
+        log.debug(
+            "Game News channel selected: guild_id=%s channel_id=%s",
+            self.guild_id,
+            self.selected_channel_id,
+        )
         await interaction.response.defer()
 
     async def _select_role(self, interaction: discord.Interaction) -> None:
-        values = self.role_select.values
-        self.selected_role_id = values[0].id if values else None
+        self.selected_role_id = _component_selected_id(interaction.data)
+        log.debug(
+            "Game News role selected: guild_id=%s role_id=%s",
+            self.guild_id,
+            self.selected_role_id,
+        )
         await interaction.response.defer()
 
     @discord.ui.button(label="Сохранить источник", style=discord.ButtonStyle.success, row=2)
@@ -1148,13 +1169,21 @@ class GameNewsEditDestinationView(GameNewsView):
         self.add_item(self.role_select)
 
     async def _select_channel(self, interaction: discord.Interaction) -> None:
-        values = self.channel_select.values
-        self.selected_channel_id = values[0].id if values else None
+        self.selected_channel_id = _component_selected_id(interaction.data)
+        log.debug(
+            "Game News channel selected: guild_id=%s channel_id=%s",
+            self.guild_id,
+            self.selected_channel_id,
+        )
         await interaction.response.defer()
 
     async def _select_role(self, interaction: discord.Interaction) -> None:
-        values = self.role_select.values
-        self.selected_role_id = values[0].id if values else None
+        self.selected_role_id = _component_selected_id(interaction.data)
+        log.debug(
+            "Game News role selected: guild_id=%s role_id=%s",
+            self.guild_id,
+            self.selected_role_id,
+        )
         await interaction.response.defer()
 
     @discord.ui.button(label="Сохранить", style=discord.ButtonStyle.success, row=2)

@@ -968,9 +968,7 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить источни�
                 ephemeral=True,
             )
             return
-        if provider == "steam" and (
-            not raw_id.isdigit() or not 1 <= int(raw_id) <= 4294967295
-        ):
+        if provider == "steam" and (not raw_id.isdigit() or not 1 <= int(raw_id) <= 4294967295):
             await interaction.response.send_message(
                 embed=create_embed(
                     title="⚠️ Требуется действие",
@@ -1009,9 +1007,7 @@ class GameNewsAddModal(discord.ui.Modal, title="Добавить источни�
                 description="Выберите канал новостей и необязательную роль.",
                 guild=interaction.guild,
             ),
-            view=GameNewsDestinationView(
-                self.cog, self.guild_id, game, app_id, provider=provider
-            ),
+            view=GameNewsDestinationView(self.cog, self.guild_id, game, app_id, provider=provider),
             ephemeral=True,
         )
 

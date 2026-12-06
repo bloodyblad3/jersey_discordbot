@@ -8,6 +8,8 @@ from discord.ext import commands
 from jersey.cogs.commands.reddit import (
     CATEGORY_LABELS,
     RECOMMENDED_CATEGORIES,
+    FlairEditorView,
+    FlairSourceSelectView,
     FilterEditorView,
     FilterSourceSelectView,
     RedditDashboardView,
@@ -84,3 +86,68 @@ def test_filter_editor_preserves_custom_saved_policy() -> None:
         "LEAK",
         "DATAMINE",
     }
+
+
+
+def test_flair_source_selector_has_back_navigation() -> None:
+    feeds = [
+        RedditFeed(
+            id=1,
+            guild_id=1,
+            subreddit="WutheringWaves",
+            channel_id=10,
+        )
+    ]
+    view = FlairSourceSelectView(
+        bot=cast(commands.Bot, None), guild_id=1, owner_id=2, feeds=feeds
+    )
+
+    assert [option.label for option in view.selector.options] == ["r/WutheringWaves"]
+    assert any(getattr(item, "label", None) == "Назад" for item in view.children)
+
+
+def test_flair_editor_paginates_and_preserves_disabled_state() -> None:
+    feed = RedditFeed(
+        id=1,
+        guild_id=1,
+        subreddit="DeadlockTheGame",
+        channel_id=10,
+        allowed_flairs_json='{"disabled":["Meme"]}',
+    )
+    tags = ["Meme", *(f"Tag {index}" for index in range(29))]
+    view = FlairEditorView(
+        bot=cast(commands.Bot, None),
+        guild_id=1,
+        owner_id=2,
+        feed=feed,
+        tags=tags,
+    )
+
+    assert len(view.tag_select.options) == 25
+    assert view.tag_select.max_values == 25
+    assert view.tag_select.min_values == 0
+    assert not next(option for option in view.tag_select.options if option.value == "Meme").default
+    assert next(option for option in view.tag_select.options if option.value == "Tag 1").default
+    assert any(getattr(item, "label", None) == "Вперёд →" for item in view.children)
+    assert any(getattr(item, "label", None) == "Сохранить" for item in view.children)
+    assert len(view.children) <= 25
+
+
+def test_flair_editor_empty_catalog_remains_usable_and_safe() -> None:
+    feed = RedditFeed(
+        id=1,
+        guild_id=1,
+        subreddit="DotA2",
+        channel_id=10,
+    )
+    view = FlairEditorView(
+        bot=cast(commands.Bot, None),
+        guild_id=1,
+        owner_id=2,
+        feed=feed,
+        tags=[],
+    )
+
+    assert not hasattr(view, "tag_select")
+    assert view.make_embed().title == "REDDIT • FLAIR • r/DotA2"
+    assert any(getattr(item, "label", None) == "Сохранить" for item in view.children)

@@ -73,9 +73,7 @@ def disabled_flairs_for_editor(
     if not isinstance(parsed, list) or not parsed:
         return frozenset()
     allowed = {
-        normalize_flair(item)
-        for item in parsed
-        if isinstance(item, str) and normalize_flair(item)
+        normalize_flair(item) for item in parsed if isinstance(item, str) and normalize_flair(item)
     }
     return frozenset(
         normalized

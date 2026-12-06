@@ -11,7 +11,6 @@ from urllib.parse import quote, unquote, urlparse
 
 import aiohttp
 
-from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
 from jersey.parsers.reddit.flair import (
     disabled_flairs_from_json,
     extract_flair_tags,
@@ -22,6 +21,7 @@ from jersey.parsers.reddit.flair import (
 from jersey.parsers.reddit.relevance import classify_entry, priority_for_categories
 from jersey.parsers.reddit.relevance import is_relevant as is_relevant
 from jersey.parsers.reddit.state import RedditStateStore
+from jersey.parsers.rss import FeedEntry, RSSFetchError, fetch_feed, parse_feed_async
 
 log = logging.getLogger(__name__)
 MONTHLY_REQUEST_BUDGET = 980

@@ -584,7 +584,13 @@ class RemindersCog(commands.Cog):
                 and item.local_datetime is not None
                 and item.kind in {"reminder", "event"}
             ):
-                schedule_value = when if when is not None else item.local_datetime
+                schedule_value = (
+                    when
+                    if when is not None
+                    else item.local_datetime.replace("T", " ", 1)
+                    if item.local_datetime is not None
+                    else None
+                )
                 if schedule_value is None:
                     await send_embed(interaction, self.bot, "Для этой записи не задано время.")
                     return

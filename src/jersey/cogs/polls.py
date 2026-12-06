@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlmodel import select
+from sqlmodel import select, update
 
 from jersey.database import get_session
 from jersey.models import Poll, PollVote
@@ -691,8 +691,20 @@ class PollsCog(commands.Cog):
                 if poll.is_closed:
                     await send_embed(interaction, self.bot, "Это голосование уже завершено.")
                     return
+                closed = await session.exec(
+                    update(Poll)
+                    .where(
+                        Poll.id == poll_id,
+                        Poll.guild_id == guild.id,
+                        Poll.is_closed.is_(False),
+                    )
+                    .values(is_closed=True)
+                    .returning(Poll.id)
+                )
+                if closed.scalar_one_or_none() is None:
+                    await send_embed(interaction, self.bot, "Это голосование уже завершено.")
+                    return
                 poll.is_closed = True
-                session.add(poll)
                 await session.commit()
                 channel_id = poll.channel_id
                 message_id = poll.message_id
@@ -740,11 +752,24 @@ class PollsCog(commands.Cog):
         for poll_id in poll_ids:
             async with _poll_lock(poll_id):
                 async with get_session() as session:
-                    poll = (await session.exec(select(Poll).where(Poll.id == poll_id))).first()
-                    if poll is None or poll.is_closed or poll.ends_at is None or poll.ends_at > now:
+                    claimed = await session.exec(
+                        update(Poll)
+                        .where(
+                            Poll.id == poll_id,
+                            Poll.is_closed.is_(False),
+                            Poll.ends_at.is_not(None),
+                            Poll.ends_at <= now,
+                        )
+                        .values(is_closed=True)
+                        .returning(Poll.id)
+                    )
+                    if claimed.scalar_one_or_none() is None:
                         continue
-                    poll.is_closed = True
-                    session.add(poll)
+                    poll = (
+                        await session.exec(select(Poll).where(Poll.id == poll_id))
+                    ).first()
+                    if poll is None:
+                        continue
                     votes = (
                         await session.exec(select(PollVote).where(PollVote.poll_id == poll_id))
                     ).all()

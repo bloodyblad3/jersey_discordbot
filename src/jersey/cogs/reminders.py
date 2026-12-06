@@ -240,24 +240,39 @@ async def _claim_due_planner_ids(session: AsyncSession, *, now: datetime, lease_
 
 
 class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey"):
-    kind = discord.ui.TextInput(label="Тип: note / reminder / timer / event", default="reminder", max_length=12)
     title_input = discord.ui.TextInput(label="Название", max_length=180)
-    schedule = discord.ui.TextInput(label="Дата DD.MM.YYYY HH:MM или таймер in 20m", required=False, max_length=40)
+    schedule = discord.ui.TextInput(
+        label="Дата DD.MM.YYYY HH:MM или таймер in 20m",
+        required=False,
+        max_length=40,
+    )
     timezone = discord.ui.TextInput(label="Часовой пояс IANA", default="UTC", max_length=64)
-    recurrence = discord.ui.TextInput(label="Повтор: none / daily / weekly / monthly / yearly", default="none", max_length=10)
-    body = discord.ui.TextInput(label="Заметка / детали", style=discord.TextStyle.paragraph, required=False, max_length=1000)
+    recurrence = discord.ui.TextInput(
+        label="Повтор: none / daily / weekly / monthly / yearly",
+        default="none",
+        max_length=10,
+    )
+    body = discord.ui.TextInput(
+        label="Заметка / дополнительные детали",
+        style=discord.TextStyle.paragraph,
+        required=False,
+        max_length=1000,
+    )
 
-    def __init__(self, cog: RemindersCog) -> None:
+    def __init__(self, cog: RemindersCog, kind: str) -> None:
         super().__init__(timeout=300)
         self.cog = cog
+        self.kind = kind
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         guild, channel = interaction.guild, interaction.channel
         if guild is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
-            await send_embed(interaction, self.cog.bot, "Планировщик доступен только в текстовом канале сервера.")
+            await send_embed(
+                interaction,
+                self.cog.bot,
+                "Планировщик доступен только в текстовом канале сервера.",
+            )
             return
-        kind = str(self.kind.value).strip().casefold()
-        kind = {"заметка": "note", "напоминание": "reminder", "таймер": "timer", "событие": "event"}.get(kind, kind)
         recurrence = str(self.recurrence.value).strip().casefold()
         timezone_name = str(self.timezone.value).strip()
         title = str(self.title_input.value).strip()
@@ -265,14 +280,21 @@ class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey")
             await send_embed(interaction, self.cog.bot, "Название не может быть пустым.")
             return
         try:
-            due, local = parse_planner_schedule(str(self.schedule.value), timezone_name, kind, recurrence)
+            due, local = parse_planner_schedule(
+                str(self.schedule.value), timezone_name, self.kind, recurrence
+            )
         except (ValueError, ZoneInfoNotFoundError) as exc:
             await send_embed(interaction, self.cog.bot, f"❌ {exc}")
             return
         item = PlannerItem(
-            guild_id=guild.id, channel_id=channel.id, user_id=interaction.user.id,
-            kind=kind, title=title, body=str(self.body.value).strip(),
-            scheduled_at=due, timezone=timezone_name,
+            guild_id=guild.id,
+            channel_id=channel.id,
+            user_id=interaction.user.id,
+            kind=self.kind,
+            title=title,
+            body=str(self.body.value).strip(),
+            scheduled_at=due,
+            timezone=timezone_name,
             local_datetime=local.isoformat(timespec="minutes") if local else None,
             recurrence=recurrence,
         )
@@ -282,38 +304,88 @@ class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey")
             item_id = item.id
         due_text = f"\nСрок: <t:{int(due.timestamp())}:F>" if due else ""
         repeat_text = f"\nПовтор: {recurrence}" if recurrence != "none" else ""
-        await send_embed(interaction, self.cog.bot, f"✅ Запись планировщика #{item_id} сохранена.{due_text}{repeat_text}")
+        await send_embed(
+            interaction,
+            self.cog.bot,
+            f"✅ Запись планировщика #{item_id} сохранена.{due_text}{repeat_text}",
+        )
+
+
+class PlannerKindSelect(discord.ui.Select):
+    def __init__(self, view: PlannerPanelView) -> None:
+        self.planner_view = view
+        super().__init__(
+            placeholder="Выбери тип записи",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(label="Напоминание", value="reminder", emoji="⏰", default=True),
+                discord.SelectOption(label="Таймер", value="timer", emoji="⏱️"),
+                discord.SelectOption(label="Событие", value="event", emoji="📅"),
+                discord.SelectOption(label="Заметка", value="note", emoji="📝"),
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.planner_view.selected_kind = self.values[0]
+        for option in self.options:
+            option.default = option.value == self.values[0]
+        await interaction.response.edit_message(view=self.view)
 
 
 class PlannerPanelView(discord.ui.View):
     def __init__(self, cog: RemindersCog) -> None:
         super().__init__(timeout=300)
         self.cog = cog
+        self.selected_kind = "reminder"
+        self.add_item(PlannerKindSelect(self))
 
     @discord.ui.button(label="＋ Создать запись", style=discord.ButtonStyle.primary)
-    async def create_item(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.send_modal(PlannerItemModal(self.cog))
+    async def create_item(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await interaction.response.send_modal(PlannerItemModal(self.cog, self.selected_kind))
 
     @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary)
-    async def list_items(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def list_items(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
         async with get_session() as session:
-            items = (await session.exec(select(PlannerItem).where(
-                PlannerItem.guild_id == interaction.guild_id,
-                PlannerItem.user_id == interaction.user.id,
-            ).order_by(col(PlannerItem.created_at).desc()).limit(15))).all()
+            items = (
+                await session.exec(
+                    select(PlannerItem)
+                    .where(
+                        PlannerItem.guild_id == interaction.guild_id,
+                        PlannerItem.user_id == interaction.user.id,
+                    )
+                    .order_by(col(PlannerItem.created_at).desc())
+                    .limit(15)
+                )
+            ).all()
         if not items:
             await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
             return
         lines = []
         for item in items:
-            marker = {"active": "🟢", "completed": "✓", "failed": "⚠️", "cancelled": "✖"}.get(item.status, "•")
+            marker = {
+                "active": "🟢",
+                "completed": "✓",
+                "failed": "⚠️",
+                "cancelled": "✖",
+            }.get(item.status, "•")
             when = f" · <t:{int(item.scheduled_at.timestamp())}:R>" if item.scheduled_at else ""
             repeat = f" · 🔁 {item.recurrence}" if item.recurrence != "none" else ""
-            lines.append(f"**#{item.id} · {discord.utils.escape_markdown(item.title)}**\n{marker} {item.kind} · {item.status}{when}{repeat}")
-        embed = create_embed(title="🗓️  Мой планировщик", description="\n\n".join(lines))
+            lines.append(
+                f"**#{item.id} · {discord.utils.escape_markdown(item.title)}**\n"
+                f"{marker} {item.kind} · {item.status}{when}{repeat}"
+            )
+        embed = create_embed(
+            title="🗓️  Мой планировщик",
+            description="\n\n".join(lines),
+        )
         embed.set_footer(text="Jersey • Systems  ·  Последние 15 записей")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 

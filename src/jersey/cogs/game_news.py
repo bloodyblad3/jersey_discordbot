@@ -750,9 +750,7 @@ class GameNewsDashboardView(discord.ui.View):
         view = await GameNewsSourcesView.create(self.cog, self.guild_id, self.owner_id)
         await interaction.response.edit_message(embed=await view.make_embed(), view=view)
 
-    @discord.ui.button(
-        label="Диагностика", style=discord.ButtonStyle.secondary, row=0, emoji="🩺"
-    )
+    @discord.ui.button(label="Диагностика", style=discord.ButtonStyle.secondary, row=0, emoji="🩺")
     async def diagnostics(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
@@ -768,9 +766,7 @@ class GameNewsDashboardView(discord.ui.View):
     @discord.ui.button(
         label="Force • Проверить сейчас", style=discord.ButtonStyle.primary, row=1, emoji="🔄"
     )
-    async def force(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def force(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if not await self.interaction_check(interaction):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)

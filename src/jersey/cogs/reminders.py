@@ -680,7 +680,7 @@ class PlannerKindSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        setattr(self.planner_view, "selected_kind", self.values[0])
+        self.planner_view.selected_kind = self.values[0]  # type: ignore[attr-defined]
         for option in self.options:
             option.default = option.value == self.values[0]
         await interaction.response.edit_message(view=self.view)

@@ -4,10 +4,11 @@ from typing import Any, cast
 
 import discord
 from discord import app_commands
+from sqlmodel import select
 from discord.ext import commands
 
 from jersey.database import get_session
-from jersey.models import GuildChannelConfig, GuildVoiceConfig
+from jersey.models import GuildChannelConfig, GuildJoinRole, GuildVoiceConfig
 from jersey.permissions import can_manage_roles, can_manage_voice, is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
@@ -178,17 +179,62 @@ class AdminPanelView(discord.ui.View):
         async with get_session() as session:
             return await session.get(GuildChannelConfig, self.guild_id)
 
-    def build_embed(self, config: GuildChannelConfig | None = None) -> discord.Embed:
+    async def _load_state(
+        self,
+    ) -> tuple[GuildChannelConfig | None, GuildVoiceConfig | None, GuildJoinRole | None]:
+        async with get_session() as session:
+            channels = await session.get(GuildChannelConfig, self.guild_id)
+            voice = await session.get(GuildVoiceConfig, self.guild_id)
+            join_role = (
+                await session.exec(
+                    select(GuildJoinRole).where(GuildJoinRole.guild_id == self.guild_id)
+                )
+            ).first()
+        self.voice_category_id = voice.category_id if voice is not None else None
+        self.default_limit = voice.default_user_limit if voice is not None else 0
+        return channels, voice, join_role
+
+    def build_embed(
+        self,
+        config: GuildChannelConfig | None = None,
+        voice: GuildVoiceConfig | None = None,
+        join_role: GuildJoinRole | None = None,
+    ) -> discord.Embed:
         if self.section == "home":
-            description = (
-                "Выбери раздел, который хочешь настроить. Все административные действия "
-                "собраны здесь — отдельные команды для этих настроек больше не нужны.\n\n"
-                + "\n".join(f"**{label}** — {desc}" for label, desc in self.SECTIONS.values())
+            embed = create_embed(
+                title="Админ панель сервера",
+                description=(
+                    "Выбери раздел, который хочешь настроить. "
+                    "Все административные действия собраны здесь."
+                ),
             )
-            title = "⚙️  Администрирование сервера"
+            reminders = (
+                f"<#{config.reminders_channel_id}>"
+                if config is not None and config.reminders_channel_id
+                else "не настроен"
+            )
+            polls = (
+                f"<#{config.polls_channel_id}>"
+                if config is not None and config.polls_channel_id
+                else "не настроен"
+            )
+            category = f"<#{voice.category_id}>" if voice is not None else "не настроена"
+            limit = (
+                str(voice.default_user_limit)
+                if voice is not None and voice.default_user_limit
+                else "не установлен"
+            )
+            role = f"<@&{join_role.role_id}>" if join_role is not None else "не установлена"
+            embed.add_field(name="⏰ Reminders", value=f"Канал: {reminders}", inline=False)
+            embed.add_field(name="📊 Polls", value=f"Канал: {polls}", inline=False)
+            embed.add_field(
+                name="🎧 Voice",
+                value=f"Категория: {category}\nЛимит: {limit}",
+                inline=False,
+            )
+            embed.add_field(name="🎭 Roles", value=f"Роль новичка: {role}", inline=False)
         else:
             label, purpose = self.SECTIONS[self.section]
-            title = label
             description = purpose
             if self.section in {"reminders", "polls"}:
                 channel_id = None
@@ -206,24 +252,21 @@ class AdminPanelView(discord.ui.View):
                     if self.voice_category_id is not None
                     else "не настроена"
                 )
+                limit = str(self.default_limit) if self.default_limit else "не установлен"
                 description += (
                     f"\n\n**Текущая категория:** {current_category}"
-                    f"\n**Лимит новых комнат:** {self.default_limit or 'без лимита'}"
+                    f"\n**Лимит новых комнат:** {limit}"
                 )
             elif self.section == "roles":
                 descriptions = {
-                    "join_set": (
-                        "Выбери роль, которая будет автоматически выдаваться новым участникам."
-                    ),
-                    "join_remove": (
-                        "Отключи автоматическую выдачу роли новым участникам."
-                    ),
+                    "join_set": "Выбери роль, которая будет автоматически выдаваться новым участникам.",
+                    "join_remove": "Отключи автоматическую выдачу роли новым участникам.",
                     "give": "Выбери участника и роль, которую нужно ему выдать.",
                 }
                 description += "\n\n" + descriptions.get(
                     self.role_action, "Выбери действие с ролями."
                 )
-        embed = create_embed(title=title, description=description)
+            embed = create_embed(title=label, description=description)
         embed.set_footer(text="Jersey • Systems  ·  Настройки сервера")
         return embed
 

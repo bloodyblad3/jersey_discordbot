@@ -222,13 +222,15 @@ def create_reddit_embed(
     summary = str(post.get("summary") or "").strip()
     if len(summary) > 400:
         summary = summary[:397] + "..."
+    subreddit = str(post.get("subreddit") or "").removeprefix("r/")
+    news_footer = f"{NEWS_FOOTER} /r{subreddit}" if subreddit else NEWS_FOOTER
     embed = create_embed(
         title=title,
         description=summary or None,
         guild=guild,
         url=str(post.get("url") or "") or None,
         bot=bot,
-        footer_text=f"{NEWS_FOOTER} /r{subreddit}" if (subreddit := str(post.get("subreddit") or "").removeprefix("r/")) else NEWS_FOOTER,
+        footer_text=news_footer,
         include_bot_thumbnail=False,
         thumbnail_url=None,
     )

@@ -7,7 +7,7 @@ from typing import Any, TypeGuard
 
 import discord
 from discord.ext import commands, tasks
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -47,16 +47,60 @@ class RedditCog(commands.Cog):
         )
         self.check_feeds.change_interval(minutes=settings.reddit_poll_interval_minutes)
         self.check_feeds.start()
+        self.maintenance.start()
 
     async def cog_unload(self) -> None:
         log.info("[R90] Остановка планировщика Reddit")
         self.check_feeds.cancel()
-        task = self.check_feeds.get_task()
-        if task is not None and task is not asyncio.current_task():
-            try:
-                await task
-            except asyncio.CancelledError:
-                log.info("[R91] Цикл Reddit корректно остановлен")
+        self.maintenance.cancel()
+        for task in (self.check_feeds.get_task(), self.maintenance.get_task()):
+            if task is not None and task is not asyncio.current_task():
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    log.info("[R91] Фоновая задача Reddit корректно остановлена")
+
+    @tasks.loop(hours=24)
+    async def maintenance(self) -> None:
+        """Run bounded Reddit retention cleanup once per day."""
+        try:
+            parser_result = await self._run_parser("maintenance", {})
+            cleanup = parser_result.get("cleanup", {})
+            log.info(
+                "Reddit state cleanup: sent_queue=%s, failed_queue=%s, monthly_usage=%s",
+                cleanup.get("sent_queue", 0),
+                cleanup.get("failed_queue", 0),
+                cleanup.get("monthly_usage", 0),
+            )
+            async with get_session() as session:
+                result = await session.execute(
+                    text(
+                        """
+                        DELETE FROM reddit_deliveries
+                        WHERE id IN (
+                            SELECT id FROM (
+                                SELECT id,
+                                    ROW_NUMBER() OVER (
+                                        PARTITION BY guild_id, lower(subreddit)
+                                        ORDER BY delivered_at DESC, id DESC
+                                    ) AS row_number
+                                FROM reddit_deliveries
+                            )
+                            WHERE row_number > 500
+                        )
+                        """
+                    )
+                )
+                await session.commit()
+                log.info("Reddit delivery ledger cleanup: removed=%d", result.rowcount or 0)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Reddit database maintenance failed")
+
+    @maintenance.before_loop
+    async def before_maintenance(self) -> None:
+        await self.bot.wait_until_ready()
 
     @tasks.loop(minutes=48)
     async def check_feeds(self) -> None:

@@ -174,4 +174,3 @@ def test_poll_close_and_reminder_cancel_use_centralized_admin_policy() -> None:
 
     assert "is_guild_admin(interaction)" in inspect.getsource(PollsCog.close_poll)
     assert "is_guild_admin(interaction)" in inspect.getsource(RemindersCog.planner_cancel)
-

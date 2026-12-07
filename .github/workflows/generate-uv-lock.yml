@@ -4,14 +4,20 @@ on:
   push:
     branches: [dev]
     paths:
+      - "pyproject.toml"
       - ".github/workflows/generate-uv-lock.yml"
 
 permissions:
   contents: write
 
+concurrency:
+  group: uv-lock-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lock:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -24,6 +30,6 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add uv.lock
-            git commit -m "build: lock Alembic migration dependency"
+            git commit -m "build: refresh uv lockfile"
             git push
           fi

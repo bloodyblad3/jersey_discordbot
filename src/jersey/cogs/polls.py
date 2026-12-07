@@ -1375,6 +1375,4 @@ class PollCreationModal(discord.ui.Modal, title="Новое голосовани
         channel = interaction.channel
         default_channel = channel if isinstance(channel, discord.TextChannel) else None
         view = PollSetupView(self.cog, interaction.user.id, title, options, default_channel)
-        await interaction.response.edit_message(
-            embed=view.build_embed(preview=False), view=view
-        )
+        await interaction.response.edit_message(embed=view.build_embed(preview=False), view=view)

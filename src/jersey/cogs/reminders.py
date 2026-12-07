@@ -1847,11 +1847,25 @@ class NoteSetupView(discord.ui.View):
 
 class PlannerItemModal(discord.ui.Modal, title="Новое напоминание"):
     def __init__(self, cog: RemindersCog, kind: str, timezone_name: str) -> None:
-        super().__init__(timeout=300)
+        modal_titles = {
+            "reminder": "Новое напоминание",
+            "timer": "Новый таймер",
+            "event": "Новое событие",
+            "note": "Новая заметка",
+        }
+        super().__init__(title=modal_titles.get(kind, "Новая запись"), timeout=300)
         self.cog = cog
         self.kind = kind
         self.timezone_name = timezone_name
-        self.title_input = discord.ui.TextInput(label="Что напомнить?", max_length=180)
+        title_labels = {
+            "reminder": "Что напомнить?",
+            "timer": "Название таймера",
+            "event": "Название события",
+            "note": "Название заметки",
+        }
+        self.title_input = discord.ui.TextInput(
+            label=title_labels.get(kind, "Название"), max_length=180
+        )
         schedule_labels = {
             "reminder": ("Когда напомнить?", "через час / 3h / завтра 09:00"),
             "timer": ("Через сколько сработать?", "20m / 3h / 1d"),

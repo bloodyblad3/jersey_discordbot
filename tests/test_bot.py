@@ -183,3 +183,29 @@ def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> Non
     assert {command.name for command in roles.commands} == {"game"}
     voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
     assert {command.name for command in voice.commands} == {"panel"}
+
+def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None:
+    import discord
+
+    from jersey.cogs.admin import AdminPanelView
+
+    view = AdminPanelView(None, 100, 200)  # type: ignore[arg-type]
+    embed = view.build_embed()
+    assert embed.title == "Админ панель сервера"
+    assert embed.description == (
+        "Выбери раздел, который хочешь настроить. "
+        "Все административные действия собраны здесь."
+    )
+    assert [field.name for field in embed.fields] == [
+        "⏰ Reminders",
+        "📊 Polls",
+        "🎧 Voice",
+        "🎭 Roles",
+    ]
+
+    view.section = "voice"
+    view._build_items()
+    assert not any(
+        isinstance(item, discord.ui.Button) and "Сохранить" in (item.label or "")
+        for item in view.children
+    )

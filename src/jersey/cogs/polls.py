@@ -1286,7 +1286,9 @@ class PollSetupView(discord.ui.View):
 
     @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=3)
     async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.edit_message(embed=self.build_embed(preview=True), view=self)
+        await interaction.response.edit_message(
+            embed=self.build_embed(preview=True), view=PollPreviewView(self)
+        )
 
     @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary, row=3)
     async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

@@ -66,40 +66,18 @@ def test_selected_role_id_uses_each_interaction_payload() -> None:
     assert community._selected_role_id({"values": ["not-a-role"]}) is None
 
 
-def test_game_role_select_supports_batch_selection_without_immediate_changes() -> None:
+def test_game_role_select_toggles_only_interaction_selected_values() -> None:
     roles = [{"id": 123, "label": "Dota 2"}, {"id": 456, "label": "Deadlock"}]
     view = community.GameRoleView(None, roles)  # type: ignore[arg-type]
     select = view.children[0]
     assert isinstance(select, community.GameRoleSelect)
-    assert select.min_values == 0
+    assert select.min_values == 1
     assert select.max_values == 2
     assert select.custom_id == "jersey:game_roles"
+    assert all(not option.default for option in select.options)
 
 
 def test_role_selection_reads_multiple_values_from_interaction_payload() -> None:
     assert community._selected_role_ids({"values": ["123", "456"]}) == [123, 456]
     assert community._selected_role_ids({"values": []}) == []
     assert community._selected_role_ids({"values": ["123", "bad"]}) is None
-
-
-def test_role_draft_is_user_scoped_and_limits_changes_to_panel_roles() -> None:
-    roles = [{"id": 123, "label": "Dota 2"}, {"id": 456, "label": "Deadlock"}]
-    view = community.RoleDraftView(
-        None,  # type: ignore[arg-type]
-        roles,
-        owner_id=100,
-        initial_ids={123},
-        selected_ids={456},
-    )
-    assert view.owner_id == 100
-    assert view.initial_ids == {123}
-    assert view.selected_ids == {456}
-    assert view.role_ids == {123, 456}
-    assert view.timeout == 300
-    labels = {
-        item.label
-        for item in view.children
-        if isinstance(item, discord.ui.Button) and item.label is not None
-    }
-    assert any(label.endswith("Применить") for label in labels)
-    assert any(label.endswith("Сбросить выбор") for label in labels)

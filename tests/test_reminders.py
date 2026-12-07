@@ -363,10 +363,15 @@ def test_planner_accepts_quick_durations_and_russian_relative_words() -> None:
         "через 3 часа", "Europe/Moscow", "reminder", "interval"
     )
     due_minutes, local_minutes = parse_planner_schedule("in 20m", "Europe/Moscow", "timer", "none")
+    due_one_hour, local_one_hour = parse_planner_schedule(
+        "через час", "Europe/Moscow", "timer", "none"
+    )
     assert due_hours is not None and local_hours is not None
     assert due_minutes is not None and local_minutes is not None
+    assert due_one_hour is not None and local_one_hour is not None
     assert abs((due_hours - datetime.now(UTC)).total_seconds() - 10800) < 3
     assert abs((due_minutes - datetime.now(UTC)).total_seconds() - 1200) < 3
+    assert abs((due_one_hour - datetime.now(UTC)).total_seconds() - 3600) < 3
 
 
 def test_planner_repeat_parser_supports_custom_intervals_and_calendar_repeats() -> None:
@@ -400,6 +405,27 @@ def test_planner_timezone_is_a_select_not_a_modal_text_field() -> None:
         if isinstance(child, jersey.cogs.reminders.discord.ui.TextInput)
     ]
     assert all(isinstance(label, str) and 1 <= len(label) <= 45 for label in labels)
+
+
+
+def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
+    from jersey.cogs.reminders import (
+        EventSetupView,
+        ReminderSetupView,
+        TimerSetupView,
+    )
+
+    reminder = ReminderSetupView(None, 100, "Reminder", "через час", "", "UTC", None)  # type: ignore[arg-type]
+    timer = TimerSetupView(None, 100, "Timer", "20m", "", "UTC", None)  # type: ignore[arg-type]
+    event = EventSetupView(None, 100, "Event", "11.12.2026 20:00", "", "UTC", None)  # type: ignore[arg-type]
+
+    assert reminder.kind == "reminder"
+    assert timer.kind == "timer"
+    assert event.kind == "event"
+    assert any(getattr(child, "placeholder", "") == "Повтор" for child in reminder.children)
+    assert not any(getattr(child, "placeholder", "") == "Повтор" for child in timer.children)
+    assert not any(getattr(child, "placeholder", "") == "Повтор" for child in event.children)
+    assert not any(getattr(child, "placeholder", "") == "Часовой пояс" for child in timer.children)
 
 
 def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:

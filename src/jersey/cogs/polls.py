@@ -1175,12 +1175,12 @@ class PollSetupView(discord.ui.View):
         self.channel_select.callback = self._channel_changed
         self.add_item(self.channel_select)
         self.duration_select = discord.ui.Select(
-            placeholder="Длительность голосования",
+            placeholder="Срок: 24 часа",
             min_values=1,
             max_values=1,
             options=[
                 discord.SelectOption(label="1 час", value="1"),
-                discord.SelectOption(label="24 часа", value="24", default=True),
+                discord.SelectOption(label="24 часа", value="24"),
                 discord.SelectOption(label="3 дня", value="72"),
                 discord.SelectOption(label="7 дней", value="168"),
                 discord.SelectOption(label="Без срока", value="0"),
@@ -1229,7 +1229,7 @@ class PollSetupView(discord.ui.View):
             "168": "7 дней",
         }.get(selected_value, "Длительность голосования")
         for option in self.duration_select.options:
-            option.default = option.value == selected_value
+            option.default = False
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _mode_changed(self, interaction: discord.Interaction) -> None:

@@ -203,7 +203,5 @@ def test_cleanup_removes_only_expired_terminal_queue_items(tmp_path) -> None:
     assert result["sent_queue"] == 1
     assert result["failed_queue"] == 1
     with sqlite3.connect(database) as connection:
-        remaining = {row[0] for row in connection.execute(
-            "SELECT post_id FROM reddit_post_queue"
-        )}
+        remaining = {row[0] for row in connection.execute("SELECT post_id FROM reddit_post_queue")}
     assert remaining == {"pending-new"}

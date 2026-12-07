@@ -170,7 +170,7 @@ class AdminPanelView(discord.ui.View):
                 description += (
                     f"\n\n**Текущая категория:** {current_category}"
                     f"\n**Лимит новых комнат:** {self.default_limit or 'без лимита'}"
-                )"
+                )
             elif self.section == "roles":
                 descriptions = {
                     "join_set": "Выбери роль, которая будет автоматически выдаваться новым участникам.",

@@ -589,7 +589,7 @@ class GameNewsDashboardView(GameNewsView):
                     inline=True,
                 )
             if len(sources) > 20:
-                embed.set_footer(text=f"Показано 20 из {len(sources)} источников")
+                embed.set_footer(text="Jersey • Systems")
         elif self.section == "diagnostics":
             embed.description = (
                 "Состояние отдельного официального новостного парсера. "
@@ -819,12 +819,7 @@ class GameNewsSourcesView(GameNewsView):
                 ),
                 inline=False,
             )
-        embed.set_footer(
-            text=(
-                f"Jersey • Systems  ·  Страница {self.page + 1}/{self.page_count}"
-                f"  ·  Всего источников: {len(sources)}"
-            )
-        )
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     async def _render(self, interaction: discord.Interaction) -> None:

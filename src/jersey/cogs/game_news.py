@@ -327,18 +327,7 @@ class GameNewsCog(commands.Cog):
         article_id = str(article.get("id") or "")
         if not article_id:
             return False
-        async with get_session() as session:
-            existing = (
-                await session.exec(
-                    select(GameNewsDelivery).where(
-                        GameNewsDelivery.guild_id == guild_id,
-                        GameNewsDelivery.source_id == source_id,
-                        GameNewsDelivery.article_id == article_id,
-                    )
-                )
-            ).first()
-            if existing is not None:
-                return False
+
         channel_id = int(source["channel_id"])
         channel = self.bot.get_channel(channel_id)
         if channel is None:
@@ -350,63 +339,152 @@ class GameNewsCog(commands.Cog):
         if not isinstance(channel, discord.TextChannel):
             log.warning("Game News destination is not a text channel: channel_id=%s", channel_id)
             return False
-        guild = self.bot.get_guild(guild_id)
-        embed = create_game_news_embed(article, str(source["game"]), guild, self.bot)
-        try:
-            message = await channel.send(embed=embed)
-        except (discord.Forbidden, discord.HTTPException):
-            log.exception("Failed to publish official game news to channel_id=%s", channel_id)
-            return False
 
-        # Keep every official announcement pinned as a permanent channel archive.
-        # A newer article must never unpin an older one.
-        pinned = False
-        try:
-            await message.pin(reason="Jersey Game News: официальная новость")
-            pinned = True
-        except (discord.Forbidden, discord.HTTPException):
-            log.exception(
-                "Published Game News message could not be pinned: channel_id=%s message_id=%s",
-                channel_id,
-                message.id,
-            )
-
-        # Role notifications are separate replies, keeping the news embed clean.
-        # Reply only after the news message has been pinned successfully.
-        role_id = source.get("role_id")
-        role = guild.get_role(int(role_id)) if guild and role_id else None
-        if role is not None and pinned:
-            try:
-                await message.reply(
-                    content=role.mention,
-                    allowed_mentions=discord.AllowedMentions(roles=[role]),
-                    mention_author=False,
-                )
-            except (discord.Forbidden, discord.HTTPException):
-                log.exception(
-                    "Failed to send Game News role reply: channel_id=%s message_id=%s role_id=%s",
-                    channel_id,
-                    message.id,
-                    role.id,
-                )
-
+        delivery_id: int | None = None
+        message_id = 0
+        created = False
         async with get_session() as session:
-            session.add(
-                GameNewsDelivery(
+            delivery = (
+                await session.exec(
+                    select(GameNewsDelivery).where(
+                        GameNewsDelivery.guild_id == guild_id,
+                        GameNewsDelivery.source_id == source_id,
+                        GameNewsDelivery.article_id == article_id,
+                    )
+                )
+            ).first()
+            if delivery is None:
+                delivery = GameNewsDelivery(
                     guild_id=guild_id,
                     source_id=source_id,
                     article_id=article_id,
-                    message_id=message.id,
+                    message_id=0,
+                    delivery_status="pending",
+                    pinned=False,
+                    role_notified=False,
                 )
-            )
-            try:
-                await session.commit()
-            except IntegrityError:
-                await session.rollback()
-                log.info("Duplicate Game News delivery suppressed: %s", article_id)
+                session.add(delivery)
+                try:
+                    await session.commit()
+                    await session.refresh(delivery)
+                    created = True
+                except IntegrityError:
+                    await session.rollback()
+                    log.info("Concurrent Game News delivery claim suppressed: %s", article_id)
+                    return False
+            delivery_id = delivery.id
+            message_id = delivery.message_id
+            if delivery.delivery_status == "pending" and message_id == 0 and not created:
+                log.error(
+                    "Game News delivery %s is pending without a Discord message ID; "
+                    "automatic repost is suppressed to avoid duplicates",
+                    article_id,
+                )
                 return False
-        log.info("Published official game news %s for %s", article_id, source["game"])
-        return True
+            pinned = delivery.pinned
+            role_notified = delivery.role_notified
+
+        message: discord.Message | None = None
+        if created:
+            guild = self.bot.get_guild(guild_id)
+            embed = create_game_news_embed(article, str(source["game"]), guild, self.bot)
+            try:
+                message = await channel.send(embed=embed)
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception("Failed to publish official game news to channel_id=%s", channel_id)
+                async with get_session() as session:
+                    pending = await session.get(GameNewsDelivery, delivery_id)
+                    if pending is not None and pending.message_id == 0:
+                        await session.delete(pending)
+                        await session.commit()
+                return False
+
+            # Persist the Discord snowflake immediately, before pinning or role notification.
+            async with get_session() as session:
+                pending = await session.get(GameNewsDelivery, delivery_id)
+                if pending is None:
+                    log.error("Game News delivery ledger disappeared after message %s", message.id)
+                    return True
+                pending.message_id = message.id
+                pending.delivery_status = "published"
+                session.add(pending)
+                await session.commit()
+            message_id = message.id
+            pinned = False
+            role_notified = False
+        else:
+            try:
+                message = await channel.fetch_message(message_id)
+            except discord.NotFound:
+                log.warning(
+                    "Game News message %s for article %s was deleted; duplicate publication "
+                    "remains suppressed",
+                    message_id,
+                    article_id,
+                )
+                return False
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception("Could not resume Game News delivery for message %s", message_id)
+                return False
+
+        if message is None or delivery_id is None:
+            return False
+
+        if not pinned:
+            try:
+                await message.pin(reason="Jersey Game News: официальная новость")
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception(
+                    "Published Game News message could not be pinned: channel_id=%s message_id=%s",
+                    channel_id,
+                    message.id,
+                )
+                return created
+            async with get_session() as session:
+                delivery = await session.get(GameNewsDelivery, delivery_id)
+                if delivery is not None:
+                    delivery.pinned = True
+                    session.add(delivery)
+                    await session.commit()
+            pinned = True
+
+        role_id = source.get("role_id")
+        guild = self.bot.get_guild(guild_id)
+        role = guild.get_role(int(role_id)) if guild and role_id else None
+        if not role_notified:
+            if role is None:
+                role_notified = True
+            else:
+                try:
+                    await message.reply(
+                        content=role.mention,
+                        allowed_mentions=discord.AllowedMentions(roles=[role]),
+                        mention_author=False,
+                    )
+                    role_notified = True
+                except (discord.Forbidden, discord.HTTPException):
+                    log.exception(
+                        "Failed to send Game News role reply: channel_id=%s message_id=%s role_id=%s",
+                        channel_id,
+                        message.id,
+                        role.id,
+                    )
+            if role_notified:
+                async with get_session() as session:
+                    delivery = await session.get(GameNewsDelivery, delivery_id)
+                    if delivery is not None:
+                        delivery.role_notified = True
+                        session.add(delivery)
+                        await session.commit()
+
+        log.info(
+            "Game News delivery state: article=%s message_id=%s pinned=%s role_notified=%s",
+            article_id,
+            message.id,
+            pinned,
+            role_notified,
+        )
+        return created
 
     @app_commands.command(name="news", description="Открыть панель официальных игровых новостей")
     @app_commands.guild_only()

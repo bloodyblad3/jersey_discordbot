@@ -525,7 +525,7 @@ class PollAdminView(discord.ui.View):
             allow_multiple=poll.allow_multiple,
             response_count=len(votes),
         )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await interaction.response.edit_message(embed=embed, view=self)
 
     @discord.ui.button(label="🔒 Завершить", style=discord.ButtonStyle.danger, row=1)
     async def close_selected(
@@ -689,10 +689,9 @@ class PollPanelView(discord.ui.View):
             return
         view = PollAdminView(self.cog, interaction.user.id, interaction.guild_id, list(polls))
         selected = view.polls.get(view.selected_poll_id) if view.selected_poll_id else None
-        await interaction.response.send_message(
+        await interaction.response.edit_message(
             embed=view.build_embed(selected) if selected else create_embed(title="Голосования"),
             view=view,
-            ephemeral=True,
         )
 
 
@@ -1373,6 +1372,6 @@ class PollCreationModal(discord.ui.Modal, title="Новое голосовани
         channel = interaction.channel
         default_channel = channel if isinstance(channel, discord.TextChannel) else None
         view = PollSetupView(self.cog, interaction.user.id, title, options, default_channel)
-        await interaction.response.send_message(
-            embed=view.build_embed(preview=False), view=view, ephemeral=True
+        await interaction.response.edit_message(
+            embed=view.build_embed(preview=False), view=view
         )

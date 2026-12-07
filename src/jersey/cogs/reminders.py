@@ -710,10 +710,23 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
             if item.status not in {"active", "paused", "failed", "cancelled"}:
                 await send_embed(interaction, self.cog.bot, "Завершённую запись нельзя изменить.")
                 return
+            advance_seconds = (
+                int((item.scheduled_at - item.advance_at).total_seconds())
+                if item.kind == "reminder"
+                and item.scheduled_at is not None
+                and item.advance_at is not None
+                else 0
+            )
             item.title = title
             item.body = str(self.body.value).strip()[:1000]
             item.timezone = self.timezone_name
             item.scheduled_at = due
+            item.advance_at = (
+                due - timedelta(seconds=advance_seconds)
+                if due is not None and advance_seconds
+                else None
+            )
+            item.advance_sent = False
             item.local_datetime = local.isoformat(timespec="minutes") if local else None
             item.recurrence = recurrence
             item.interval_seconds = interval_seconds

@@ -1567,7 +1567,7 @@ class PlannerScheduleEditModal(discord.ui.Modal, title="Текст и дата")
         super().__init__(timeout=300)
         self.setup_view = view
         self.schedule = discord.ui.TextInput(
-            label="Когда? Например: через час или 11.12.2026 20:00",
+            label="Когда? Через час / завтра 09:00 / дата",
             default=view.schedule_text[:50],
             required=view.kind != "note",
             max_length=50,

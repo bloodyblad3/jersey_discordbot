@@ -344,8 +344,6 @@ def parse_planner_schedule(
         raise ValueError("Неизвестный тип записи.")
     if recurrence not in {"none", "daily", "weekly", "monthly", "yearly", "interval"}:
         raise ValueError("Неизвестное правило повтора.")
-    if kind == "timer" and recurrence != "none":
-        raise ValueError("Таймеры одноразовые. Для повторов выбери напоминание.")
     raw = value.strip()
     seconds = _parse_duration_seconds(raw)
     if seconds is not None:
@@ -689,7 +687,6 @@ class PlannerKindSelect(discord.ui.Select):
                     label="Напоминание", value="reminder", emoji="⏰", default=True
                 ),
                 discord.SelectOption(label="Таймер", value="timer", emoji="⏱️"),
-                discord.SelectOption(label="Событие", value="event", emoji="📅"),
                 discord.SelectOption(label="Заметка", value="note", emoji="📝"),
             ],
         )
@@ -933,7 +930,7 @@ class RemindersCog(commands.Cog):
         embed = create_embed(
             title="🗓️  Планировщик Jersey",
             description=(
-                "Создавай заметки, таймеры, напоминания и события. "
+                "Создавай заметки, таймеры и напоминания / события. "
                 "Укажи интервал вроде 3h, 20m или «завтра 18:00», выбери повтор "
                 "(например, ещё каждые 3h) и часовой пояс в меню.\n\n"
                 "Повтор можно включать и отключать, а запись — редактировать без пересоздания."
@@ -1598,6 +1595,7 @@ class PlannerSetupView(discord.ui.View):
         self.selected_timezone = timezone_name
         self.channel_id: int | None = default_channel.id if default_channel else None
         self.recurrence_value = "none"
+        self.preview_mode = False
         self.channel_select = discord.ui.ChannelSelect(
             channel_types=[discord.ChannelType.text],
             placeholder="Выбрать канал доставки",
@@ -1609,7 +1607,7 @@ class PlannerSetupView(discord.ui.View):
         self.add_item(self.channel_select)
         self.timezone_select = PlannerTimezoneSelect(self, timezone_name)
         self.timezone_select.row = 1
-        if kind in {"reminder", "event"}:
+        if kind == "reminder":
             self.add_item(self.timezone_select)
         self.repeat_select = discord.ui.Select(
             placeholder="Повтор",
@@ -1629,7 +1627,7 @@ class PlannerSetupView(discord.ui.View):
             row=2,
         )
         self.repeat_select.callback = self._repeat_changed
-        if kind == "reminder":
+        if kind in {"reminder", "timer"}:
             self.add_item(self.repeat_select)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -1639,17 +1637,34 @@ class PlannerSetupView(discord.ui.View):
         return False
 
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
-        selected = self.channel_select.values
-        channel = selected[0] if selected else None
-        self.channel_id = channel.id if isinstance(channel, discord.TextChannel) else None
+        raw_values = interaction.data.get("values") if interaction.data else None
+        guild = interaction.guild
+        channel = None
+        if isinstance(raw_values, list) and raw_values and guild is not None:
+            try:
+                selected_id = int(raw_values[0])
+            except (TypeError, ValueError):
+                selected_id = 0
+            channel = guild.get_channel_or_thread(selected_id) if selected_id else None
+            if channel is None and selected_id:
+                try:
+                    channel = await interaction.client.fetch_channel(selected_id)
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    channel = None
+        self.channel_id = (
+            channel.id
+            if isinstance(channel, (discord.TextChannel, discord.Thread))
+            and channel.guild.id == interaction.guild_id
+            else None
+        )
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _repeat_changed(self, interaction: discord.Interaction) -> None:
-        selected = self.repeat_select.values
-        if not selected:
+        values = interaction.data.get("values") if interaction.data else None
+        if not isinstance(values, list) or not values or not isinstance(values[0], str):
             await send_embed(interaction, self.cog.bot, "Не удалось прочитать повторение.")
             return
-        self.recurrence_value = str(selected[0])
+        self.recurrence_value = values[0]
         for option in self.repeat_select.options:
             option.default = option.value == self.recurrence_value
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
@@ -1678,12 +1693,12 @@ class PlannerSetupView(discord.ui.View):
             "note": "Заметка",
         }.get(self.kind, "Запись")
         description_lines = [f"**Когда:** {due_text}"]
-        if self.kind in {"reminder", "event"}:
-            description_lines.append(f"**Часовой пояс:** {self.selected_timezone}")
         if self.kind == "reminder":
+            description_lines.append(f"**Часовой пояс:** {self.selected_timezone}")
+        if self.kind in {"reminder", "timer"}:
             description_lines.append(f"**Повтор:** {repeat_text}")
         description_lines.append(f"**Доставка:** {channel_text}")
-        description = "\\n".join(description_lines)
+        description = "\n".join(description_lines)
         if self.body:
             description += f"\n\n{discord.utils.escape_markdown(self.body)[:700]}"
         embed = create_embed(
@@ -1699,7 +1714,11 @@ class PlannerSetupView(discord.ui.View):
 
     @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=3)
     async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.edit_message(embed=self.build_embed(preview=True), view=self)
+        self.preview_mode = not self.preview_mode
+        button.label = "⚙️ К настройкам" if self.preview_mode else "👁️ Предпросмотр"
+        await interaction.response.edit_message(
+            embed=self.build_embed(preview=self.preview_mode), view=self
+        )
 
     @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=3)
     async def schedule(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -1848,9 +1867,8 @@ class NoteSetupView(discord.ui.View):
 class PlannerItemModal(discord.ui.Modal, title="Новое напоминание"):
     def __init__(self, cog: RemindersCog, kind: str, timezone_name: str) -> None:
         modal_titles = {
-            "reminder": "Новое напоминание",
+            "reminder": "Новое напоминание / событие",
             "timer": "Новый таймер",
-            "event": "Новое событие",
             "note": "Новая заметка",
         }
         super().__init__(title=modal_titles.get(kind, "Новая запись"), timeout=300)
@@ -1858,18 +1876,16 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
         self.kind = kind
         self.timezone_name = timezone_name
         title_labels = {
-            "reminder": "Что напомнить?",
+            "reminder": "Название напоминания / события",
             "timer": "Название таймера",
-            "event": "Название события",
             "note": "Название заметки",
         }
         self.title_input = discord.ui.TextInput(
             label=title_labels.get(kind, "Название"), max_length=180
         )
         schedule_labels = {
-            "reminder": ("Когда напомнить?", "через час / 3h / завтра 09:00"),
-            "timer": ("Через сколько сработать?", "20m / 3h / 1d"),
-            "event": ("Дата и время события", "11.12.2026 20:00 / завтра 09:00"),
+            "reminder": ("Когда?", "через час / завтра 09:00 / 11.12.2026 20:00"),
+            "timer": ("Интервал до запуска", "20m / 3h / 1d"),
         }
         if kind != "note":
             label, placeholder = schedule_labels.get(kind, schedule_labels["reminder"])
@@ -1920,7 +1936,6 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
         view_types = {
             "reminder": ReminderSetupView,
             "timer": TimerSetupView,
-            "event": EventSetupView,
         }
         view_type = view_types[self.kind]
         view = view_type(

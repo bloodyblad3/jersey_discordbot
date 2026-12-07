@@ -146,8 +146,8 @@ def test_poll_panel_uses_modal_and_styled_actions() -> None:
     assert len(view.children) == 3
     assert any(isinstance(child, jersey.cogs.polls.discord.ui.Button) for child in view.children)
     modal = jersey.cogs.polls.PollCreationModal(None)  # type: ignore[arg-type]
-    assert len(modal.children) == 4
-    assert modal.title == "Создать голосование"
+    assert len(modal.children) == 2
+    assert modal.title == "Новое голосование"
 
 
 def test_closed_poll_embed_shows_winner_author_and_schedule() -> None:

@@ -564,7 +564,8 @@ class LegacyPlannerItemModal(discord.ui.Modal, title="Новая запись"):
             return
         item = PlannerItem(
             guild_id=guild.id,
-            channel_id=channel.id,
+            channel_id=channel.id if channel is not None else interaction.channel_id or 0,
+            delivery_mode=self.delivery_mode,
             user_id=interaction.user.id,
             kind=self.kind,
             title=title,
@@ -1544,6 +1545,7 @@ class RemindersCog(commands.Cog):
             if item is None:
                 return
             channel_id, user_id = item.channel_id, item.user_id
+            delivery_mode = item.delivery_mode
             title, body, kind = item.title, item.body, item.kind
             timezone_name, local_text, recurrence, anchor_day = (
                 item.timezone,
@@ -1553,20 +1555,21 @@ class RemindersCog(commands.Cog):
             )
             interval_seconds = item.interval_seconds
             scheduled_at = item.scheduled_at
-        channel = self.bot.get_channel(channel_id)
-        if channel is None:
-            try:
-                channel = await self.bot.fetch_channel(channel_id)
-            except discord.NotFound:
+        channel = None
+        if delivery_mode in {"channel", "both"}:
+            channel = self.bot.get_channel(channel_id)
+            if channel is None:
+                try:
+                    channel = await self.bot.fetch_channel(channel_id)
+                except discord.NotFound:
+                    await self._finish_planner_item(item_id, token, "cancelled")
+                    return
+                except (discord.Forbidden, discord.HTTPException):
+                    await self._retry_planner_item(item_id, token)
+                    return
+            if getattr(channel, "send", None) is None:
                 await self._finish_planner_item(item_id, token, "cancelled")
                 return
-            except (discord.Forbidden, discord.HTTPException):
-                await self._retry_planner_item(item_id, token)
-                return
-        send = getattr(channel, "send", None)
-        if send is None:
-            await self._finish_planner_item(item_id, token, "cancelled")
-            return
         embed = create_embed(
             title={"timer": "⏱️  Таймер", "event": "📅  Событие"}.get(kind, "⏰  Напоминание"),
             description=f"**{discord.utils.escape_markdown(title)}**"
@@ -1574,12 +1577,25 @@ class RemindersCog(commands.Cog):
         )
         embed.set_footer(text="Jersey • Systems  ·  Планировщик")
         try:
-            await send(
-                content=f"<@{user_id}>",
-                embed=embed,
-                allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),
+            if delivery_mode in {"channel", "both"} and channel is not None:
+                await channel.send(
+                    content=f"<@{user_id}>",
+                    embed=embed,
+                    allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),
+                )
+            if delivery_mode in {"dm", "both"}:
+                user = self.bot.get_user(user_id)
+                if user is None:
+                    user = await self.bot.fetch_user(user_id)
+                await user.send(embed=embed)
+        except discord.Forbidden:
+            log.warning(
+                "Planner item %s could not be delivered; the user may have DMs disabled",
+                item_id,
             )
-        except (discord.Forbidden, discord.HTTPException):
+            await self._retry_planner_item(item_id, token)
+            return
+        except (discord.NotFound, discord.HTTPException):
             log.exception("Could not deliver planner item %s", item_id)
             await self._retry_planner_item(item_id, token)
             return
@@ -1760,6 +1776,29 @@ class PlannerPreviewView(discord.ui.View):
         await self.setup_view._schedule(interaction)
 
 
+class PlannerDeliverySelect(discord.ui.Select):
+    def __init__(self, setup_view: PlannerSetupView) -> None:
+        self.setup_view = setup_view
+        super().__init__(
+            placeholder="Куда доставлять?",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(label="Личные сообщения", value="dm", emoji="💬", default=True),
+                discord.SelectOption(label="Канал сервера", value="channel", emoji="📢"),
+                discord.SelectOption(label="Личные сообщения и канал", value="both", emoji="🔔"),
+            ],
+            row=1,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.setup_view.delivery_mode = self.values[0]
+        self.setup_view.channel_select.disabled = self.values[0] == "dm"
+        await interaction.response.edit_message(
+            embed=self.setup_view.build_embed(preview=False), view=self.view
+        )
+
+
 class PlannerSetupView(discord.ui.View):
     def __init__(
         self,
@@ -1781,19 +1820,22 @@ class PlannerSetupView(discord.ui.View):
         self.body = body
         self.selected_timezone = timezone_name
         self.channel_id: int | None = default_channel.id if default_channel else None
+        self.delivery_mode = "dm"
         self.recurrence_value = "none"
         self.preview_mode = False
         self.channel_select = discord.ui.ChannelSelect(
             channel_types=[discord.ChannelType.text],
             placeholder="Выбрать канал доставки",
-            min_values=1,
+            min_values=0,
             max_values=1,
             row=0,
+            disabled=True,
         )
         self.channel_select.callback = self._channel_changed
         self.add_item(self.channel_select)
+        self.add_item(PlannerDeliverySelect(self))
         self.timezone_select = PlannerTimezoneSelect(self, timezone_name)
-        self.timezone_select.row = 1
+        self.timezone_select.row = 2
         if kind == "reminder":
             self.add_item(self.timezone_select)
         repeat_options = (
@@ -1822,7 +1864,7 @@ class PlannerSetupView(discord.ui.View):
             min_values=1,
             max_values=1,
             options=repeat_options,
-            row=2,
+            row=3,
         )
         self.repeat_select.callback = self._repeat_changed
         if kind in {"reminder", "timer"}:
@@ -1898,6 +1940,11 @@ class PlannerSetupView(discord.ui.View):
             due_text = f"⚠️ {exc}"
             repeat_text = self.recurrence_value
         channel_text = f"<#{self.channel_id}>" if self.channel_id else "не выбран"
+        delivery_text = {
+            "dm": "💬 Личные сообщения",
+            "channel": f"📢 Канал сервера · {channel_text}",
+            "both": f"🔔 Личные сообщения и канал · {channel_text}",
+        }.get(self.delivery_mode, "💬 Личные сообщения")
         kind_title = {
             "reminder": "Напоминание",
             "timer": "Таймер",
@@ -1913,7 +1960,7 @@ class PlannerSetupView(discord.ui.View):
             description_lines.append(
                 f"**{'После завершения' if self.kind == 'timer' else 'Повтор'}:** {repeat_text}"
             )
-        description_lines.append(f"**Доставка:** {channel_text}")
+        description_lines.append(f"**Доставка:** {delivery_text}")
         description = "\n".join(description_lines)
         if self.body:
             description += f"\n\n{discord.utils.escape_markdown(self.body)[:700]}"
@@ -1921,7 +1968,7 @@ class PlannerSetupView(discord.ui.View):
             title=f"{'👁️  Предпросмотр' if preview else '🗓️  Расписание'} · {kind_title}",
             description=f"**{discord.utils.escape_markdown(self.title)}**\n{description}",
         )
-        embed.set_footer(text="Jersey • Systems  ·  Сообщение будет доставлено в выбранный канал")
+        embed.set_footer(text="Jersey • Systems  ·  Личные сообщения — способ доставки по умолчанию")
         return embed
 
     @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=3)
@@ -1942,18 +1989,20 @@ class PlannerSetupView(discord.ui.View):
         if guild is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
-        channel = guild.get_channel_or_thread(self.channel_id) if self.channel_id else None
-        if channel is None and self.channel_id:
-            try:
-                channel = await interaction.client.fetch_channel(self.channel_id)
-            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                channel = None
-        if (
-            not isinstance(channel, (discord.TextChannel, discord.Thread))
-            or channel.guild.id != guild.id
-        ):
-            await send_embed(interaction, self.cog.bot, "Сначала выбери текстовый канал доставки.")
-            return
+        channel = None
+        if self.delivery_mode in {"channel", "both"}:
+            channel = guild.get_channel_or_thread(self.channel_id) if self.channel_id else None
+            if channel is None and self.channel_id:
+                try:
+                    channel = await interaction.client.fetch_channel(self.channel_id)
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    channel = None
+            if (
+                not isinstance(channel, (discord.TextChannel, discord.Thread))
+                or channel.guild.id != guild.id
+            ):
+                await send_embed(interaction, self.cog.bot, "Для доставки в канал выбери текстовый канал сервера.")
+                return
         try:
             recurrence, interval_seconds = parse_planner_repeat(self.recurrence_value)
             due, local = parse_planner_schedule(
@@ -1987,7 +2036,7 @@ class PlannerSetupView(discord.ui.View):
         success_embed = create_embed(
             title="⏱️  Таймер запущен" if self.kind == "timer" else "✅  Запись запланирована",
             description=f"**{discord.utils.escape_markdown(self.title)}**\n"
-            f"Доставка: {channel.mention}\n"
+            f"Доставка: { {'dm': 'личные сообщения', 'channel': channel.mention if channel else 'канал', 'both': f'личные сообщения и {channel.mention if channel else "канал"}'}[self.delivery_mode] }\n"
             + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранено"),
         )
         success_embed.set_footer(text="Jersey • Systems")

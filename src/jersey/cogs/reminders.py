@@ -1605,6 +1605,31 @@ class RemindersCog(commands.Cog):
         for item_id in item_ids:
             await self._dispatch_planner_item(item_id, token)
 
+    async def _mark_planner_delivery(
+        self, item_id: int, token: str, target: str
+    ) -> bool:
+        """Persist one successful delivery before attempting another target."""
+        if target not in {"channel", "dm"}:
+            raise ValueError("Unknown planner delivery target")
+        async with get_session() as session:
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == item_id,
+                        PlannerItem.delivery_lease_token == token,
+                    )
+                )
+            ).first()
+            if item is None:
+                return False
+            if target == "channel":
+                item.channel_delivered = True
+            else:
+                item.dm_delivered = True
+            session.add(item)
+            await session.commit()
+            return True
+
     async def _dispatch_planner_item(self, item_id: int, token: str) -> None:
         async with get_session() as session:
             item = (
@@ -1618,6 +1643,7 @@ class RemindersCog(commands.Cog):
                 return
             channel_id, user_id = item.channel_id, item.user_id
             delivery_mode = item.delivery_mode
+            channel_delivered, dm_delivered = item.channel_delivered, item.dm_delivered
             title, body, kind = item.title, item.body, item.kind
             advance_at, advance_sent = item.advance_at, item.advance_sent
             advance_notice_seconds = (
@@ -1633,8 +1659,13 @@ class RemindersCog(commands.Cog):
             )
             interval_seconds = item.interval_seconds
             scheduled_at = item.scheduled_at
+        if delivery_mode not in {"channel", "dm", "both"}:
+            log.error("Planner item %s has invalid delivery mode %r", item_id, delivery_mode)
+            await self._finish_planner_item(item_id, token, "failed")
+            return
+
         channel = None
-        if delivery_mode in {"channel", "both"}:
+        if delivery_mode in {"channel", "both"} and not channel_delivered:
             channel = self.bot.get_channel(channel_id)
             if channel is None:
                 try:
@@ -1648,6 +1679,7 @@ class RemindersCog(commands.Cog):
             if not isinstance(channel, (discord.TextChannel, discord.Thread)):
                 await self._finish_planner_item(item_id, token, "cancelled")
                 return
+
         now = datetime.now(UTC)
         is_advance = (
             kind == "reminder"
@@ -1662,30 +1694,40 @@ class RemindersCog(commands.Cog):
                 if is_advance
                 else {"timer": "⏱️  Таймер", "event": "📅  Событие"}.get(kind, "⏰  Напоминание")
             ),
-            description=f"**<@{user_id}>**\n"
+            description=f"**<@{user_id}>**\\n"
             f"**{discord.utils.escape_markdown(title)}**"
-            + (f"\n\n{discord.utils.escape_markdown(body)}" if body else "")
+            + (f"\\n\\n{discord.utils.escape_markdown(body)}" if body else "")
             + (
-                f"\n\nОсновное напоминание: <t:{_planner_timestamp(scheduled_at)}:F>"
+                f"\\n\\nОсновное напоминание: <t:{_planner_timestamp(scheduled_at)}:F>"
                 if is_advance and scheduled_at is not None
                 else ""
             ),
         )
         embed.set_footer(text="Jersey • Systems")
         try:
-            if delivery_mode in {"channel", "both"} and channel is not None:
+            if delivery_mode in {"channel", "both"} and not channel_delivered:
+                if channel is None:
+                    raise RuntimeError("Planner channel target was not resolved")
                 await channel.send(
                     embed=embed,
                     allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),
                 )
-            if delivery_mode in {"dm", "both"}:
+                if not await self._mark_planner_delivery(item_id, token, "channel"):
+                    return
+                channel_delivered = True
+
+            if delivery_mode in {"dm", "both"} and not dm_delivered:
                 user = self.bot.get_user(user_id)
                 if user is None:
                     user = await self.bot.fetch_user(user_id)
                 await user.send(embed=embed)
+                if not await self._mark_planner_delivery(item_id, token, "dm"):
+                    return
+                dm_delivered = True
         except discord.Forbidden:
             log.warning(
-                "Planner item %s could not be delivered; the user may have DMs disabled",
+                "Planner item %s delivery target rejected the message; successful targets "
+                "will be skipped on retry",
                 item_id,
             )
             await self._retry_planner_item(item_id, token)
@@ -1694,6 +1736,7 @@ class RemindersCog(commands.Cog):
             log.exception("Could not deliver planner item %s", item_id)
             await self._retry_planner_item(item_id, token)
             return
+
         if is_advance:
             async with get_session() as session:
                 current = (
@@ -1706,6 +1749,8 @@ class RemindersCog(commands.Cog):
                 ).first()
                 if current is not None:
                     current.advance_sent = True
+                    current.channel_delivered = False
+                    current.dm_delivered = False
                     current.delivery_lease_token = None
                     current.delivery_lease_until = None
                     current.next_attempt_at = None
@@ -1713,6 +1758,7 @@ class RemindersCog(commands.Cog):
                     session.add(current)
                     await session.commit()
             return
+
         if kind == "timer" and recurrence in {"timer", "interval"}:
             if interval_seconds is None or interval_seconds <= 0:
                 await self._finish_planner_item(item_id, token, "failed")
@@ -1736,6 +1782,8 @@ class RemindersCog(commands.Cog):
                     item.advance_at = None
                     item.advance_sent = False
                     item.local_datetime = next_local.isoformat(timespec="seconds")
+                    item.channel_delivered = False
+                    item.dm_delivered = False
                     item.delivery_lease_token = None
                     item.delivery_lease_until = None
                     item.next_attempt_at = None
@@ -1744,6 +1792,7 @@ class RemindersCog(commands.Cog):
                     session.add(item)
                     await session.commit()
             return
+
         if recurrence != "none" and local_text:
             try:
                 if recurrence == "interval":
@@ -1781,6 +1830,8 @@ class RemindersCog(commands.Cog):
                     )
                     item.advance_sent = False
                     item.local_datetime = next_local.isoformat(timespec="minutes")
+                    item.channel_delivered = False
+                    item.dm_delivered = False
                     item.delivery_lease_token = None
                     item.delivery_lease_until = None
                     item.next_attempt_at = None

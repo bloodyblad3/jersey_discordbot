@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import discord
@@ -7,6 +8,7 @@ from discord.ext import commands
 from sqlalchemy import func
 from sqlmodel import select
 
+from jersey.backup import backup_databases, _database_path
 from jersey.config import settings
 from jersey.database import close_db, get_session, init_db
 from jersey.models import RedditFeed
@@ -46,6 +48,7 @@ class JerseyBot(commands.Bot):
         self.restart_requested = False
         self._closing = False
         self._closed = False
+        self._backup_task: asyncio.Task[None] | None = None
         self.tree.on_error = self.on_app_command_error
 
     async def setup_hook(self) -> None:
@@ -59,6 +62,7 @@ class JerseyBot(commands.Bot):
             await self.load_extension(extension)
             log.info("Загружено расширение: %s", extension)
 
+        self._backup_task = asyncio.create_task(self._run_backup_schedule())
         log.info("[08] Синхронизация slash-команд с Discord")
         if settings.discord_guild_id:
             guild = discord.Object(id=settings.discord_guild_id)
@@ -69,6 +73,22 @@ class JerseyBot(commands.Bot):
             synced = await self.tree.sync()
             log.info("Синхронизировано %d глобальных команд", len(synced))
         log.info("[09] Инициализация завершена; ожидание подключения к Discord")
+
+    async def _run_backup_schedule(self) -> None:
+        while not self.is_closed():
+            try:
+                result = await asyncio.to_thread(
+                    backup_databases,
+                    _database_path(settings.database_url),
+                    settings.reddit_state_db,
+                    settings.backup_directory,
+                    retention_count=settings.backup_retention_count,
+                    max_size_bytes=settings.backup_max_size_mb * 1024 * 1024,
+                )
+                log.info("Локальная резервная копия успешно создана: %s", result)
+            except Exception:
+                log.exception("Не удалось создать локальную резервную копию")
+            await asyncio.sleep(settings.backup_interval_hours * 3600)
 
     async def _seed_configured_feeds(self) -> None:
         if not settings.discord_guild_id:
@@ -139,6 +159,10 @@ class JerseyBot(commands.Bot):
         self._closing = True
         log.info("[90] Остановка фоновых задач и расширений")
         try:
+            if self._backup_task is not None:
+                self._backup_task.cancel()
+                await asyncio.gather(self._backup_task, return_exceptions=True)
+                self._backup_task = None
             for extension in reversed(EXTENSIONS):
                 if extension in self.extensions:
                     await self.unload_extension(extension)

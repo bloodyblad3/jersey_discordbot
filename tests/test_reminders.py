@@ -118,7 +118,9 @@ def test_planner_delivery_defaults_to_dm_and_supports_channel_choices() -> None:
     assert view.advance_select.min_values == 0
     assert all(not option.default for option in view.advance_select.options)
     assert view.advance_notice_seconds == 0
-    assert view.repeat_select.row < view.advance_select.row < delivery.row
+    assert view.repeat_select.row == 0
+    assert view.advance_select.row == 1
+    assert delivery.row == 2
 
 
 def test_reminder_design_uses_jersey_systems_branding() -> None:

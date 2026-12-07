@@ -346,11 +346,14 @@ def parse_planner_schedule(
     if kind not in {"reminder", "timer", "event"}:
         raise ValueError("Неизвестный тип записи.")
     allowed_recurrences = (
-        {"none", "timer"} if kind == "timer"
+        {"none", "timer"}
+        if kind == "timer"
         else {"none", "daily", "weekly", "monthly", "yearly", "interval"}
     )
     if recurrence not in allowed_recurrences:
-        raise ValueError("Для таймера доступен только автоперезапуск; для напоминаний — календарный повтор.")
+        raise ValueError(
+            "Для таймера доступен только автоперезапуск; для напоминаний — календарный повтор."
+        )
     raw = value.strip()
     seconds = _parse_duration_seconds(raw)
     if seconds is not None:
@@ -901,9 +904,7 @@ class PlannerManagerView(discord.ui.View):
         )
 
     @discord.ui.button(label="⏹️ Остановить таймер", style=discord.ButtonStyle.danger, row=4)
-    async def stop_timer(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def stop_timer(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         item = await self._selected_item(interaction)
         if item is None:
             return
@@ -929,7 +930,9 @@ class PlannerManagerView(discord.ui.View):
         if item is None:
             return
         if item.kind != "timer" or not item.interval_seconds:
-            await send_embed(interaction, self.cog.bot, "У этой записи нет сохранённой длительности таймера.")
+            await send_embed(
+                interaction, self.cog.bot, "У этой записи нет сохранённой длительности таймера."
+            )
             return
         try:
             due, local = next_timer_countdown(item.interval_seconds, item.timezone)
@@ -1850,11 +1853,21 @@ class PlannerSetupView(discord.ui.View):
             due, _ = parse_planner_schedule(
                 self.schedule_text, self.selected_timezone, self.kind, recurrence
             )
-            due_text = f"<t:{_planner_timestamp(due)}:F> · <t:{_planner_timestamp(due)}:R>" if due else "Без даты"
+            due_text = (
+                f"<t:{_planner_timestamp(due)}:F> · <t:{_planner_timestamp(due)}:R>"
+                if due
+                else "Без даты"
+            )
             if self.kind == "timer":
                 duration = _parse_duration_seconds(self.schedule_text)
-                due_text = f"{_format_interval(duration)} · завершение <t:{_planner_timestamp(due)}:R>" if duration and due else due_text
-                repeat_text = "автоперезапуск после сигнала" if recurrence == "timer" else "один отсчёт"
+                due_text = (
+                    f"{_format_interval(duration)} · завершение <t:{_planner_timestamp(due)}:R>"
+                    if duration and due
+                    else due_text
+                )
+                repeat_text = (
+                    "автоперезапуск после сигнала" if recurrence == "timer" else "один отсчёт"
+                )
             elif interval:
                 repeat_text = f"каждые {_format_interval(interval)}"
             elif recurrence == "none":
@@ -1877,7 +1890,9 @@ class PlannerSetupView(discord.ui.View):
         if self.kind == "reminder":
             description_lines.append(f"**Часовой пояс:** {self.selected_timezone}")
         if self.kind in {"reminder", "timer"}:
-            description_lines.append(f"**{'После завершения' if self.kind == 'timer' else 'Повтор'}:** {repeat_text}")
+            description_lines.append(
+                f"**{'После завершения' if self.kind == 'timer' else 'Повтор'}:** {repeat_text}"
+            )
         description_lines.append(f"**Доставка:** {channel_text}")
         description = "\n".join(description_lines)
         if self.body:

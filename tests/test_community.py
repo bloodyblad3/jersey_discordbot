@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import json
 
-import discord
-
 import jersey.cogs.community as community
 
 

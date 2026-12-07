@@ -43,7 +43,7 @@ class AdminPanelView(discord.ui.View):
         self.selected_role: discord.Role | None = None
         self.default_limit = 0
         self.voice_category_id: int | None = None
-        self.message: discord.Message | None = None
+        self.panel_message: discord.Message | None = None
         self._build_items()
 
     def _build_items(self) -> None:
@@ -495,7 +495,7 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит временной к�
             ),
             ephemeral=True,
         )
-        if self.admin_view.message is not None:
+        if self.admin_view.panel_message is not None:
             await self.admin_view.message.edit(
                 embed=self.admin_view.build_embed(),
                 view=self.admin_view,
@@ -522,7 +522,7 @@ class AdminCog(commands.Cog):
             view=view,
             ephemeral=True,
         )
-        view.message = await interaction.original_response()
+        view.panel_message = await interaction.original_response()
 
 
 async def setup(bot: commands.Bot) -> None:

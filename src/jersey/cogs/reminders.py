@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import calendar
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -170,46 +171,99 @@ def _planner_timestamp(value: datetime) -> int:
     return int(aware.timestamp())
 
 
+
+def _parse_duration_seconds(value: str) -> int | None:
+    """Accept compact and conversational relative durations, e.g. 3h or через 3 часа."""
+    match = re.fullmatch(
+        r"(?:(?:in|через)\s*)?(\d{1,6})\s*([a-zа-я]+)",
+        value.strip().casefold(),
+    )
+    if match is None:
+        return None
+    amount, unit = int(match.group(1)), match.group(2)
+    units = {
+        "s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1,
+        "сек": 1, "секунда": 1, "секунды": 1, "секунд": 1,
+        "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
+        "мин": 60, "минута": 60, "минуты": 60, "минут": 60,
+        "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600,
+        "ч": 3600, "час": 3600, "часа": 3600, "часов": 3600,
+        "d": 86400, "day": 86400, "days": 86400,
+        "д": 86400, "день": 86400, "дня": 86400, "дней": 86400,
+    }
+    multiplier = units.get(unit)
+    if multiplier is None:
+        return None
+    seconds = amount * multiplier
+    if not 1 <= seconds <= 365 * 86400:
+        raise ValueError("Интервал должен быть от одной секунды до 365 дней.")
+    return seconds
+
+
+def parse_planner_repeat(value: str) -> tuple[str, int | None]:
+    raw = value.strip().casefold()
+    if raw in {"", "none", "нет", "никогда", "без повтора"}:
+        return "none", None
+    frequencies = {
+        "daily": "daily", "ежедневно": "daily", "каждый день": "daily",
+        "weekly": "weekly", "еженедельно": "weekly", "каждую неделю": "weekly",
+        "monthly": "monthly", "ежемесячно": "monthly", "каждый месяц": "monthly",
+        "yearly": "yearly", "ежегодно": "yearly", "каждый год": "yearly",
+    }
+    if raw in frequencies:
+        return frequencies[raw], None
+    seconds = _parse_duration_seconds(raw)
+    if seconds is not None:
+        return "interval", seconds
+    raise ValueError("Повтор: none, 3h, daily, weekly, monthly или yearly.")
+
+
+def _format_interval(seconds: int | None) -> str:
+    if seconds is None or seconds <= 0:
+        return "none"
+    for suffix, unit in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds % unit == 0:
+            return f"{seconds // unit}{suffix}"
+    return f"{seconds}s"
+
+
 def parse_planner_schedule(
     value: str, timezone_name: str, kind: str, recurrence: str
 ) -> tuple[datetime | None, datetime | None]:
     try:
-        ZoneInfo(timezone_name)
+        zone = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise ValueError("Неизвестный часовой пояс IANA.") from exc
+        raise ValueError("Выбери корректный часовой пояс.") from exc
     if kind == "note":
         if value.strip() or recurrence != "none":
             raise ValueError("Для заметки не нужны дата и повтор.")
         return None, None
     if kind not in {"reminder", "timer", "event"}:
-        raise ValueError("Тип должен быть note, reminder, timer или event.")
-    if recurrence not in {"none", "daily", "weekly", "monthly", "yearly"}:
-        raise ValueError("Повтор должен быть none, daily, weekly, monthly или yearly.")
+        raise ValueError("Неизвестный тип записи.")
+    if recurrence not in {"none", "daily", "weekly", "monthly", "yearly", "interval"}:
+        raise ValueError("Неизвестное правило повтора.")
+    if kind == "timer" and recurrence != "none":
+        raise ValueError("Таймеры одноразовые. Для повторов выбери напоминание.")
+    raw = value.strip()
+    seconds = _parse_duration_seconds(raw)
+    if seconds is not None:
+        due = datetime.now(UTC) + timedelta(seconds=seconds)
+        return due, due.astimezone(zone).replace(tzinfo=None)
     if kind == "timer":
-        if recurrence != "none":
-            raise ValueError("Таймеры не поддерживают повторение.")
-        import re
-
-        match = re.fullmatch(r"in\s+(\d+)\s*(m|min|h|d)", value.strip().casefold())
-        if match is None:
-            raise ValueError("Таймер укажи как: in 20m, in 2h или in 1d.")
-        amount, unit = int(match.group(1)), match.group(2)
-        if not 1 <= amount <= 365:
-            raise ValueError("Интервал таймера должен быть от 1 до 365 единиц.")
-        delta = (
-            timedelta(minutes=amount)
-            if unit in {"m", "min"}
-            else timedelta(hours=amount)
-            if unit == "h"
-            else timedelta(days=amount)
-        )
-        due = datetime.now(UTC) + delta
-        return due, due.replace(tzinfo=None)
-    return parse_reminder_time(value, timezone_name, yearly=recurrence == "yearly")
+        raise ValueError("Для таймера укажи интервал, например 20m, 3h или 1d.")
+    lowered = raw.casefold()
+    if lowered.startswith(("завтра ", "tomorrow ")):
+        clock = raw.split(maxsplit=1)[1]
+        tomorrow = datetime.now(UTC).astimezone(zone).date() + timedelta(days=1)
+        raw = f"{tomorrow:%d.%m.%Y} {clock}"
+    elif lowered.startswith(("сегодня ", "today ")):
+        clock = raw.split(maxsplit=1)[1]
+        today = datetime.now(UTC).astimezone(zone).date()
+        raw = f"{today:%d.%m.%Y} {clock}"
+    return parse_reminder_time(raw, timezone_name, yearly=recurrence == "yearly")
 
 
 def _planner_anchor_day(value: str, local: datetime | None) -> int | None:
-    """Preserve the original day when yearly recurrences cross February."""
     for date_format in ("%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M", "%Y-%m-%d", "%d.%m.%Y"):
         try:
             return datetime.strptime(value.strip(), date_format).day
@@ -244,116 +298,100 @@ def next_planner_occurrence(
             day=min(anchor_day or local_value.day, calendar.monthrange(year, local_value.month)[1]),
         )
     else:
-        raise ValueError("Unknown recurrence")
+        raise ValueError("Unknown calendar recurrence")
     due = local.replace(tzinfo=zone).astimezone(UTC)
     if due.astimezone(zone).replace(tzinfo=None) != local:
         raise ValueError("Следующее местное время не существует из-за перехода на летнее время.")
     return due, local
 
 
-async def _claim_due_planner_ids(
-    session: AsyncSession,
-    *,
-    now: datetime,
-    lease_token: str,
-    lease_until: datetime,
-    batch_size: int = 50,
-) -> list[int]:
-    if batch_size <= 0:
-        raise ValueError("batch_size must be positive")
-    await session.exec(
-        update(PlannerItem)
-        .where(
-            col(PlannerItem.status) == "active",
-            col(PlannerItem.delivery_attempts) >= 8,
-            (col(PlannerItem.delivery_lease_until).is_(None))
-            | (col(PlannerItem.delivery_lease_until) <= now),
-        )
-        .values(
-            status="failed",
-            delivery_lease_token=None,
-            delivery_lease_until=None,
-            next_attempt_at=None,
-        )
-    )
-    due_ids = (
-        select(col(PlannerItem.id))
-        .where(
-            col(PlannerItem.status) == "active",
-            col(PlannerItem.scheduled_at).is_not(None),
-            col(PlannerItem.scheduled_at) <= now,
-            (col(PlannerItem.next_attempt_at).is_(None))
-            | (col(PlannerItem.next_attempt_at) <= now),
-            (col(PlannerItem.delivery_lease_until).is_(None))
-            | (col(PlannerItem.delivery_lease_until) <= now),
-            col(PlannerItem.delivery_attempts) < 8,
-        )
-        .order_by(col(PlannerItem.scheduled_at))
-        .limit(min(batch_size, 100))
-    )
-    result = await session.exec(
-        update(PlannerItem)
-        .where(
-            col(PlannerItem.id).in_(due_ids),
-            col(PlannerItem.status) == "active",
-            (col(PlannerItem.delivery_lease_until).is_(None))
-            | (col(PlannerItem.delivery_lease_until) <= now),
-        )
-        .values(
-            delivery_lease_token=lease_token,
-            delivery_lease_until=lease_until,
-            delivery_attempts=col(PlannerItem.delivery_attempts) + 1,
-        )
-        .returning(col(PlannerItem.id))
-    )
-    claimed = [int(value) for value in result.scalars().all()]
-    await session.commit()
-    return claimed
+PLANNER_TIMEZONES: tuple[tuple[str, str], ...] = (
+    ("Europe/Moscow", "Москва"),
+    ("UTC", "UTC"),
+    ("Europe/London", "Лондон"),
+    ("Europe/Berlin", "Берлин"),
+    ("Europe/Paris", "Париж"),
+    ("Europe/Kyiv", "Киев"),
+    ("Europe/Istanbul", "Стамбул"),
+    ("America/New_York", "Нью-Йорк"),
+    ("America/Chicago", "Чикаго"),
+    ("America/Denver", "Денвер"),
+    ("America/Los_Angeles", "Лос-Анджелес"),
+    ("America/Toronto", "Торонто"),
+    ("America/Vancouver", "Ванкувер"),
+    ("America/Sao_Paulo", "Сан-Паулу"),
+    ("Asia/Dubai", "Дубай"),
+    ("Asia/Kolkata", "Калькутта"),
+    ("Asia/Almaty", "Алматы"),
+    ("Asia/Bangkok", "Бангкок"),
+    ("Asia/Singapore", "Сингапур"),
+    ("Asia/Shanghai", "Шанхай"),
+    ("Asia/Tokyo", "Токио"),
+    ("Asia/Seoul", "Сеул"),
+    ("Australia/Perth", "Перт"),
+    ("Australia/Sydney", "Сидней"),
+    ("Pacific/Auckland", "Окленд"),
+)
 
 
-class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey"):
+class PlannerTimezoneSelect(discord.ui.Select):
+    def __init__(self, view: discord.ui.View, current_timezone: str = "Europe/Moscow") -> None:
+        self.planner_view = view
+        options = [
+            discord.SelectOption(label=label, value=zone, default=zone == current_timezone)
+            for zone, label in PLANNER_TIMEZONES
+        ]
+        super().__init__(
+            placeholder="Часовой пояс",
+            min_values=1,
+            max_values=1,
+            options=options,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.planner_view.selected_timezone = self.values[0]  # type: ignore[attr-defined]
+        await interaction.response.edit_message(view=self.view)
+
+
+class PlannerItemModal(discord.ui.Modal, title="Новая запись"):
     title_input = discord.ui.TextInput(label="Название", max_length=180)
     schedule = discord.ui.TextInput(
-        label="Дата DD.MM.YYYY HH:MM или таймер in 20m",
+        label="Когда? Например: 3h, завтра 18:00 или дата",
         required=False,
-        max_length=40,
+        max_length=50,
     )
-    timezone = discord.ui.TextInput(label="Часовой пояс IANA", default="UTC", max_length=64)
-    recurrence = discord.ui.TextInput(
-        label="Повтор: none / daily / weekly / monthly / yearly",
+    repeat = discord.ui.TextInput(
+        label="Повтор: none / 3h / daily / weekly",
         default="none",
-        max_length=10,
+        required=False,
+        max_length=30,
     )
     body = discord.ui.TextInput(
-        label="Заметка / дополнительные детали",
+        label="Описание",
         style=discord.TextStyle.paragraph,
         required=False,
         max_length=1000,
     )
 
-    def __init__(self, cog: RemindersCog, kind: str) -> None:
+    def __init__(self, cog: RemindersCog, kind: str, timezone_name: str) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.kind = kind
+        self.timezone_name = timezone_name
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         guild, channel = interaction.guild, interaction.channel
         if guild is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
-            await send_embed(
-                interaction,
-                self.cog.bot,
-                "Планировщик доступен только в текстовом канале сервера.",
-            )
+            await send_embed(interaction, self.cog.bot, "Планировщик доступен в текстовом канале сервера.")
             return
-        recurrence = str(self.recurrence.value).strip().casefold()
-        timezone_name = str(self.timezone.value).strip()
         title = str(self.title_input.value).strip()
         if not title:
             await send_embed(interaction, self.cog.bot, "Название не может быть пустым.")
             return
         try:
+            recurrence, interval_seconds = parse_planner_repeat(str(self.repeat.value))
             due, local = parse_planner_schedule(
-                str(self.schedule.value), timezone_name, self.kind, recurrence
+                str(self.schedule.value), self.timezone_name, self.kind, recurrence
             )
         except (ValueError, ZoneInfoNotFoundError) as exc:
             await send_embed(interaction, self.cog.bot, f"❌ {exc}")
@@ -366,35 +404,134 @@ class PlannerItemModal(discord.ui.Modal, title="Новая запись Jersey")
             title=title,
             body=str(self.body.value).strip(),
             scheduled_at=due,
-            timezone=timezone_name,
+            timezone=self.timezone_name,
             local_datetime=local.isoformat(timespec="minutes") if local else None,
             recurrence=recurrence,
+            interval_seconds=interval_seconds,
             recurrence_anchor_day=_planner_anchor_day(str(self.schedule.value), local),
         )
         async with get_session() as session:
             session.add(item)
             await session.commit()
             item_id = item.id
-        due_text = f"\nСрок: <t:{int(due.timestamp())}:F>" if due else ""
-        repeat_text = f"\nПовтор: {recurrence}" if recurrence != "none" else ""
+        due_text = f"\nСрок: <t:{_planner_timestamp(due)}:F>" if due else ""
+        repeat_text = (
+            f"\nПовтор: {_format_interval(interval_seconds) if interval_seconds else recurrence}"
+            if recurrence != "none"
+            else ""
+        )
         await send_embed(
             interaction,
             self.cog.bot,
-            f"✅ Запись планировщика #{item_id} сохранена.{due_text}{repeat_text}",
+            f"✅ Запись #{item_id} сохранена.{due_text}{repeat_text}",
         )
+
+
+class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
+    def __init__(self, cog: RemindersCog, item: PlannerItem, timezone_name: str) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.item_id = int(item.id or 0)
+        self.item_kind = item.kind
+        self.timezone_name = timezone_name
+        local_schedule = ""
+        if item.scheduled_at is not None:
+            if item.local_datetime:
+                stored_local = datetime.fromisoformat(item.local_datetime)
+                stored_zone = ZoneInfo(item.timezone)
+                aware = stored_local.replace(tzinfo=stored_zone)
+                local_schedule = aware.astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y %H:%M")
+            else:
+                local_schedule = item.scheduled_at.replace(tzinfo=UTC).astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y %H:%M")
+        repeat_value = (
+            _format_interval(item.interval_seconds)
+            if item.recurrence == "interval"
+            else item.recurrence
+        )
+        self.title_input = discord.ui.TextInput(label="Название", default=item.title[:180], max_length=180)
+        self.schedule = discord.ui.TextInput(
+            label="Когда? 3h, завтра 18:00 или дата",
+            default=local_schedule[:50],
+            required=item.kind != "note",
+            max_length=50,
+        )
+        self.repeat = discord.ui.TextInput(
+            label="Повтор: none / 3h / daily / weekly",
+            default=repeat_value[:30],
+            required=False,
+            max_length=30,
+        )
+        self.body = discord.ui.TextInput(
+            label="Описание",
+            default=item.body[:1000],
+            style=discord.TextStyle.paragraph,
+            required=False,
+            max_length=1000,
+        )
+        self.add_item(self.title_input)
+        self.add_item(self.schedule)
+        self.add_item(self.repeat)
+        self.add_item(self.body)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        if interaction.guild_id is None:
+            await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
+            return
+        title = str(self.title_input.value).strip()
+        if not title:
+            await send_embed(interaction, self.cog.bot, "Название не может быть пустым.")
+            return
+        try:
+            recurrence, interval_seconds = parse_planner_repeat(str(self.repeat.value))
+            due, local = parse_planner_schedule(
+                str(self.schedule.value), self.timezone_name, self.item_kind, recurrence
+            )
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            await send_embed(interaction, self.cog.bot, f"❌ {exc}")
+            return
+        async with get_session() as session:
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == self.item_id,
+                        PlannerItem.guild_id == interaction.guild_id,
+                        PlannerItem.user_id == interaction.user.id,
+                    )
+                )
+            ).first()
+            if item is None:
+                await send_embed(interaction, self.cog.bot, "Запись не найдена.")
+                return
+            if item.status not in {"active", "paused", "failed", "cancelled"}:
+                await send_embed(interaction, self.cog.bot, "Завершённую запись нельзя изменить.")
+                return
+            item.title = title
+            item.body = str(self.body.value).strip()[:1000]
+            item.timezone = self.timezone_name
+            item.scheduled_at = due
+            item.local_datetime = local.isoformat(timespec="minutes") if local else None
+            item.recurrence = recurrence
+            item.interval_seconds = interval_seconds
+            item.recurrence_anchor_day = _planner_anchor_day(str(self.schedule.value), local)
+            item.status = "active"
+            item.delivery_attempts = 0
+            item.next_attempt_at = None
+            item.delivery_lease_token = None
+            item.delivery_lease_until = None
+            session.add(item)
+            await session.commit()
+        await send_embed(interaction, self.cog.bot, f"✅ Запись #{self.item_id} обновлена и включена.")
 
 
 class PlannerKindSelect(discord.ui.Select):
     def __init__(self, view: PlannerPanelView) -> None:
         self.planner_view = view
         super().__init__(
-            placeholder="Выбери тип записи",
+            placeholder="Что нужно создать?",
             min_values=1,
             max_values=1,
             options=[
-                discord.SelectOption(
-                    label="Напоминание", value="reminder", emoji="⏰", default=True
-                ),
+                discord.SelectOption(label="Напоминание", value="reminder", emoji="⏰", default=True),
                 discord.SelectOption(label="Таймер", value="timer", emoji="⏱️"),
                 discord.SelectOption(label="Событие", value="event", emoji="📅"),
                 discord.SelectOption(label="Заметка", value="note", emoji="📝"),
@@ -408,20 +545,195 @@ class PlannerKindSelect(discord.ui.Select):
         await interaction.response.edit_message(view=self.view)
 
 
-class PlannerPanelView(discord.ui.View):
-    def __init__(self, cog: RemindersCog) -> None:
+def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> discord.Embed:
+    zone_name = timezone_name or item.timezone
+    lines = [
+        f"**Тип:** {item.kind}",
+        f"**Статус:** {item.status}",
+        f"**Часовой пояс:** {zone_name}",
+    ]
+    if item.scheduled_at is not None:
+        timestamp = _planner_timestamp(item.scheduled_at)
+        lines.append(f"**Когда:** <t:{timestamp}:F> · <t:{timestamp}:R>")
+    if item.recurrence == "interval":
+        lines.append(f"**Повтор:** каждые {_format_interval(item.interval_seconds)}")
+    elif item.recurrence != "none":
+        lines.append(f"**Повтор:** {item.recurrence}")
+    if item.body:
+        lines.append(f"\n{discord.utils.escape_markdown(item.body)[:1000]}")
+    embed = create_embed(
+        title=f"🗓️  #{item.id} · {discord.utils.escape_markdown(item.title)}",
+        description="\n".join(lines),
+    )
+    embed.set_footer(text="Jersey • Systems  ·  Запись видна только тебе")
+    return embed
+
+
+class PlannerItemSelect(discord.ui.Select):
+    def __init__(self, view: PlannerManagerView, items: list[PlannerItem]) -> None:
+        self.manager_view = view
+        options = [
+            discord.SelectOption(
+                label=f"#{item.id} · {item.title}"[:100],
+                value=str(item.id),
+                description=f"{item.kind} · {item.status}"[:100],
+                default=item.id == view.selected_item_id,
+            )
+            for item in items[:25]
+            if item.id is not None
+        ]
+        super().__init__(
+            placeholder="Выбери запись для управления",
+            min_values=1,
+            max_values=1,
+            options=options,
+            row=0,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.manager_view.selected_item_id = int(self.values[0])
+        item = self.manager_view.items.get(self.manager_view.selected_item_id)
+        if item is not None:
+            self.manager_view.selected_timezone = item.timezone
+            for option in self.manager_view.timezone_select.options:
+                option.default = option.value == item.timezone
+        await interaction.response.edit_message(
+            embed=_planner_item_embed(item, self.manager_view.selected_timezone)
+            if item is not None
+            else create_embed(title="Запись не найдена", description="Обнови список записей."),
+            view=self.view,
+        )
+
+
+class PlannerManagerView(discord.ui.View):
+    def __init__(
+        self,
+        cog: RemindersCog,
+        owner_id: int,
+        items: list[PlannerItem],
+    ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
-        self.selected_kind = "reminder"
-        self.add_item(PlannerKindSelect(self))
+        self.owner_id = owner_id
+        self.items = {int(item.id): item for item in items if item.id is not None}
+        self.selected_item_id = next(iter(self.items), None)
+        selected = self.items.get(self.selected_item_id) if self.selected_item_id else None
+        self.selected_timezone = selected.timezone if selected else "Europe/Moscow"
+        self.item_select = PlannerItemSelect(self, items)
+        self.timezone_select = PlannerTimezoneSelect(self, self.selected_timezone)
+        self.add_item(self.item_select)
+        self.add_item(self.timezone_select)
 
-    @discord.ui.button(label="＋ Создать запись", style=discord.ButtonStyle.primary)
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта панель принадлежит другому участнику.")
+        return False
+
+    async def _selected_item(self, interaction: discord.Interaction) -> PlannerItem | None:
+        if interaction.guild_id is None or self.selected_item_id is None:
+            await send_embed(interaction, self.cog.bot, "Сначала выбери запись.")
+            return None
+        async with get_session() as session:
+            item = (
+                await session.exec(
+                    select(PlannerItem).where(
+                        PlannerItem.id == self.selected_item_id,
+                        PlannerItem.guild_id == interaction.guild_id,
+                        PlannerItem.user_id == interaction.user.id,
+                    )
+                )
+            ).first()
+        if item is None:
+            await send_embed(interaction, self.cog.bot, "Запись не найдена. Обнови список.")
+        return item
+
+    @discord.ui.button(label="✏️ Изменить", style=discord.ButtonStyle.primary, row=2)
+    async def edit_item(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        item = await self._selected_item(interaction)
+        if item is None:
+            return
+        if item.status == "completed":
+            await send_embed(interaction, self.cog.bot, "Завершённую запись нельзя редактировать.")
+            return
+        await interaction.response.send_modal(
+            PlannerEditModal(self.cog, item, self.selected_timezone)
+        )
+
+    @discord.ui.button(label="⏯️ Включить / выключить", style=discord.ButtonStyle.secondary, row=3)
+    async def toggle_item(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        item = await self._selected_item(interaction)
+        if item is None:
+            return
+        if item.status == "completed":
+            await send_embed(
+                interaction,
+                self.cog.bot,
+                "Одноразовая запись уже выполнена. Создай новую или измени будущую запись.",
+            )
+            return
+        item.status = "paused" if item.status == "active" else "active"
+        item.delivery_lease_token = None
+        item.delivery_lease_until = None
+        item.next_attempt_at = None
+        if item.status == "active":
+            item.delivery_attempts = 0
+        async with get_session() as session:
+            session.add(item)
+            await session.commit()
+        await interaction.response.edit_message(
+            embed=_planner_item_embed(item, self.selected_timezone),
+            view=self,
+        )
+
+    @discord.ui.button(label="🗑️ Удалить", style=discord.ButtonStyle.danger, row=4)
+    async def delete_item(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        item = await self._selected_item(interaction)
+        if item is None:
+            return
+        async with get_session() as session:
+            await session.delete(item)
+            await session.commit()
+        await interaction.response.edit_message(
+            embed=create_embed(
+                title="🗑️  Запись удалена",
+                description=f"Запись #{self.selected_item_id} больше не будет отправляться.",
+            ),
+            view=None,
+        )
+
+
+class PlannerPanelView(discord.ui.View):
+    def __init__(self, cog: RemindersCog, owner_id: int) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.owner_id = owner_id
+        self.selected_kind = "reminder"
+        self.selected_timezone = "Europe/Moscow"
+        self.add_item(PlannerKindSelect(self))
+        self.add_item(PlannerTimezoneSelect(self, self.selected_timezone))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта панель принадлежит другому участнику.")
+        return False
+
+    @discord.ui.button(label="＋ Создать", style=discord.ButtonStyle.primary, row=2)
     async def create_item(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
-        await interaction.response.send_modal(PlannerItemModal(self.cog, self.selected_kind))
+        await interaction.response.send_modal(
+            PlannerItemModal(self.cog, self.selected_kind, self.selected_timezone)
+        )
 
-    @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary, row=2)
     async def list_items(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
@@ -435,32 +747,18 @@ class PlannerPanelView(discord.ui.View):
                         PlannerItem.user_id == interaction.user.id,
                     )
                     .order_by(col(PlannerItem.created_at).desc())
-                    .limit(15)
+                    .limit(25)
                 )
             ).all()
         if not items:
             await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
             return
-        lines = []
-        for item in items:
-            marker = {
-                "active": "🟢",
-                "completed": "✓",
-                "failed": "⚠️",
-                "cancelled": "✖",
-            }.get(item.status, "•")
-            when = f" · <t:{_planner_timestamp(item.scheduled_at)}:R>" if item.scheduled_at else ""
-            repeat = f" · 🔁 {item.recurrence}" if item.recurrence != "none" else ""
-            lines.append(
-                f"**#{item.id} · {discord.utils.escape_markdown(item.title)}**\n"
-                f"{marker} {item.kind} · {item.status}{when}{repeat}"
-            )
-        embed = create_embed(
-            title="🗓️  Мой планировщик",
-            description="\n\n".join(lines),
+        view = PlannerManagerView(self.cog, interaction.user.id, items)
+        await interaction.response.send_message(
+            embed=_planner_item_embed(items[0]),
+            view=view,
+            ephemeral=True,
         )
-        embed.set_footer(text="Jersey • Systems  ·  Последние 15 записей")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 class RemindersCog(commands.Cog):

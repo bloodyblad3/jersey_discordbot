@@ -1925,7 +1925,12 @@ class PlannerDeliverySelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         self.setup_view.delivery_mode = self.values[0]
-        self.setup_view.channel_select.disabled = self.values[0] == "dm"
+        if self.values[0] == "dm":
+            if self.setup_view.channel_select in self.setup_view.children:
+                self.setup_view.remove_item(self.setup_view.channel_select)
+            self.setup_view.channel_id = None
+        elif self.setup_view.channel_select not in self.setup_view.children:
+            self.setup_view.add_item(self.setup_view.channel_select)
         for option in self.options:
             option.default = option.value == self.setup_view.delivery_mode
         await interaction.response.edit_message(
@@ -1965,15 +1970,14 @@ class PlannerSetupView(discord.ui.View):
             placeholder="Выбрать канал доставки",
             min_values=0,
             max_values=1,
-            row=0,
-            disabled=True,
+            row=3,
         )
         self.channel_select.callback = self._channel_changed
-        self.add_item(self.channel_select)
         self.delivery_select = PlannerDeliverySelect(self)
+        self.delivery_select.row = 2
         self.add_item(self.delivery_select)
         self.timezone_select = PlannerTimezoneSelect(self, timezone_name)
-        self.timezone_select.row = 2
+        self.timezone_select.row = 4
         # The timezone is selected on the planner home panel.
         repeat_options = (
             [
@@ -2009,12 +2013,10 @@ class PlannerSetupView(discord.ui.View):
         if kind == "reminder":
             self.advance_select = discord.ui.Select(
                 placeholder="Напомнить заранее",
-                min_values=1,
+                min_values=0,
                 max_values=1,
                 options=[
-                    discord.SelectOption(
-                        label="Без предварительного напоминания", value="0", default=True
-                    ),
+                    discord.SelectOption(label="Без предварительного напоминания", value="0"),
                     discord.SelectOption(label="За 5 минут", value="300"),
                     discord.SelectOption(label="За 15 минут", value="900"),
                     discord.SelectOption(label="За 30 минут", value="1800"),
@@ -2022,7 +2024,7 @@ class PlannerSetupView(discord.ui.View):
                     discord.SelectOption(label="За 1 день", value="86400"),
                     discord.SelectOption(label="За 1 неделю", value="604800"),
                 ],
-                row=2,
+                row=1,
             )
             self.advance_select.callback = self._advance_changed
             self.add_item(self.advance_select)
@@ -2058,12 +2060,12 @@ class PlannerSetupView(discord.ui.View):
 
     async def _advance_changed(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values") if interaction.data else None
-        if not isinstance(values, list) or not values:
-            await send_embed(
-                interaction, self.cog.bot, "Не удалось прочитать предварительное напоминание."
-            )
+        if not isinstance(values, list):
+            await send_embed(interaction, self.cog.bot, "Не удалось прочитать предварительное напоминание.")
             return
-        self.advance_notice_seconds = int(values[0])
+        self.advance_notice_seconds = int(values[0]) if values else 0
+        for option in self.advance_select.options:
+            option.default = bool(values) and option.value == values[0]
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _repeat_changed(self, interaction: discord.Interaction) -> None:
@@ -2127,14 +2129,14 @@ class PlannerSetupView(discord.ui.View):
             description_lines.append(
                 f"**{'После сигнала' if self.kind == 'timer' else 'Повторять'}:** {repeat_text}"
             )
-        description_lines.append(f"**Доставка:** {delivery_text}")
         if self.kind == "reminder":
             advance_text = (
                 _format_interval(self.advance_notice_seconds)
                 if self.advance_notice_seconds
-                else "не выбрано"
+                else "выключено"
             )
-            description_lines.append(f"**Напомнить заранее:** {advance_text}")
+            description_lines.append(f"**Заранее:** {advance_text}")
+        description_lines.append(f"**Доставка:** {delivery_text}")
         description = "\n".join(description_lines)
         if self.body:
             description += f"\n\n{discord.utils.escape_markdown(self.body)[:700]}"

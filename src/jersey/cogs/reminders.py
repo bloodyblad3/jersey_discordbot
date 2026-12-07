@@ -1573,6 +1573,30 @@ class PlannerScheduleEditModal(discord.ui.Modal, title="Текст и дата")
         )
 
 
+class PlannerPreviewView(discord.ui.View):
+    def __init__(self, setup_view: PlannerSetupView) -> None:
+        super().__init__(timeout=600)
+        self.setup_view = setup_view
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.setup_view.owner_id:
+            return True
+        await send_embed(
+            interaction, self.setup_view.cog.bot, "Эта настройка принадлежит другому участнику."
+        )
+        return False
+
+    @discord.ui.button(label="← Назад к настройкам", style=discord.ButtonStyle.secondary)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.edit_message(
+            embed=self.setup_view.build_embed(preview=False), view=self.setup_view
+        )
+
+    @discord.ui.button(label="✅ Сохранить / запланировать", style=discord.ButtonStyle.primary)
+    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.setup_view.schedule(interaction, button)
+
+
 class PlannerSetupView(discord.ui.View):
     def __init__(
         self,
@@ -1714,10 +1738,8 @@ class PlannerSetupView(discord.ui.View):
 
     @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=3)
     async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self.preview_mode = not self.preview_mode
-        button.label = "⚙️ К настройкам" if self.preview_mode else "👁️ Предпросмотр"
         await interaction.response.edit_message(
-            embed=self.build_embed(preview=self.preview_mode), view=self
+            embed=self.build_embed(preview=True), view=PlannerPreviewView(self)
         )
 
     @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=3)

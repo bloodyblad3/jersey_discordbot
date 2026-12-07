@@ -125,7 +125,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
             assert tuple(row) == (10, 30, "[123, 456]")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0007_planner_items"
+                == "0008_planner_intervals"
             )
     finally:
         engine.dispose()
@@ -256,7 +256,7 @@ def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss()
             assert tuple(reminder) == ("keep reminder", 0, 0, None, None)
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0007_planner_items"
+                == "0008_planner_intervals"
             )
     finally:
         engine.dispose()
@@ -285,7 +285,7 @@ def test_reddit_controls_migration_preserves_feeds_and_adds_safe_defaults() -> N
             assert tuple(feed) == ("WutheringWaves", 10, 1, "null")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0007_planner_items"
+                == "0008_planner_intervals"
             )
     finally:
         engine.dispose()

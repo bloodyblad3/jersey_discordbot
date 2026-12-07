@@ -176,8 +176,8 @@ def test_poll_group_rotation_adapts_when_group_count_changes(tmp_path) -> None:
 
 
 def test_cleanup_removes_only_expired_terminal_queue_items(tmp_path) -> None:
-    from datetime import UTC, datetime, timedelta
     import sqlite3
+    from datetime import UTC, datetime, timedelta
 
     database = tmp_path / "reddit.sqlite3"
     store = RedditStateStore(database)

@@ -901,7 +901,6 @@ class LegacyPlannerPanelView(discord.ui.View):
 
 
 class RemindersCog(commands.Cog):
-
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
@@ -1625,7 +1624,12 @@ class PlannerSetupView(discord.ui.View):
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values") if interaction.data else None
         guild = interaction.guild
-        if not isinstance(values, list) or not values or not isinstance(values[0], str) or guild is None:
+        if (
+            not isinstance(values, list)
+            or not values
+            or not isinstance(values[0], str)
+            or guild is None
+        ):
             await send_embed(interaction, self.cog.bot, "Не удалось прочитать выбранный канал.")
             return
         channel = guild.get_channel_or_thread(int(values[0]))
@@ -1694,7 +1698,9 @@ class PlannerSetupView(discord.ui.View):
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
         guild = interaction.guild
-        channel = guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
+        channel = (
+            guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
+        )
         if not isinstance(channel, discord.TextChannel):
             await send_embed(interaction, self.cog.bot, "Сначала выбери канал доставки.")
             return

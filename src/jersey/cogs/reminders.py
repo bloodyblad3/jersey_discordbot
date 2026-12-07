@@ -1559,3 +1559,299 @@ class RemindersCog(commands.Cog):
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(RemindersCog(bot))
+
+
+# Guided reminder flow: details -> schedule settings -> private preview -> save.
+class PlannerScheduleEditModal(discord.ui.Modal, title="Текст и дата"):
+    def __init__(self, view: PlannerSetupView) -> None:
+        super().__init__(timeout=300)
+        self.setup_view = view
+        self.schedule = discord.ui.TextInput(
+            label="Когда? Например: через час или 11.12.2026 20:00",
+            default=view.schedule_text[:50],
+            required=view.kind != "note",
+            max_length=50,
+        )
+        self.body = discord.ui.TextInput(
+            label="Описание",
+            default=view.body[:1000],
+            style=discord.TextStyle.paragraph,
+            required=False,
+            max_length=1000,
+        )
+        self.add_item(self.schedule)
+        self.add_item(self.body)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.setup_view.schedule_text = str(self.schedule.value).strip()
+        self.setup_view.body = str(self.body.value).strip()
+        await interaction.response.edit_message(
+            embed=self.setup_view.build_embed(preview=False), view=self.setup_view
+        )
+
+
+class PlannerSetupView(discord.ui.View):
+    def __init__(
+        self,
+        cog: RemindersCog,
+        owner_id: int,
+        kind: str,
+        title: str,
+        schedule_text: str,
+        body: str,
+        timezone_name: str,
+        default_channel: discord.TextChannel | None,
+    ) -> None:
+        super().__init__(timeout=600)
+        self.cog = cog
+        self.owner_id = owner_id
+        self.kind = kind
+        self.title = title
+        self.schedule_text = schedule_text
+        self.body = body
+        self.selected_timezone = timezone_name
+        self.channel = default_channel
+        self.recurrence_value = "none"
+        self.channel_select = discord.ui.ChannelSelect(
+            channel_types=[discord.ChannelType.text],
+            placeholder="Выбрать канал доставки",
+            min_values=1,
+            max_values=1,
+            row=0,
+        )
+        self.channel_select.callback = self._channel_changed
+        self.add_item(self.channel_select)
+        self.timezone_select = PlannerTimezoneSelect(self, timezone_name)
+        self.timezone_select.row = 1
+        self.add_item(self.timezone_select)
+        self.repeat_select = discord.ui.Select(
+            placeholder="Повтор",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(label="Один раз", value="none", default=True),
+                discord.SelectOption(label="Каждые 30 минут", value="30m"),
+                discord.SelectOption(label="Каждый час", value="1h"),
+                discord.SelectOption(label="Каждые 3 часа", value="3h"),
+                discord.SelectOption(label="Каждые 6 часов", value="6h"),
+                discord.SelectOption(label="Каждые 12 часов", value="12h"),
+                discord.SelectOption(label="Ежедневно", value="daily"),
+                discord.SelectOption(label="Еженедельно", value="weekly"),
+                discord.SelectOption(label="Ежемесячно", value="monthly"),
+            ],
+            row=2,
+        )
+        self.repeat_select.callback = self._repeat_changed
+        self.add_item(self.repeat_select)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта настройка принадлежит другому участнику.")
+        return False
+
+    async def _channel_changed(self, interaction: discord.Interaction) -> None:
+        selected = self.channel_select.values[0]
+        self.channel = selected if isinstance(selected, discord.TextChannel) else None
+        await interaction.response.edit_message(
+            embed=self.build_embed(preview=False), view=self
+        )
+
+    async def _repeat_changed(self, interaction: discord.Interaction) -> None:
+        self.recurrence_value = self.repeat_select.values[0]
+        await interaction.response.edit_message(
+            embed=self.build_embed(preview=False), view=self
+        )
+
+    def build_embed(self, *, preview: bool) -> discord.Embed:
+        try:
+            recurrence, interval = parse_planner_repeat(self.recurrence_value)
+            due, _ = parse_planner_schedule(
+                self.schedule_text, self.selected_timezone, self.kind, recurrence
+            )
+            due_text = f"<t:{_planner_timestamp(due)}:F>" if due else "Без даты"
+            if interval:
+                repeat_text = f"каждые {_format_interval(interval)}"
+            elif recurrence == "none":
+                repeat_text = "один раз"
+            else:
+                repeat_text = recurrence
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            due_text = f"⚠️ {exc}"
+            repeat_text = self.recurrence_value
+        channel_text = self.channel.mention if self.channel else "не выбран"
+        kind_title = {
+            "reminder": "Напоминание",
+            "timer": "Таймер",
+            "event": "Событие",
+            "note": "Заметка",
+        }.get(self.kind, "Запись")
+        description = (
+            f"**Когда:** {due_text}\n"
+            f"**Часовой пояс:** {self.selected_timezone}\n"
+            f"**Повтор:** {repeat_text}\n"
+            f"**Доставка:** {channel_text}"
+        )
+        if self.body:
+            description += f"\n\n{discord.utils.escape_markdown(self.body)[:700]}"
+        embed = create_embed(
+            title=f"{'👁️  Предпросмотр' if preview else '🗓️  Расписание'} · {kind_title}",
+            description=f"**{discord.utils.escape_markdown(self.title)}**\n{description}",
+        )
+        embed.set_footer(
+            text="Jersey • Systems  ·  Сообщение будет доставлено в выбранный канал"
+        )
+        return embed
+
+    @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=3)
+    async def edit_text(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.send_modal(PlannerScheduleEditModal(self))
+
+    @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=3)
+    async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.edit_message(embed=self.build_embed(preview=True), view=self)
+
+    @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=3)
+    async def schedule(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if interaction.guild_id is None:
+            await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
+            return
+        if self.channel is None or self.channel.guild.id != interaction.guild_id:
+            await send_embed(interaction, self.cog.bot, "Сначала выбери канал доставки.")
+            return
+        try:
+            recurrence, interval_seconds = parse_planner_repeat(self.recurrence_value)
+            due, local = parse_planner_schedule(
+                self.schedule_text, self.selected_timezone, self.kind, recurrence
+            )
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            await send_embed(interaction, self.cog.bot, f"❌ {exc}")
+            return
+        item = PlannerItem(
+            guild_id=interaction.guild_id,
+            channel_id=self.channel.id,
+            user_id=interaction.user.id,
+            kind=self.kind,
+            title=self.title,
+            body=self.body,
+            scheduled_at=due,
+            timezone=self.selected_timezone,
+            local_datetime=local.isoformat(timespec="minutes") if local else None,
+            recurrence=recurrence,
+            interval_seconds=interval_seconds,
+            recurrence_anchor_day=_planner_anchor_day(self.schedule_text, local),
+        )
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        async with get_session() as session:
+            session.add(item)
+            await session.commit()
+            item_id = item.id
+        await interaction.followup.send(
+            embed=create_embed(
+                title="✅  Запись запланирована",
+                description=f"**{discord.utils.escape_markdown(self.title)}**\n"
+                f"Доставка: {self.channel.mention}\n"
+                + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранена как заметка"),
+            ),
+            ephemeral=True,
+        )
+        self.stop()
+
+
+class PlannerItemModal(discord.ui.Modal, title="Новое напоминание"):
+    def __init__(self, cog: RemindersCog, kind: str, timezone_name: str) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.kind = kind
+        self.timezone_name = timezone_name
+        self.title_input = discord.ui.TextInput(label="Что напомнить?", max_length=180)
+        self.schedule = discord.ui.TextInput(
+            label="Точная дата и время — необязательно",
+            placeholder="Через час / завтра 09:00 / 11.12.2026 20:00",
+            required=kind != "note",
+            max_length=50,
+        )
+        self.body = discord.ui.TextInput(
+            label="Описание — необязательно",
+            style=discord.TextStyle.paragraph,
+            required=False,
+            max_length=1000,
+        )
+        self.add_item(self.title_input)
+        self.add_item(self.schedule)
+        self.add_item(self.body)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        title = str(self.title_input.value).strip()
+        if not title:
+            await send_embed(interaction, self.cog.bot, "Текст напоминания не может быть пустым.")
+            return
+        channel = interaction.channel
+        default_channel = channel if isinstance(channel, discord.TextChannel) else None
+        view = PlannerSetupView(
+            self.cog,
+            interaction.user.id,
+            self.kind,
+            title,
+            str(self.schedule.value).strip(),
+            str(self.body.value).strip(),
+            self.timezone_name,
+            default_channel,
+        )
+        await interaction.response.send_message(
+            embed=view.build_embed(preview=False), view=view, ephemeral=True
+        )
+
+
+class PlannerPanelView(discord.ui.View):
+    def __init__(self, cog: RemindersCog, owner_id: int) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.owner_id = owner_id
+        self.selected_kind = "reminder"
+        self.selected_timezone = "Europe/Moscow"
+        self.kind_select = PlannerKindSelect(self)
+        self.timezone_select = PlannerTimezoneSelect(self, self.selected_timezone)
+        self.kind_select.row = 0
+        self.timezone_select.row = 1
+        self.add_item(self.kind_select)
+        self.add_item(self.timezone_select)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта панель принадлежит другому участнику.")
+        return False
+
+    @discord.ui.button(label="＋ Создать", style=discord.ButtonStyle.primary, row=2)
+    async def create_item(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.send_modal(
+            PlannerItemModal(self.cog, self.selected_kind, self.selected_timezone)
+        )
+
+    @discord.ui.button(label="Мои напоминания", style=discord.ButtonStyle.secondary, row=2)
+    async def list_items(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if interaction.guild_id is None:
+            await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
+            return
+        async with get_session() as session:
+            items = (
+                await session.exec(
+                    select(PlannerItem)
+                    .where(
+                        PlannerItem.guild_id == interaction.guild_id,
+                        PlannerItem.user_id == interaction.user.id,
+                    )
+                    .order_by(col(PlannerItem.created_at).desc())
+                    .limit(25)
+                )
+            ).all()
+        if not items:
+            await send_embed(interaction, self.cog.bot, "У тебя пока нет напоминаний.")
+            return
+        view = PlannerManagerView(self.cog, interaction.user.id, list(items))
+        await interaction.response.send_message(
+            embed=_planner_item_embed(items[0]),
+            view=view,
+            ephemeral=True,
+        )

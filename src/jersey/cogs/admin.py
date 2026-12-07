@@ -453,11 +453,25 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит временной к�
         self.limit.default = str(view.default_limit)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        if (
+            interaction.user.id != self.admin_view.owner_id
+            or not is_guild_admin(interaction)
+            or not can_manage_voice(interaction)
+        ):
+            await send_embed(
+                interaction,
+                self.admin_view.bot,
+                "У тебя больше нет доступа к настройкам Voice.",
+            )
+            return
         try:
             limit = int(str(self.limit))
         except ValueError:
             await interaction.response.send_message(
-                "Укажи целое число от 0 до 99.",
+                embed=create_embed(
+                    title="Некорректный лимит",
+                    description="Укажи целое число от 0 до 99.",
+                ),
                 ephemeral=True,
             )
             return
@@ -469,7 +483,13 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит временной к�
             return
         self.admin_view.default_limit = limit
         await interaction.response.send_message(
-            f"Лимит новых комнат: **{limit or 'без лимита'}**. Нажми «Сохранить настройки Voice».",
+            embed=create_embed(
+                title="Лимит обновлён",
+                description=(
+                    f"Лимит новых комнат: **{limit or 'без лимита'}**. "
+                    "Нажми «Сохранить настройки Voice»."
+                ),
+            ),
             ephemeral=True,
         )
         if self.admin_view.message is not None:

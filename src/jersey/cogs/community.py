@@ -58,6 +58,11 @@ def _role_options(raw: str) -> list[dict[str, str | int]]:
     ][:25]
 
 
+def _role_toggle_should_add(role_id: int, current_role_ids: set[int]) -> bool:
+    """Return whether selecting a role should grant it rather than remove it."""
+    return role_id not in current_role_ids
+
+
 def _safe_self_assignable(role: discord.Role, bot_member: discord.Member) -> bool:
     """Reject managed, privileged, and hierarchy-protected roles."""
     permissions = role.permissions
@@ -154,7 +159,7 @@ class GameRoleSelect(discord.ui.Select):
                     failed.append(f"{label} — роль недоступна или защищена")
                     continue
                 try:
-                    if role_id in current_role_ids:
+                    if not _role_toggle_should_add(role_id, current_role_ids):
                         await member.remove_roles(
                             role, reason="Member toggled Jersey game role off"
                         )

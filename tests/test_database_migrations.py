@@ -254,6 +254,15 @@ def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss()
                 )
             ).one()
             assert tuple(reminder) == ("keep reminder", 0, 0, None, None)
+            planner_columns = {
+                column["name"] for column in inspect(connection).get_columns("planner_items")
+            }
+            delivery_columns = {
+                column["name"]
+                for column in inspect(connection).get_columns("game_news_deliveries")
+            }
+            assert {"channel_delivered", "dm_delivered"} <= planner_columns
+            assert {"delivery_status", "pinned", "role_notified"} <= delivery_columns
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
                 == "0013_game_news_delivery_state"

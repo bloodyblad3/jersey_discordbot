@@ -555,8 +555,23 @@ class PollAdminView(discord.ui.View):
                         ephemeral=True,
                     )
                     return
+                claimed = await session.exec(
+                    update(Poll)
+                    .where(
+                        col(Poll.id) == poll.id,
+                        col(Poll.guild_id) == self.guild_id,
+                        col(Poll.is_closed).is_(False),
+                    )
+                    .values(is_closed=True)
+                    .returning(col(Poll.id))
+                )
+                if claimed.scalar_one_or_none() is None:
+                    await interaction.followup.send(
+                        embed=create_embed(title="Голосование уже завершено"),
+                        ephemeral=True,
+                    )
+                    return
                 current.is_closed = True
-                session.add(current)
                 votes = (
                     await session.exec(select(PollVote).where(PollVote.poll_id == current.id))
                 ).all()

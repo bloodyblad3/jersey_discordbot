@@ -1657,9 +1657,7 @@ class PlannerSetupView(discord.ui.View):
 
     async def _repeat_changed(self, interaction: discord.Interaction) -> None:
         self.recurrence_value = self.repeat_select.values[0]
-        await interaction.response.edit_message(
-            embed=self.build_embed(preview=False), view=self
-        )
+        await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     def build_embed(self, *, preview: bool) -> discord.Embed:
         try:

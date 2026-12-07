@@ -194,8 +194,7 @@ def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None
     embed = view.build_embed()
     assert embed.title == "Админ панель сервера"
     assert embed.description == (
-        "Выбери раздел, который хочешь настроить. "
-        "Все административные действия собраны здесь."
+        "Выбери раздел, который хочешь настроить. Все административные действия собраны здесь."
     )
     assert [field.name for field in embed.fields] == [
         "⏰ Reminders",
@@ -210,6 +209,7 @@ def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None
         isinstance(item, discord.ui.Button) and "Сохранить" in (item.label or "")
         for item in view.children
     )
+
 
 def test_admin_voice_category_selection_edits_its_component_message() -> None:
     import inspect

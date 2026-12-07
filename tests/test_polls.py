@@ -58,7 +58,7 @@ def test_poll_embed_contains_current_results_and_status() -> None:
     assert embed.title == "📊  Что играем?"
     assert "75%" in (embed.description or "")
     assert "25%" in (embed.description or "")
-    assert embed.fields[0].name == "Всего голосов"
+    assert embed.fields[0].name == "Участников"
     assert embed.footer.text is not None
     assert embed.footer.text.startswith("Jersey • Systems")
     assert "▰" in (embed.description or "")
@@ -141,10 +141,51 @@ async def test_poll_vote_upsert_updates_existing_vote_without_duplicate() -> Non
 
 
 def test_poll_panel_uses_modal_and_styled_actions() -> None:
-    view = jersey.cogs.polls.PollPanelView(None)  # type: ignore[arg-type]
+    view = jersey.cogs.polls.PollPanelView(None, 100, False)  # type: ignore[arg-type]
     assert view.timeout == 300
-    assert len(view.children) == 2
+    assert len(view.children) == 3
     assert any(isinstance(child, jersey.cogs.polls.discord.ui.Button) for child in view.children)
     modal = jersey.cogs.polls.PollCreationModal(None)  # type: ignore[arg-type]
     assert len(modal.children) == 4
     assert modal.title == "Создать голосование"
+
+
+
+def test_closed_poll_embed_shows_winner_author_and_schedule() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    created = datetime(2027, 1, 1, tzinfo=UTC)
+    ends = created + timedelta(hours=3)
+    embed = jersey.cogs.polls.build_poll_embed(
+        "Что запускаем?",
+        ["Dota 2", "Deadlock"],
+        [5, 2],
+        ends_at=ends,
+        closed=True,
+        creator_id=123456,
+        created_at=created,
+        response_count=5,
+    )
+    field_map = {field.name: field.value for field in embed.fields}
+    assert "🏆" in field_map["🏆 Итог"]
+    assert "Dota 2" in field_map["🏆 Итог"]
+    assert "<@123456>" == field_map["Автор"]
+    assert "<t:" in field_map["Создано"]
+    assert "<t:" in field_map["Завершение"]
+
+
+def test_poll_panel_disables_admin_controls_for_non_admins() -> None:
+    member_view = jersey.cogs.polls.PollPanelView(None, 100, False)  # type: ignore[arg-type]
+    admin_view = jersey.cogs.polls.PollPanelView(None, 100, True)  # type: ignore[arg-type]
+    member_button = next(
+        child for child in member_view.children
+        if isinstance(child, jersey.cogs.polls.discord.ui.Button)
+        and child.label == "🛠️ Управление сервером"
+    )
+    admin_button = next(
+        child for child in admin_view.children
+        if isinstance(child, jersey.cogs.polls.discord.ui.Button)
+        and child.label == "🛠️ Управление сервером"
+    )
+    assert member_button.disabled
+    assert not admin_button.disabled

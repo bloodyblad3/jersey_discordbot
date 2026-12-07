@@ -421,7 +421,12 @@ def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     assert timer.kind == "timer"
     assert event.kind == "event"
     assert any(getattr(child, "placeholder", "") == "Повтор" for child in reminder.children)
-    assert any(getattr(child, "placeholder", "") == "После завершения" for child in timer.children)
+    timer_repeat = next(
+        child
+        for child in timer.children
+        if getattr(child, "placeholder", "") == "После завершения"
+    )
+    assert [option.value for option in timer_repeat.options] == ["none", "timer"]
     assert not any(getattr(child, "placeholder", "") == "Повтор" for child in event.children)
     assert not any(getattr(child, "placeholder", "") == "Часовой пояс" for child in timer.children)
 
@@ -516,6 +521,17 @@ def test_timer_is_a_countdown_with_optional_auto_restart() -> None:
 
     with pytest.raises(ValueError, match="positive"):
         next_timer_countdown(0, "UTC", now=now)
+
+    from jersey.cogs.reminders import _planner_timer_duration
+    from jersey.models import PlannerItem
+
+    legacy_timer = PlannerItem(
+        kind="timer",
+        title="Legacy",
+        created_at=now,
+        scheduled_at=now + timedelta(minutes=5),
+    )
+    assert _planner_timer_duration(legacy_timer) == 300
 
 
 def test_planner_preview_uses_a_separate_action_view() -> None:

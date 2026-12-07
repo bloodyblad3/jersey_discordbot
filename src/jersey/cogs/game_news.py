@@ -344,7 +344,10 @@ class GameNewsCog(commands.Cog):
         message_id = 0
         created = False
         pending_since: datetime | None = None
+        pending_without_id = False
         recovered_message: discord.Message | None = None
+        pinned = False
+        role_notified = False
         async with get_session() as session:
             delivery = (
                 await session.exec(
@@ -383,60 +386,64 @@ class GameNewsCog(commands.Cog):
                 and delivery.role_notified
             ):
                 return False
-            if delivery.delivery_status == "pending" and message_id == 0 and not created:
-                article_url = str(article.get("url") or "").strip()
-                history_checked = False
-                if article_url.startswith(("https://", "http://")) and pending_since is not None:
-                    try:
-                        async for candidate in channel.history(
-                            after=pending_since,
-                            oldest_first=True,
-                            limit=100,
-                        ):
-                            if (
-                                self.bot.user is not None
-                                and candidate.author.id == self.bot.user.id
-                                and any(embed.url == article_url for embed in candidate.embeds)
-                            ):
-                                recovered_message = candidate
-                                break
-                        history_checked = True
-                    except (discord.Forbidden, discord.HTTPException):
-                        log.exception(
-                            "Could not inspect recent messages to recover Game News article %s",
-                            article_id,
-                        )
-                if recovered_message is None:
-                    if history_checked:
-                        # The send was interrupted before a message appeared in channel history.
-                        # Remove the stale claim so the next parser cycle can safely retry.
-                        async with get_session() as session:
-                            stale = await session.get(GameNewsDelivery, delivery_id)
-                            if stale is not None and stale.message_id == 0:
-                                await session.delete(stale)
-                                await session.commit()
-                        log.warning(
-                            "Cleared stale Game News claim for article %s; retrying next cycle",
-                            article_id,
-                        )
-                    else:
-                        log.error(
-                            "Game News delivery %s is pending without a Discord message ID; "
-                            "automatic repost is suppressed because history could not be checked",
-                            article_id,
-                        )
-                    return False
-                async with get_session() as session:
-                    pending = await session.get(GameNewsDelivery, delivery_id)
-                    if pending is None:
-                        return False
-                    pending.message_id = recovered_message.id
-                    pending.delivery_status = "published"
-                    session.add(pending)
-                    await session.commit()
-                message_id = recovered_message.id
+            pending_without_id = (
+                delivery.delivery_status == "pending" and message_id == 0 and not created
+            )
             pinned = delivery.pinned
             role_notified = delivery.role_notified
+
+        if pending_without_id:
+            article_url = str(article.get("url") or "").strip()
+            history_checked = False
+            if article_url.startswith(("https://", "http://")) and pending_since is not None:
+                try:
+                    async for candidate in channel.history(
+                        after=pending_since,
+                        oldest_first=True,
+                        limit=100,
+                    ):
+                        if (
+                            self.bot.user is not None
+                            and candidate.author.id == self.bot.user.id
+                            and any(embed.url == article_url for embed in candidate.embeds)
+                        ):
+                            recovered_message = candidate
+                            break
+                    history_checked = True
+                except (discord.Forbidden, discord.HTTPException):
+                    log.exception(
+                        "Could not inspect recent messages to recover Game News article %s",
+                        article_id,
+                    )
+            if recovered_message is None:
+                if history_checked:
+                    # The send was interrupted before a message appeared in channel history.
+                    # Remove the stale claim so the next parser cycle can safely retry.
+                    async with get_session() as session:
+                        stale = await session.get(GameNewsDelivery, delivery_id)
+                        if stale is not None and stale.message_id == 0:
+                            await session.delete(stale)
+                            await session.commit()
+                    log.warning(
+                        "Cleared stale Game News claim for article %s; retrying next cycle",
+                        article_id,
+                    )
+                else:
+                    log.error(
+                        "Game News delivery %s is pending without a Discord message ID; "
+                        "automatic repost is suppressed because history could not be checked",
+                        article_id,
+                    )
+                return False
+            async with get_session() as session:
+                pending = await session.get(GameNewsDelivery, delivery_id)
+                if pending is None:
+                    return False
+                pending.message_id = recovered_message.id
+                pending.delivery_status = "published"
+                session.add(pending)
+                await session.commit()
+            message_id = recovered_message.id
 
         message: discord.Message | None = None
         if created:

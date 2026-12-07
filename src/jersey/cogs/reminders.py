@@ -2436,7 +2436,11 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
             return
         guild = interaction.guild
         context_channel = interaction.channel
-        if guild is None or not is_reminders_channel(context_channel):
+        if (
+            guild is None
+            or not isinstance(context_channel, discord.TextChannel)
+            or not is_reminders_channel(context_channel)
+        ):
             await send_embed(
                 interaction,
                 self.cog.bot,

@@ -91,15 +91,28 @@ class AdminPanelView(discord.ui.View):
                 max_values=1,
                 row=2,
                 options=[
-                    discord.SelectOption(label="Без лимита", value="0"),
+                    discord.SelectOption(
+                        label="Без лимита", value="0", default=self.default_limit == 0
+                    ),
                     *[
-                        discord.SelectOption(label=str(value), value=str(value))
+                        discord.SelectOption(
+                            label=str(value),
+                            value=str(value),
+                            default=value == self.default_limit,
+                        )
                         for value in (2, 5, 10, 25, 50, 99)
                     ],
                 ],
             )
             limit_select.callback = self._voice_limit_selected
             self.add_item(limit_select)
+            save_voice = discord.ui.Button(
+                label="Сохранить настройки Voice",
+                style=discord.ButtonStyle.success,
+                row=3,
+            )
+            save_voice.callback = self._save_voice_settings
+            self.add_item(save_voice)
 
         elif self.section == "roles":
             action_select = discord.ui.Select(
@@ -216,7 +229,6 @@ class AdminPanelView(discord.ui.View):
         return embed
 
     async def _refresh(self, interaction: discord.Interaction) -> None:
-        self._build_items()
         if self.section == "voice":
             async with get_session() as session:
                 voice_config = await session.get(GuildVoiceConfig, self.guild_id)
@@ -226,6 +238,7 @@ class AdminPanelView(discord.ui.View):
             self.default_limit = (
                 voice_config.default_user_limit if voice_config is not None else 0
             )
+        self._build_items()
         await interaction.response.edit_message(
             embed=self.build_embed(await self._config()),
             view=self,
@@ -315,6 +328,30 @@ class AdminPanelView(discord.ui.View):
             embed=self.build_embed(),
             view=self,
         )
+
+    async def _save_voice_settings(self, interaction: discord.Interaction) -> None:
+        guild = interaction.guild
+        category = (
+            guild.get_channel(self.voice_category_id)
+            if guild is not None and self.voice_category_id is not None
+            else None
+        )
+        if not isinstance(category, discord.CategoryChannel):
+            await send_embed(
+                interaction,
+                self.bot,
+                "Сначала выбери категорию временных комнат.",
+            )
+            return
+        cog = cast(Any, self.bot.get_cog("TemporaryVoiceCog"))
+        if cog is None:
+            await send_embed(
+                interaction,
+                self.bot,
+                "Модуль временных комнат сейчас недоступен.",
+            )
+            return
+        await cog.setup_voice(interaction, category, self.default_limit)
 
     async def _voice_category_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []

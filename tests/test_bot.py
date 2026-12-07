@@ -141,7 +141,9 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
 
 def test_poll_and_remind_expose_only_root_commands() -> None:
     poll = next(command for command in PollsCog.__cog_app_commands__ if command.name == "poll")
-    remind = next(command for command in RemindersCog.__cog_app_commands__ if command.name == "remind")
+    remind = next(
+        command for command in RemindersCog.__cog_app_commands__ if command.name == "remind"
+    )
     assert isinstance(poll, app_commands.Command)
     assert isinstance(remind, app_commands.Command)
     assert poll.guild_only
@@ -153,8 +155,16 @@ def test_poll_panel_admin_controls_use_explicit_guild_policy() -> None:
 
     member_view = PollPanelView(None, 100, False)  # type: ignore[arg-type]
     admin_view = PollPanelView(None, 100, True)  # type: ignore[arg-type]
-    member_control = next(child for child in member_view.children if getattr(child, "label", "") == "🛠️ Управление сервером")
-    admin_control = next(child for child in admin_view.children if getattr(child, "label", "") == "🛠️ Управление сервером")
+    member_control = next(
+        child
+        for child in member_view.children
+        if getattr(child, "label", "") == "🛠️ Управление сервером"
+    )
+    admin_control = next(
+        child
+        for child in admin_view.children
+        if getattr(child, "label", "") == "🛠️ Управление сервером"
+    )
     assert member_control.disabled
     assert not admin_control.disabled
 

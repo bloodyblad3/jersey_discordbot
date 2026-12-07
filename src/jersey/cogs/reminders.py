@@ -545,7 +545,9 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
             item.recurrence = recurrence
             item.interval_seconds = interval_seconds
             item.recurrence_anchor_day = _planner_anchor_day(str(self.schedule.value), local)
-            item.status = "active"
+            if item.status in {"failed", "cancelled"}:
+                if item.status in {"failed", "cancelled"}:
+                item.status = "active"
             item.delivery_attempts = 0
             item.next_attempt_at = None
             item.delivery_lease_token = None

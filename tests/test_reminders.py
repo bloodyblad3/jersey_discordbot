@@ -309,6 +309,46 @@ async def test_planner_due_claims_are_atomic_and_retryable(tmp_path) -> None:
         await engine.dispose()
 
 
+@pytest.mark.asyncio
+async def test_planner_advance_notification_is_claimed_before_main_due(tmp_path) -> None:
+    from jersey.cogs.reminders import _claim_due_planner_ids
+    from jersey.models import PlannerItem
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'planner-advance.sqlite3'}")
+    async with engine.begin() as connection:
+        await connection.run_sync(cast(Any, PlannerItem).__table__.create)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    now = datetime.now(UTC)
+    async with factory() as session:
+        item = PlannerItem(
+            guild_id=1,
+            channel_id=2,
+            user_id=3,
+            kind="reminder",
+            title="Advance notice",
+            scheduled_at=now + timedelta(hours=1),
+            advance_at=now - timedelta(seconds=1),
+            advance_sent=False,
+            timezone="UTC",
+            local_datetime=(now + timedelta(hours=1)).isoformat(timespec="minutes"),
+        )
+        session.add(item)
+        await session.commit()
+        item_id = item.id
+
+    try:
+        async with factory() as session:
+            claimed = await _claim_due_planner_ids(
+                session,
+                now=now,
+                lease_token="advance-worker",
+                lease_until=now + timedelta(minutes=5),
+            )
+        assert claimed == [item_id]
+    finally:
+        await engine.dispose()
+
+
 def test_planner_modal_respects_discord_five_component_limit() -> None:
     from jersey.cogs.reminders import PlannerItemModal
 

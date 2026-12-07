@@ -433,7 +433,7 @@ def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     assert event.kind == "event"
     assert any(getattr(child, "placeholder", "") == "Повторять" for child in reminder.children)
     timer_repeat = next(
-        child for child in timer.children if getattr(child, "placeholder", "") == "После завершения"
+        child for child in timer.children if getattr(child, "placeholder", "") == "После сигнала"
     )
     timer_select = cast(jersey.cogs.reminders.discord.ui.Select, timer_repeat)
     assert [option.value for option in timer_select.options] == ["none", "timer"]

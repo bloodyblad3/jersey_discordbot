@@ -106,21 +106,33 @@ def test_reminder_accepts_iso_date_only_with_nine_am_default() -> None:
     assert due == datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
 
 
-def test_planner_delivery_defaults_to_dm_and_supports_channel_choices() -> None:
+def test_planner_delivery_defaults_to_dm_and_uses_fixed_channel() -> None:
     from jersey.cogs.reminders import PlannerDeliverySelect, PlannerSetupView
 
     view = PlannerSetupView(None, 100, "reminder", "Test", "20m", "", "UTC", None)  # type: ignore[arg-type]
     assert view.delivery_mode == "dm"
     delivery = next(child for child in view.children if isinstance(child, PlannerDeliverySelect))
     assert [option.value for option in delivery.options] == ["dm", "channel", "both"]
-    assert view.channel_select not in view.children
-    assert view.channel_select.min_values == 0
+    assert not hasattr(view, "channel_select")
     assert view.advance_select.min_values == 0
     assert all(not option.default for option in view.advance_select.options)
     assert view.advance_notice_seconds == 0
     assert view.repeat_select.row == 0
     assert view.advance_select.row == 1
     assert delivery.row == 2
+
+    view.delivery_mode = "channel"
+    assert "#напоминания" in (view.build_embed(preview=False).description or "")
+
+
+def test_planner_channel_name_accepts_server_styling_but_not_other_channels() -> None:
+    from jersey.cogs.reminders import _is_reminders_channel_name
+
+    assert _is_reminders_channel_name("напоминания")
+    assert _is_reminders_channel_name("🔔ㆍнапоминания")
+    assert _is_reminders_channel_name("📌・напоминания")
+    assert not _is_reminders_channel_name("общий-чат")
+    assert not _is_reminders_channel_name("напоминания-архив")
 
 
 def test_reminder_design_uses_jersey_systems_branding() -> None:

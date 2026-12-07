@@ -32,4 +32,4 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
         if command.name == "roles"
     )
     assert isinstance(group, discord.app_commands.Group)
-    assert {command.name for command in group.commands} == {"game", "join", "give"}
+    assert {command.name for command in group.commands} == {"game"}

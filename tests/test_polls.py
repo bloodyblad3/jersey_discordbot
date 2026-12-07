@@ -17,20 +17,10 @@ def test_poll_options_require_two_to_ten_distinct_choices() -> None:
         jersey.cogs.polls.parse_poll_options("x" * 101 + " | Other")
 
 
-def test_poll_group_exposes_creation_and_close_commands() -> None:
-    group = next(
-        command
-        for command in jersey.cogs.polls.PollsCog.__cog_app_commands__
-        if command.name == "poll"
-    )
-    assert isinstance(group, app_commands.Group)
-    assert {command.name for command in group.commands} == {
-        "create",
-        "list",
-        "close",
-        "panel",
-        "results",
-    }
+def test_poll_exposes_only_one_root_slash_command() -> None:
+    commands = jersey.cogs.polls.PollsCog.__cog_app_commands__
+    assert [command.name for command in commands] == ["poll"]
+    assert isinstance(commands[0], app_commands.Command)
 
 
 def test_poll_view_is_persistent_and_respects_multiple_choice_setting() -> None:

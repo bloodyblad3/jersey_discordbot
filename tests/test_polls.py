@@ -133,7 +133,7 @@ async def test_poll_vote_upsert_updates_existing_vote_without_duplicate() -> Non
 def test_poll_panel_uses_modal_and_styled_actions() -> None:
     view = jersey.cogs.polls.PollPanelView(None, 100, False)  # type: ignore[arg-type]
     assert view.timeout == 300
-    assert len(view.children) == 3
+    assert len(view.children) == 4
     assert any(isinstance(child, jersey.cogs.polls.discord.ui.Button) for child in view.children)
     modal = jersey.cogs.polls.PollCreationModal(None)  # type: ignore[arg-type]
     assert len(modal.children) == 2

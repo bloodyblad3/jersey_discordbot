@@ -1575,7 +1575,6 @@ class RemindersCog(commands.Cog):
             f"**{discord.utils.escape_markdown(title)}**"
             + (f"\n\n{discord.utils.escape_markdown(body)}" if body else ""),
         )
-        embed.description = f"**{'Таймер' if kind == 'timer' else 'Напоминание'} • <@{user_id}>**\n" + (embed.description or "")
         embed.set_footer(text="Jersey • Systems")
         try:
             if delivery_mode in {"channel", "both"} and channel is not None:

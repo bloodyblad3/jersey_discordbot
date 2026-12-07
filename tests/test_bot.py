@@ -223,4 +223,3 @@ def test_admin_voice_category_selection_edits_its_component_message() -> None:
     assert "interaction.message.edit(" not in callback_source
     assert "respond: bool = True" in setup_source
     assert "if respond:" in setup_source
-

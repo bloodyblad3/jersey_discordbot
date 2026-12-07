@@ -520,7 +520,7 @@ class PlannerTimezoneSelect(discord.ui.Select):
 class LegacyPlannerItemModal(discord.ui.Modal, title="Новая запись"):
     title_input = discord.ui.TextInput(label="Название", max_length=180)
     schedule = discord.ui.TextInput(
-        label="Когда? Например: 3h, завтра 18:00 или дата",
+        label=("Дата и время первого напоминания" if kind == "reminder" else "Длительность таймера"),
         required=False,
         max_length=50,
     )
@@ -637,7 +637,7 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
             label="Название", default=item.title[:180], max_length=180
         )
         self.schedule = discord.ui.TextInput(
-            label="Когда? 3h, завтра 18:00 или дата",
+            label=("Дата и время" if item.kind == "reminder" else "Длительность"),
             default=local_schedule[:50],
             required=item.kind != "note",
             max_length=50,
@@ -772,7 +772,7 @@ def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> 
             if duration:
                 lines.append(f"**Длительность:** {_format_interval(duration)}")
         else:
-            lines.append(f"**Когда:** <t:{timestamp}:F> · <t:{timestamp}:R>")
+            lines.append(f"**Первое срабатывание:** <t:{timestamp}:F> · <t:{timestamp}:R>")
     if item.kind == "timer" and item.recurrence == "timer":
         lines.append("**После сигнала:** автоперезапуск")
     elif item.recurrence == "interval":
@@ -1729,7 +1729,7 @@ class PlannerScheduleEditModal(discord.ui.Modal, title="Текст и дата")
         super().__init__(timeout=300)
         self.setup_view = view
         self.schedule = discord.ui.TextInput(
-            label="Когда? Через час / завтра 09:00 / дата",
+            label=("Дата и время первого напоминания" if view.kind == "reminder" else "Длительность таймера"),
             default=view.schedule_text[:50],
             required=view.kind != "note",
             max_length=50,
@@ -1963,7 +1963,7 @@ class PlannerSetupView(discord.ui.View):
             description_lines.append(f"**Часовой пояс:** {self.selected_timezone}")
         if self.kind in {"reminder", "timer"}:
             description_lines.append(
-                f"**{'После завершения' if self.kind == 'timer' else 'Повтор'}:** {repeat_text}"
+                f"**{'После сигнала' if self.kind == 'timer' else 'Повторять'}:** {repeat_text}"
             )
         description_lines.append(f"**Доставка:** {delivery_text}")
         description = "\n".join(description_lines)
@@ -2193,8 +2193,8 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
             label=title_labels.get(kind, "Название"), max_length=180
         )
         schedule_labels = {
-            "reminder": ("Когда?", "через час / завтра 09:00 / 11.12.2026 20:00"),
-            "timer": ("Интервал до запуска", "20m / 3h / 1d"),
+            "reminder": ("Дата и время первого напоминания", "завтра 09:00 / 11.12.2026 20:00 / через час"),
+            "timer": ("Длительность таймера", "20m / 3h / 1d"),
         }
         if kind != "note":
             label, placeholder = schedule_labels.get(kind, schedule_labels["reminder"])

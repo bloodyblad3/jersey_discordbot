@@ -1209,8 +1209,7 @@ class PollSetupView(discord.ui.View):
         )
         self.channel_select.callback = self._channel_changed
         self.add_item(self.channel_select)
-        self.add_item(
-            discord.ui.Select(
+        self.duration_select = discord.ui.Select(
                 placeholder="Длительность голосования",
                 min_values=1,
                 max_values=1,
@@ -1223,10 +1222,9 @@ class PollSetupView(discord.ui.View):
                 ],
                 row=1,
             )
-        )
-        self.children[-1].callback = self._duration_changed
-        self.add_item(
-            discord.ui.Select(
+        self.duration_select.callback = self._duration_changed
+        self.add_item(self.duration_select)
+        self.mode_select = discord.ui.Select(
                 placeholder="Режим голосования",
                 min_values=1,
                 max_values=1,
@@ -1236,8 +1234,8 @@ class PollSetupView(discord.ui.View):
                 ],
                 row=2,
             )
-        )
-        self.children[-1].callback = self._mode_changed
+        self.mode_select.callback = self._mode_changed
+        self.add_item(self.mode_select)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id == self.owner_id:
@@ -1253,11 +1251,11 @@ class PollSetupView(discord.ui.View):
         )
 
     async def _duration_changed(self, interaction: discord.Interaction) -> None:
-        self.duration_hours = int(self.children[1].values[0])
+        self.duration_hours = int(self.duration_select.values[0])
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _mode_changed(self, interaction: discord.Interaction) -> None:
-        self.allow_multiple = self.children[2].values[0] == "multiple"
+        self.allow_multiple = self.mode_select.values[0] == "multiple"
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     def build_embed(self, *, preview: bool) -> discord.Embed:

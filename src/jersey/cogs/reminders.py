@@ -901,7 +901,6 @@ class LegacyPlannerPanelView(discord.ui.View):
 
 
 class RemindersCog(commands.Cog):
-    remind = app_commands.Group(name="remind", description="Создать и управлять напоминаниями")
 
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
@@ -914,9 +913,7 @@ class RemindersCog(commands.Cog):
         self.dispatch_due_reminders.cancel()
         self.dispatch_due_planner_items.cancel()
 
-    @remind.command(
-        name="panel", description="Открыть личный планировщик заметок, таймеров и событий"
-    )
+    @app_commands.command(name="remind", description="Открыть планировщик напоминаний")
     @app_commands.guild_only()
     async def planner_panel(self, interaction: discord.Interaction) -> None:
         embed = create_embed(
@@ -933,8 +930,6 @@ class RemindersCog(commands.Cog):
             embed=embed, view=PlannerPanelView(self, interaction.user.id), ephemeral=True
         )
 
-    @remind.command(name="planner_cancel", description="Отменить свою запись планировщика")
-    @app_commands.guild_only()
     async def planner_cancel(self, interaction: discord.Interaction, item_id: int) -> None:
         if interaction.guild_id is None:
             return
@@ -965,8 +960,6 @@ class RemindersCog(commands.Cog):
             await session.commit()
         await send_embed(interaction, self.bot, f"✅ Запись #{item_id} отменена.")
 
-    @remind.command(name="planner_edit", description="Изменить свою запись планировщика")
-    @app_commands.guild_only()
     async def planner_edit(
         self,
         interaction: discord.Interaction,
@@ -1045,8 +1038,6 @@ class RemindersCog(commands.Cog):
             await session.commit()
         await send_embed(interaction, self.bot, f"✅ Запись #{item_id} обновлена.")
 
-    @remind.command(name="planner_toggle", description="Включить или отключить свою запись")
-    @app_commands.guild_only()
     async def planner_toggle(self, interaction: discord.Interaction, item_id: int) -> None:
         if interaction.guild_id is None:
             return
@@ -1082,8 +1073,6 @@ class RemindersCog(commands.Cog):
         label = "включена" if item.status == "active" else "отключена"
         await send_embed(interaction, self.bot, f"✅ Запись #{item_id} {label}.")
 
-    @remind.command(name="planner_delete", description="Удалить свою запись из планировщика")
-    @app_commands.guild_only()
     async def planner_delete(self, interaction: discord.Interaction, item_id: int) -> None:
         if interaction.guild_id is None:
             return
@@ -1109,18 +1098,6 @@ class RemindersCog(commands.Cog):
             await session.commit()
         await send_embed(interaction, self.bot, f"🗑️ Запись #{item_id} удалена.")
 
-    @remind.command(name="create", description="Создать напоминание или ежегодное событие")
-    @app_commands.guild_only()
-    @app_commands.describe(
-        title="Что нужно напомнить? Например: День рождения Саши",
-        when="Дата и время: DD.MM.YYYY HH:MM, например 25.12.2026 18:30",
-        channel="Куда отправить напоминание; если не выбрать — в текущий канал",
-        timezone="Часовой пояс IANA, например Europe/Moscow или Europe/Berlin",
-        yearly="Повторять это напоминание каждый год",
-    )
-    @app_commands.choices(
-        timezone=[app_commands.Choice(name=label, value=zone) for zone, label in PLANNER_TIMEZONES]
-    )
     async def create_reminder(
         self,
         interaction: discord.Interaction,
@@ -1177,8 +1154,6 @@ class RemindersCog(commands.Cog):
             f"Канал: {target.mention}.{repeat_text}",
         )
 
-    @remind.command(name="list", description="Показать твои будущие напоминания")
-    @app_commands.guild_only()
     async def list_reminders(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         if guild is None:
@@ -1220,9 +1195,6 @@ class RemindersCog(commands.Cog):
         embed.set_footer(text="Jersey • Systems  ·  Управление: /remind cancel")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @remind.command(name="cancel", description="Отменить своё напоминание")
-    @app_commands.guild_only()
-    @app_commands.describe(reminder_id="ID напоминания из ответа после его создания")
     async def cancel_reminder(self, interaction: discord.Interaction, reminder_id: int) -> None:
         guild = interaction.guild
         if guild is None:

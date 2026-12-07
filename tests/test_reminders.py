@@ -476,3 +476,26 @@ def test_custom_planner_interval_skips_missed_notifications_without_drift() -> N
     )
     assert due == first_due + timedelta(hours=9)
     assert local == datetime(2027, 1, 1, 21, 0)
+
+
+def test_timer_supports_recurring_intervals() -> None:
+    from jersey.cogs.reminders import parse_planner_schedule, parse_planner_repeat
+
+    recurrence, seconds = parse_planner_repeat("3h")
+    due, local = parse_planner_schedule("20m", "UTC", "timer", recurrence)
+    assert recurrence == "interval"
+    assert seconds == 10800
+    assert due is not None and local is not None
+
+
+def test_planner_preview_uses_a_separate_action_view() -> None:
+    from jersey.cogs.reminders import PlannerPreviewView, ReminderSetupView
+
+    setup = ReminderSetupView(None, 100, "Test", "через час", "", "UTC", None)  # type: ignore[arg-type]
+    preview = PlannerPreviewView(setup)
+    labels = {
+        child.label
+        for child in preview.children
+        if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
+    }
+    assert labels == {"← Назад к настройкам", "✅ Сохранить / запланировать"}

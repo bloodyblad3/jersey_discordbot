@@ -1653,9 +1653,7 @@ class PlannerSetupView(discord.ui.View):
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
         selected = self.channel_select.values[0]
         self.channel = selected if isinstance(selected, discord.TextChannel) else None
-        await interaction.response.edit_message(
-            embed=self.build_embed(preview=False), view=self
-        )
+        await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _repeat_changed(self, interaction: discord.Interaction) -> None:
         self.recurrence_value = self.repeat_select.values[0]
@@ -1698,9 +1696,7 @@ class PlannerSetupView(discord.ui.View):
             title=f"{'👁️  Предпросмотр' if preview else '🗓️  Расписание'} · {kind_title}",
             description=f"**{discord.utils.escape_markdown(self.title)}**\n{description}",
         )
-        embed.set_footer(
-            text="Jersey • Systems  ·  Сообщение будет доставлено в выбранный канал"
-        )
+        embed.set_footer(text="Jersey • Systems  ·  Сообщение будет доставлено в выбранный канал")
         return embed
 
     @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=3)
@@ -1750,7 +1746,11 @@ class PlannerSetupView(discord.ui.View):
                 title="✅  Запись запланирована",
                 description=f"**{discord.utils.escape_markdown(self.title)}**\n"
                 f"Доставка: {self.channel.mention}\n"
-                + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранена как заметка"),
+                + (
+                    f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>"
+                    if due
+                    else "Сохранена как заметка"
+                ),
             ),
             ephemeral=True,
         )
@@ -1823,7 +1823,9 @@ class PlannerPanelView(discord.ui.View):
         return False
 
     @discord.ui.button(label="＋ Создать", style=discord.ButtonStyle.primary, row=2)
-    async def create_item(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def create_item(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
         await interaction.response.send_modal(
             PlannerItemModal(self.cog, self.selected_kind, self.selected_timezone)
         )

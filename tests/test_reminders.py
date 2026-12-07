@@ -355,7 +355,7 @@ def test_planner_panel_has_kind_selector_and_two_actions() -> None:
 
     view = PlannerPanelView(None, 100)  # type: ignore[arg-type]
     assert view.timeout == 300
-    assert len(view.children) == 3
+    assert len(view.children) == 4
     selector = next(
         child
         for child in view.children

@@ -6,6 +6,8 @@ import pytest
 
 from jersey.utils.embeds import (
     JERSEY_RED,
+    JERSEY_WARNING,
+    JERSEY_ERROR,
     NEWS_FOOTER,
     SYSTEMS_FOOTER,
     create_embed,
@@ -243,3 +245,15 @@ def test_reddit_wuthering_waves_leaks_uses_full_size_game_header() -> None:
         "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3513350/"
         "e8eba9795ee09675873ba60232a7ddcc4f222ad9/header.jpg?t=1794439536"
     )
+
+
+
+def test_phoenix_signal_uses_status_colors() -> None:
+    assert create_embed("Обычный ответ").color.value == JERSEY_RED
+    assert create_embed("Требуется внимание").color.value == JERSEY_WARNING
+    assert create_embed("❌ Операция не выполнена").color.value == JERSEY_ERROR
+
+
+def test_explicit_embed_color_is_preserved() -> None:
+    embed = create_embed("Обычный ответ", color=0x123456)
+    assert embed.color.value == 0x123456

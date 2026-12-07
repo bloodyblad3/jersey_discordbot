@@ -2,12 +2,22 @@ from __future__ import annotations
 
 import logging
 import platform
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
+
+from sqlalchemy import func
+from sqlalchemy.engine import make_url
+from sqlmodel import select
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
+from jersey.config import PROJECT_ROOT, settings
+from jersey.database import get_session
+from jersey.models import GameNewsDelivery, GameNewsSource, PlannerItem, RedditFeed
 from jersey.permissions import can_manage_bot, is_guild_admin, is_guild_owner
 from jersey.utils.embeds import create_embed, send_embed
 
@@ -15,6 +25,38 @@ if TYPE_CHECKING:
     from jersey.bot import JerseyBot
 
 log = logging.getLogger(__name__)
+
+
+def _format_size(size: int) -> str:
+    value = float(size)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{value:.1f} TB"
+
+
+def _resolved_path(path: Path) -> Path:
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+def _sqlite_path(database_url: str) -> Path | None:
+    try:
+        database = make_url(database_url).database
+    except (ValueError, TypeError):
+        return None
+    if not database or database == ":memory:":
+        return None
+    return _resolved_path(Path(database))
+
+
+def _file_size_with_wal(path: Path | None) -> int | None:
+    if path is None:
+        return None
+    candidates = (path, Path(f"{path}-wal"))
+    if not any(candidate.exists() for candidate in candidates):
+        return None
+    return sum(candidate.stat().st_size for candidate in candidates if candidate.is_file())
 
 
 class OwnerCommandsCog(commands.Cog):
@@ -102,21 +144,146 @@ class OwnerCommandsCog(commands.Cog):
             await send_embed(interaction, self.bot, "Эта команда доступна владельцу сервера.")
             return
         latency = round(self.bot.latency * 1000, 2)
-        guilds = 1
-        users = guild.member_count or 0
+        main_db_path = _sqlite_path(settings.database_url)
+        reddit_db_path = _resolved_path(settings.reddit_state_db)
+        backup_path = _resolved_path(settings.backup_directory)
+
+        disk = shutil.disk_usage(PROJECT_ROOT)
+        disk_used = disk.total - disk.free
+        disk_percent = (disk_used / disk.total * 100) if disk.total else 0
+
+        database_state = "ошибка"
+        feed_count = planner_count = news_source_count = pending_news_count = 0
+        try:
+            async with get_session() as session:
+                await session.exec(select(1))
+                feed_count = int(
+                    (await session.exec(select(func.count()).select_from(RedditFeed))).one()
+                )
+                planner_count = int(
+                    (
+                        await session.exec(
+                            select(func.count())
+                            .select_from(PlannerItem)
+                            .where(PlannerItem.status == "active")
+                        )
+                    ).one()
+                )
+                news_source_count = int(
+                    (
+                        await session.exec(
+                            select(func.count())
+                            .select_from(GameNewsSource)
+                            .where(GameNewsSource.enabled.is_(True))
+                        )
+                    ).one()
+                )
+                pending_news_count = int(
+                    (
+                        await session.exec(
+                            select(func.count())
+                            .select_from(GameNewsDelivery)
+                            .where(
+                                (GameNewsDelivery.pinned.is_(False))
+                                | (GameNewsDelivery.role_notified.is_(False))
+                            )
+                        )
+                    ).one()
+                )
+            database_state = "доступна"
+        except Exception:
+            log.exception("Could not collect Jersey database diagnostics")
+
+        reddit_cog = self.bot.get_cog("RedditCog")
+        news_cog = self.bot.get_cog("GameNewsCog")
+        reddit_running = bool(reddit_cog and reddit_cog.check_feeds.is_running())
+        news_running = bool(news_cog and news_cog.scheduler.is_running())
+
+        backup_sets = (
+            sorted(
+                (item for item in backup_path.glob("jersey-*") if item.is_dir()),
+                key=lambda item: item.stat().st_mtime,
+                reverse=True,
+            )
+            if backup_path.exists()
+            else []
+        )
+        backup_bytes = sum(
+            file.stat().st_size
+            for snapshot in backup_sets
+            for file in snapshot.rglob("*")
+            if file.is_file()
+        )
+        latest_backup = (
+            discord.utils.format_dt(
+                datetime.fromtimestamp(backup_sets[0].stat().st_mtime, tz=UTC),
+                style="R",
+            )
+            if backup_sets
+            else "не найдена"
+        )
+
+        def size_label(value: int | None) -> str:
+            return _format_size(value) if value is not None else "файл не найден"
+
         embed = create_embed(
-            title="📊 Статус Jersey",
-            description="Системная информация и статистика бота.",
+            title="📊 Диагностика Jersey",
+            description="Состояние подсистем и использование локального хранилища.",
             guild=guild,
             bot=self.bot,
         )
-        embed.add_field(name="Задержка (Ping)", value=f"`{latency} ms`", inline=True)
-        embed.add_field(name="Серверов", value=f"`{guilds}`", inline=True)
-        embed.add_field(name="Пользователей", value=f"`{users}`", inline=True)
-        embed.add_field(name="Python", value=f"`{platform.python_version()}`", inline=True)
         embed.add_field(
-            name="ОС",
-            value=f"`{platform.system()} {platform.release()}`",
+            name="Подсистемы",
+            value=(
+                f"Discord Gateway · `{latency} ms`\n"
+                f"Основная БД · **{database_state}**\n"
+                f"Reddit Parser · **{'работает' if reddit_running else 'остановлен'}**\n"
+                f"Game News · **{'работает' if news_running else 'остановлен'}**"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="Локальные базы данных",
+            value=(
+                f"Jersey · `{size_label(_file_size_with_wal(main_db_path))}`\n"
+                f"Reddit · `{size_label(_file_size_with_wal(reddit_db_path))}`"
+            ),
+            inline=True,
+        )
+        embed.add_field(
+            name="Резервные копии",
+            value=(
+                f"Наборов · `{len(backup_sets)}`\n"
+                f"Общий размер · `{_format_size(backup_bytes)}`\n"
+                f"Последняя · {latest_backup}"
+            ),
+            inline=True,
+        )
+        embed.add_field(
+            name="Активность",
+            value=(
+                f"Reddit-ленты · `{feed_count}`\n"
+                f"Источники Game News · `{news_source_count}`\n"
+                f"Незавершённые доставки новостей · `{pending_news_count}`\n"
+                f"Активные записи планировщика · `{planner_count}`"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="Диск хостинга",
+            value=(
+                f"Использовано · `{_format_size(disk_used)} / {_format_size(disk.total)}"
+                f" ({disk_percent:.1f}%)`\n"
+                f"Свободно · `{_format_size(disk.free)}`"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="Среда",
+            value=(
+                f"Python · `{platform.python_version()}`\n"
+                f"ОС · `{platform.system()} {platform.release()}`"
+            ),
             inline=False,
         )
         await interaction.response.send_message(embed=embed, ephemeral=True)

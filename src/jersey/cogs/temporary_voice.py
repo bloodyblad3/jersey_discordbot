@@ -977,6 +977,8 @@ class TemporaryVoiceCog(commands.Cog):
         interaction: discord.Interaction,
         category: discord.CategoryChannel,
         default_limit: app_commands.Range[int, 0, 99] = 0,
+        *,
+        respond: bool = True,
     ) -> None:
         guild = interaction.guild
         if guild is None or not can_manage_voice(interaction):
@@ -1006,11 +1008,12 @@ class TemporaryVoiceCog(commands.Cog):
                 config.category_id, config.default_user_limit = category.id, default_limit
             session.add(config)
             await session.commit()
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Временные комнаты настроены в категории {category.name}. Теперь участники могут использовать /voice.",
-        )
+        if respond:
+            await send_embed(
+                interaction,
+                self.bot,
+                f"✅ Временные комнаты настроены в категории {category.name}. Теперь участники могут использовать /voice.",
+            )
 
     @commands.Cog.listener()
     async def on_voice_state_update(

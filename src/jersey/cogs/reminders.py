@@ -966,13 +966,19 @@ class RemindersCog(commands.Cog):
         timezone="Часовой пояс IANA, например Europe/Moscow или Europe/Berlin",
         yearly="Повторять это напоминание каждый год",
     )
+    @app_commands.choices(
+        timezone=[
+            app_commands.Choice(name=label, value=zone)
+            for zone, label in PLANNER_TIMEZONES
+        ]
+    )
     async def create_reminder(
         self,
         interaction: discord.Interaction,
         title: str,
         when: str,
+        timezone: app_commands.Choice[str],
         channel: discord.TextChannel | None = None,
-        timezone: str = "UTC",
         yearly: bool = False,
     ) -> None:
         guild = interaction.guild
@@ -993,7 +999,7 @@ class RemindersCog(commands.Cog):
             )
             return
         try:
-            due, local = parse_reminder_time(when, timezone, yearly=yearly)
+            due, local = parse_reminder_time(when, timezone.value, yearly=yearly)
         except ValueError as exc:
             await send_embed(interaction, self.bot, f"❌ {exc}")
             return
@@ -1004,7 +1010,7 @@ class RemindersCog(commands.Cog):
             user_id=interaction.user.id,
             title=clean_title,
             remind_at=due,
-            timezone=timezone,
+            timezone=timezone.value,
             local_datetime=local.isoformat(timespec="minutes"),
             repeat_yearly=yearly,
         )

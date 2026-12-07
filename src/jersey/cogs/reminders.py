@@ -625,7 +625,7 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
                 )
         repeat_value = (
             "timer"
-            if item.kind == "timer" and item.recurrence == "timer"
+            if item.kind == "timer" and item.recurrence in {"timer", "interval"}
             else "none"
             if item.kind == "timer"
             else _format_interval(item.interval_seconds)
@@ -737,6 +737,24 @@ class PlannerKindSelect(discord.ui.Select):
         await interaction.response.edit_message(view=self.view)
 
 
+def _planner_timer_duration(item: PlannerItem) -> int | None:
+    if item.interval_seconds is not None and item.interval_seconds > 0:
+        return item.interval_seconds
+    if item.kind == "timer" and item.scheduled_at is not None:
+        scheduled = (
+            item.scheduled_at.replace(tzinfo=UTC)
+            if item.scheduled_at.tzinfo is None
+            else item.scheduled_at.astimezone(UTC)
+        )
+        created = (
+            item.created_at.replace(tzinfo=UTC)
+            if item.created_at.tzinfo is None
+            else item.created_at.astimezone(UTC)
+        )
+        return max(1, int((scheduled - created).total_seconds()))
+    return None
+
+
 def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> discord.Embed:
     zone_name = timezone_name or item.timezone
     lines = [
@@ -749,8 +767,9 @@ def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> 
         timestamp = _planner_timestamp(item.scheduled_at)
         if item.kind == "timer":
             lines.append(f"**Осталось:** <t:{timestamp}:R>")
-            if item.interval_seconds:
-                lines.append(f"**Длительность:** {_format_interval(item.interval_seconds)}")
+            duration = _planner_timer_duration(item)
+            if duration:
+                lines.append(f"**Длительность:** {_format_interval(duration)}")
         else:
             lines.append(f"**Когда:** <t:{timestamp}:F> · <t:{timestamp}:R>")
     if item.kind == "timer" and item.recurrence == "timer":
@@ -837,7 +856,7 @@ class PlannerManagerView(discord.ui.View):
             elif child.label in {"⏹️ Остановить таймер", "🔄 Перезапустить таймер"}:
                 child.disabled = not is_timer
             if child.label == "🔄 Перезапустить таймер" and is_timer:
-                child.disabled = not bool(selected and selected.interval_seconds)
+                child.disabled = selected is None or _planner_timer_duration(selected) is None
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id == self.owner_id:
@@ -929,13 +948,14 @@ class PlannerManagerView(discord.ui.View):
         item = await self._selected_item(interaction)
         if item is None:
             return
-        if item.kind != "timer" or not item.interval_seconds:
+        duration = _planner_timer_duration(item)
+        if item.kind != "timer" or duration is None:
             await send_embed(
                 interaction, self.cog.bot, "У этой записи нет сохранённой длительности таймера."
             )
             return
         try:
-            due, local = next_timer_countdown(item.interval_seconds, item.timezone)
+            due, local = next_timer_countdown(duration, item.timezone)
         except (ValueError, ZoneInfoNotFoundError) as exc:
             await send_embed(interaction, self.cog.bot, f"Не удалось запустить таймер: {exc}")
             return
@@ -1563,7 +1583,7 @@ class RemindersCog(commands.Cog):
             log.exception("Could not deliver planner item %s", item_id)
             await self._retry_planner_item(item_id, token)
             return
-        if kind == "timer" and recurrence == "timer":
+        if kind == "timer" and recurrence in {"timer", "interval"}:
             if interval_seconds is None or interval_seconds <= 0:
                 await self._finish_planner_item(item_id, token, "failed")
                 return

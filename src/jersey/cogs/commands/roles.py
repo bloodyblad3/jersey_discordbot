@@ -29,6 +29,7 @@ class RolesCommandsCog(commands.Cog):
         description="Управлять игровыми ролями",
         parent=roles,
     )
+
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 

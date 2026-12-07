@@ -1043,7 +1043,12 @@ class LegacyPlannerPanelView(discord.ui.View):
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await interaction.response.send_modal(
-            PlannerItemModal(self.cog, self.selected_kind, self.selected_timezone, self)
+            PlannerItemModal(
+                self.cog,
+                self.selected_kind,
+                self.selected_timezone,
+                PlannerPanelView(self.cog, self.owner_id),
+            )
         )
 
     @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary, row=2)
@@ -1066,7 +1071,12 @@ class LegacyPlannerPanelView(discord.ui.View):
         if not items:
             await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
             return
-        view = PlannerManagerView(self.cog, interaction.user.id, list(items), back_view=self)
+        view = PlannerManagerView(
+            self.cog,
+            interaction.user.id,
+            list(items),
+            back_view=PlannerPanelView(self.cog, self.owner_id),
+        )
         await interaction.response.edit_message(
             embed=_planner_item_embed(items[0]),
             view=view,

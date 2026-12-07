@@ -1784,7 +1784,9 @@ class PlannerDeliverySelect(discord.ui.Select):
             min_values=1,
             max_values=1,
             options=[
-                discord.SelectOption(label="Личные сообщения", value="dm", emoji="💬", default=True),
+                discord.SelectOption(
+                    label="Личные сообщения", value="dm", emoji="💬", default=True
+                ),
                 discord.SelectOption(label="Канал сервера", value="channel", emoji="📢"),
                 discord.SelectOption(label="Личные сообщения и канал", value="both", emoji="🔔"),
             ],
@@ -1968,7 +1970,9 @@ class PlannerSetupView(discord.ui.View):
             title=f"{'👁️  Предпросмотр' if preview else '🗓️  Расписание'} · {kind_title}",
             description=f"**{discord.utils.escape_markdown(self.title)}**\n{description}",
         )
-        embed.set_footer(text="Jersey • Systems  ·  Личные сообщения — способ доставки по умолчанию")
+        embed.set_footer(
+            text="Jersey • Systems  ·  Личные сообщения — способ доставки по умолчанию"
+        )
         return embed
 
     @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=3)
@@ -2001,7 +2005,11 @@ class PlannerSetupView(discord.ui.View):
                 not isinstance(channel, (discord.TextChannel, discord.Thread))
                 or channel.guild.id != guild.id
             ):
-                await send_embed(interaction, self.cog.bot, "Для доставки в канал выбери текстовый канал сервера.")
+                await send_embed(
+                    interaction,
+                    self.cog.bot,
+                    "Для доставки в канал выбери текстовый канал сервера.",
+                )
                 return
         try:
             recurrence, interval_seconds = parse_planner_repeat(self.recurrence_value)

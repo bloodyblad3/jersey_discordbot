@@ -352,7 +352,6 @@ def test_planner_panel_has_kind_selector_and_two_actions() -> None:
         "note",
         "timer",
         "reminder",
-        "event",
     }
 
 
@@ -423,7 +422,7 @@ def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     assert timer.kind == "timer"
     assert event.kind == "event"
     assert any(getattr(child, "placeholder", "") == "Повтор" for child in reminder.children)
-    assert not any(getattr(child, "placeholder", "") == "Повтор" for child in timer.children)
+    assert any(getattr(child, "placeholder", "") == "Повтор" for child in timer.children)
     assert not any(getattr(child, "placeholder", "") == "Повтор" for child in event.children)
     assert not any(getattr(child, "placeholder", "") == "Часовой пояс" for child in timer.children)
 

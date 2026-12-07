@@ -103,7 +103,7 @@ async def test_send_embed_uses_initial_ephemeral_response() -> None:
     response.send_message.assert_awaited_once()
     kwargs = response.send_message.await_args.kwargs
     assert kwargs["ephemeral"] is True
-    assert kwargs["embed"].title is None
+    assert kwargs["embed"].title == "Готово"
     assert kwargs["embed"].thumbnail.url is None
     assert kwargs["embed"].footer.text == SYSTEMS_FOOTER
 

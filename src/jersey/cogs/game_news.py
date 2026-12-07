@@ -384,7 +384,8 @@ class GameNewsCog(commands.Cog):
             ):
                 return False
             if delivery.delivery_status == "pending" and message_id == 0 and not created:
-                article_url = str(article.get("url") or "")
+                article_url = str(article.get("url") or "").strip()
+                history_checked = False
                 if article_url.startswith(("https://", "http://")) and pending_since is not None:
                     try:
                         async for candidate in channel.history(
@@ -399,17 +400,31 @@ class GameNewsCog(commands.Cog):
                             ):
                                 recovered_message = candidate
                                 break
+                        history_checked = True
                     except (discord.Forbidden, discord.HTTPException):
                         log.exception(
                             "Could not inspect recent messages to recover Game News article %s",
                             article_id,
                         )
                 if recovered_message is None:
-                    log.error(
-                        "Game News delivery %s is pending without a Discord message ID; "
-                        "automatic repost is suppressed to avoid duplicates",
-                        article_id,
-                    )
+                    if history_checked:
+                        # The send was interrupted before a message appeared in channel history.
+                        # Remove the stale claim so the next parser cycle can safely retry.
+                        async with get_session() as session:
+                            stale = await session.get(GameNewsDelivery, delivery_id)
+                            if stale is not None and stale.message_id == 0:
+                                await session.delete(stale)
+                                await session.commit()
+                        log.warning(
+                            "Cleared stale Game News claim for article %s; retrying next cycle",
+                            article_id,
+                        )
+                    else:
+                        log.error(
+                            "Game News delivery %s is pending without a Discord message ID; "
+                            "automatic repost is suppressed because history could not be checked",
+                            article_id,
+                        )
                     return False
                 async with get_session() as session:
                     pending = await session.get(GameNewsDelivery, delivery_id)

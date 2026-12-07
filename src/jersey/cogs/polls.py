@@ -1164,11 +1164,7 @@ class PollTextEditModal(discord.ui.Modal, title="Изменить текст г�
     async def on_submit(self, interaction: discord.Interaction) -> None:
         title = str(self.question.value).strip()
         try:
-            options = [
-                line.strip()
-                for line in str(self.options.value).splitlines()
-                if line.strip()
-            ]
+            options = [line.strip() for line in str(self.options.value).splitlines() if line.strip()]
             options = parse_poll_options("|".join(options))
         except ValueError as exc:
             await send_embed(interaction, self.setup_view.cog.bot, str(exc))
@@ -1210,30 +1206,30 @@ class PollSetupView(discord.ui.View):
         self.channel_select.callback = self._channel_changed
         self.add_item(self.channel_select)
         self.duration_select = discord.ui.Select(
-                placeholder="Длительность голосования",
-                min_values=1,
-                max_values=1,
-                options=[
-                    discord.SelectOption(label="1 час", value="1"),
-                    discord.SelectOption(label="24 часа", value="24", default=True),
-                    discord.SelectOption(label="3 дня", value="72"),
-                    discord.SelectOption(label="7 дней", value="168"),
-                    discord.SelectOption(label="Без срока", value="0"),
-                ],
-                row=1,
-            )
+            placeholder="Длительность голосования",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(label="1 час", value="1"),
+                discord.SelectOption(label="24 часа", value="24", default=True),
+                discord.SelectOption(label="3 дня", value="72"),
+                discord.SelectOption(label="7 дней", value="168"),
+                discord.SelectOption(label="Без срока", value="0"),
+            ],
+            row=1,
+        )
         self.duration_select.callback = self._duration_changed
         self.add_item(self.duration_select)
         self.mode_select = discord.ui.Select(
-                placeholder="Режим голосования",
-                min_values=1,
-                max_values=1,
-                options=[
-                    discord.SelectOption(label="Один вариант", value="single", default=True),
-                    discord.SelectOption(label="Несколько вариантов", value="multiple"),
-                ],
-                row=2,
-            )
+            placeholder="Режим голосования",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(label="Один вариант", value="single", default=True),
+                discord.SelectOption(label="Несколько вариантов", value="multiple"),
+            ],
+            row=2,
+        )
         self.mode_select.callback = self._mode_changed
         self.add_item(self.mode_select)
 
@@ -1246,9 +1242,7 @@ class PollSetupView(discord.ui.View):
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
         selected = self.channel_select.values[0]
         self.channel = selected if isinstance(selected, discord.TextChannel) else None
-        await interaction.response.edit_message(
-            embed=self.build_embed(preview=False), view=self
-        )
+        await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _duration_changed(self, interaction: discord.Interaction) -> None:
         self.duration_hours = int(self.duration_select.values[0])
@@ -1259,11 +1253,7 @@ class PollSetupView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     def build_embed(self, *, preview: bool) -> discord.Embed:
-        duration = (
-            f"{self.duration_hours} ч."
-            if self.duration_hours
-            else "без срока"
-        )
+        duration = f"{self.duration_hours} ч." if self.duration_hours else "без срока"
         channel_text = self.channel.mention if self.channel else "не выбран"
         mode = "несколько вариантов" if self.allow_multiple else "один вариант"
         options_text = "\\n".join(
@@ -1280,9 +1270,7 @@ class PollSetupView(discord.ui.View):
                 f"**Режим:** {mode}"
             ),
         )
-        embed.set_footer(
-            text="Jersey • Systems  ·  Участники увидят опрос только после публикации"
-        )
+        embed.set_footer(text="Jersey • Systems  ·  Участники увидят опрос только после публикации")
         return embed
 
     @discord.ui.button(label="✏️ Изменить текст", style=discord.ButtonStyle.secondary, row=3)

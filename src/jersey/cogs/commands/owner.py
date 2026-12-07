@@ -7,13 +7,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func
-from sqlalchemy.engine import make_url
-from sqlmodel import select
-
 import discord
 from discord import app_commands
 from discord.ext import commands
+from sqlalchemy import func
+from sqlalchemy.engine import make_url
+from sqlmodel import select
 
 from jersey.config import PROJECT_ROOT, settings
 from jersey.database import get_session

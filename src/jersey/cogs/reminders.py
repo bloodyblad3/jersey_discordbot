@@ -2318,8 +2318,7 @@ class PlannerPanelView(discord.ui.View):
             )
             return
         view = PlannerManagerView(self.cog, interaction.user.id, list(items))
-        await interaction.response.send_message(
+        await interaction.response.edit_message(
             embed=_planner_item_embed(items[0]),
             view=view,
-            ephemeral=True,
         )

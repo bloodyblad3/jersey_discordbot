@@ -195,7 +195,7 @@ class AdminPanelView(discord.ui.View):
     ) -> discord.Embed:
         if self.section == "home":
             embed = create_embed(
-                title="Админ панель сервера",
+                title="Настройки сервера",
                 description=(
                     "Выбери раздел, который хочешь настроить. "
                     "Все административные действия собраны здесь."
@@ -260,7 +260,7 @@ class AdminPanelView(discord.ui.View):
                     self.role_action, "Выбери действие с ролями."
                 )
             embed = create_embed(title=label, description=description)
-        embed.set_footer(text="Jersey • Systems  ·  Настройки сервера")
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     async def _sync_panel(self) -> None:

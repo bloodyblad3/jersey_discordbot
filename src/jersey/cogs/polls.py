@@ -403,18 +403,221 @@ class PollCreationModal(discord.ui.Modal, title="Создать голосова
         )
 
 
-class PollPanelView(discord.ui.View):
-    def __init__(self, cog: PollsCog) -> None:
+
+class PollAdminSelect(discord.ui.Select):
+    def __init__(self, view: PollAdminView, polls: list[Poll]) -> None:
+        self.admin_view = view
+        options = [
+            discord.SelectOption(
+                label=f"#{poll.id} · {poll.title}"[:100],
+                value=str(poll.id),
+                description=("Завершено" if poll.is_closed else "Активно") + f" · <#{poll.channel_id}>",
+                default=poll.id == view.selected_poll_id,
+            )
+            for poll in polls[:25]
+            if poll.id is not None
+        ]
+        super().__init__(
+            placeholder="Выбери голосование для управления",
+            min_values=1,
+            max_values=1,
+            options=options,
+            row=0,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.admin_view.selected_poll_id = int(self.values[0])
+        poll = self.admin_view.polls.get(self.admin_view.selected_poll_id)
+        if poll is None:
+            await send_embed(interaction, self.admin_view.cog.bot, "Голосование не найдено.")
+            return
+        await interaction.response.edit_message(
+            embed=self.admin_view.build_embed(poll),
+            view=self.view,
+        )
+
+
+class PollAdminView(discord.ui.View):
+    def __init__(
+        self,
+        cog: PollsCog,
+        owner_id: int,
+        guild_id: int,
+        polls: list[Poll],
+    ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
+        self.owner_id = owner_id
+        self.guild_id = guild_id
+        self.polls = {int(poll.id): poll for poll in polls if poll.id is not None}
+        self.selected_poll_id = next(iter(self.polls), None)
+        self.add_item(PollAdminSelect(self, polls))
 
-    @discord.ui.button(label="＋ Создать голосование", style=discord.ButtonStyle.primary)
+    def build_embed(self, poll: Poll) -> discord.Embed:
+        status = "🔒 Завершено" if poll.is_closed else "🟢 Активно"
+        lines = [
+            f"**Статус:** {status}",
+            f"**Автор:** <@{poll.creator_id}>",
+            f"**Канал:** <#{poll.channel_id}>",
+            f"**Создано:** <t:{_poll_timestamp(poll.created_at)}:F>",
+        ]
+        if poll.ends_at is not None:
+            lines.append(f"**Завершение:** <t:{_poll_timestamp(poll.ends_at)}:F>")
+        embed = create_embed(
+            title=f"🛠️  #{poll.id} · {discord.utils.escape_markdown(poll.title)}",
+            description="\n".join(lines),
+        )
+        embed.set_footer(text="Jersey • Systems  ·  Панель администратора")
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if (
+            interaction.user.id == self.owner_id
+            and interaction.guild_id == self.guild_id
+            and is_guild_admin(interaction)
+        ):
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта панель доступна только открывшему её администратору.")
+        return False
+
+    async def _get_selected_poll(self, interaction: discord.Interaction) -> Poll | None:
+        if self.selected_poll_id is None:
+            await send_embed(interaction, self.cog.bot, "Сначала выбери голосование.")
+            return None
+        async with get_session() as session:
+            poll = (
+                await session.exec(
+                    select(Poll).where(
+                        Poll.id == self.selected_poll_id,
+                        Poll.guild_id == self.guild_id,
+                    )
+                )
+            ).first()
+        if poll is None:
+            await send_embed(interaction, self.cog.bot, "Голосование не найдено.")
+        return poll
+
+    @discord.ui.button(label="📊 Результаты", style=discord.ButtonStyle.secondary, row=1)
+    async def show_results(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        poll = await self._get_selected_poll(interaction)
+        if poll is None:
+            return
+        async with get_session() as session:
+            votes = (
+                await session.exec(select(PollVote).where(PollVote.poll_id == poll.id))
+            ).all()
+        options = load_json_string_list(
+            poll.options_json,
+            min_items=2,
+            max_items=10,
+            max_item_length=100,
+            unique=True,
+        )
+        embed = build_poll_embed(
+            poll.title,
+            options,
+            _vote_counts(options, votes),
+            ends_at=poll.ends_at,
+            closed=poll.is_closed,
+            creator_id=poll.creator_id,
+            created_at=poll.created_at,
+            allow_multiple=poll.allow_multiple,
+            response_count=len(votes),
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @discord.ui.button(label="🔒 Завершить", style=discord.ButtonStyle.danger, row=1)
+    async def close_selected(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        poll = await self._get_selected_poll(interaction)
+        if poll is None:
+            return
+        if poll.is_closed:
+            await send_embed(interaction, self.cog.bot, "Это голосование уже завершено.")
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        async with _poll_lock(int(poll.id or 0)):
+            async with get_session() as session:
+                current = (
+                    await session.exec(
+                        select(Poll).where(
+                            Poll.id == poll.id,
+                            Poll.guild_id == self.guild_id,
+                        )
+                    )
+                ).first()
+                if current is None or current.is_closed:
+                    await interaction.followup.send(
+                        embed=create_embed(title="Голосование уже завершено"),
+                        ephemeral=True,
+                    )
+                    return
+                current.is_closed = True
+                session.add(current)
+                votes = (
+                    await session.exec(select(PollVote).where(PollVote.poll_id == current.id))
+                ).all()
+                options = load_json_string_list(
+                    current.options_json,
+                    min_items=2,
+                    max_items=10,
+                    max_item_length=100,
+                    unique=True,
+                )
+                embed = build_poll_embed(
+                    current.title,
+                    options,
+                    _vote_counts(options, votes),
+                    ends_at=current.ends_at,
+                    closed=True,
+                    creator_id=current.creator_id,
+                    created_at=current.created_at,
+                    allow_multiple=current.allow_multiple,
+                    response_count=len(votes),
+                )
+                channel_id, message_id = current.channel_id, current.message_id
+                await session.commit()
+            if message_id is not None:
+                channel = self.cog.bot.get_channel(channel_id)
+                if isinstance(channel, (discord.TextChannel, discord.Thread)):
+                    try:
+                        message = await channel.fetch_message(message_id)
+                        await message.edit(embed=embed, view=None)
+                    except discord.HTTPException:
+                        log.exception("Could not update admin-closed poll %s", current.id)
+        await interaction.followup.send(
+            embed=create_embed(
+                title="✅  Голосование завершено",
+                description=f"Опрос #{poll.id} закрыт. Победитель отображён в исходном сообщении.",
+            ),
+            ephemeral=True,
+        )
+
+
+class PollPanelView(discord.ui.View):
+    def __init__(self, cog: PollsCog, owner_id: int, is_admin: bool) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.owner_id = owner_id
+        self.is_admin = is_admin
+        self.admin_tools.disabled = not is_admin
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта панель принадлежит другому участнику.")
+        return False
+
+    @discord.ui.button(label="＋ Создать голосование", style=discord.ButtonStyle.primary, row=0)
     async def create_poll(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await interaction.response.send_modal(PollCreationModal(self.cog))
 
-    @discord.ui.button(label="Мои голосования", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Мои голосования", style=discord.ButtonStyle.secondary, row=0)
     async def my_polls(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Голосования доступны только на сервере.")
@@ -437,12 +640,44 @@ class PollPanelView(discord.ui.View):
         lines = []
         for poll in polls:
             status = "🟢 Открыто" if not poll.is_closed else "⚫ Завершено"
+            when = f" · <t:{_poll_timestamp(poll.ends_at)}:R>" if poll.ends_at else ""
             lines.append(
-                f"**#{poll.id} · {discord.utils.escape_markdown(poll.title)}**\n{status} · <#{poll.channel_id}>"
+                f"**#{poll.id} · {discord.utils.escape_markdown(poll.title)}**\n"
+                f"{status} · <#{poll.channel_id}>{when}"
             )
         embed = create_embed(title="📊  Твои голосования", description="\n\n".join(lines))
-        embed.set_footer(text="Jersey • Systems")
+        embed.set_footer(text="Jersey • Systems  ·  Последние 10 голосований")
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @discord.ui.button(label="🛠️ Управление сервером", style=discord.ButtonStyle.secondary, row=1)
+    async def admin_tools(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        if not self.is_admin or not is_guild_admin(interaction):
+            await send_embed(interaction, self.cog.bot, "Для этого раздела нужны права администратора.")
+            return
+        if interaction.guild_id is None:
+            await send_embed(interaction, self.cog.bot, "Панель доступна только на сервере.")
+            return
+        async with get_session() as session:
+            polls = (
+                await session.exec(
+                    select(Poll)
+                    .where(Poll.guild_id == interaction.guild_id)
+                    .order_by(col(Poll.created_at).desc())
+                    .limit(25)
+                )
+            ).all()
+        if not polls:
+            await send_embed(interaction, self.cog.bot, "На сервере пока нет голосований.")
+            return
+        view = PollAdminView(self.cog, interaction.user.id, interaction.guild_id, polls)
+        selected = view.polls.get(view.selected_poll_id) if view.selected_poll_id else None
+        await interaction.response.send_message(
+            embed=view.build_embed(selected) if selected else create_embed(title="Голосования"),
+            view=view,
+            ephemeral=True,
+        )
 
 
 class PollsCog(commands.Cog):

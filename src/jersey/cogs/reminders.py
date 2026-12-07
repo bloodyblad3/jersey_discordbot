@@ -1582,7 +1582,7 @@ class PlannerSetupView(discord.ui.View):
         self.schedule_text = schedule_text
         self.body = body
         self.selected_timezone = timezone_name
-        self.channel = default_channel
+        self.channel_id: int | None = default_channel.id if default_channel else None
         self.recurrence_value = "none"
         self.channel_select = discord.ui.ChannelSelect(
             channel_types=[discord.ChannelType.text],
@@ -1623,12 +1623,23 @@ class PlannerSetupView(discord.ui.View):
         return False
 
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
-        selected = self.channel_select.values[0]
-        self.channel = selected if isinstance(selected, discord.TextChannel) else None
+        values = interaction.data.get("values") if interaction.data else None
+        guild = interaction.guild
+        if not isinstance(values, list) or not values or not isinstance(values[0], str) or guild is None:
+            await send_embed(interaction, self.cog.bot, "Не удалось прочитать выбранный канал.")
+            return
+        channel = guild.get_channel_or_thread(int(values[0]))
+        self.channel_id = channel.id if isinstance(channel, discord.TextChannel) else None
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _repeat_changed(self, interaction: discord.Interaction) -> None:
-        self.recurrence_value = self.repeat_select.values[0]
+        values = interaction.data.get("values") if interaction.data else None
+        if not isinstance(values, list) or not values or not isinstance(values[0], str):
+            await send_embed(interaction, self.cog.bot, "Не удалось прочитать повторение.")
+            return
+        self.recurrence_value = values[0]
+        for option in self.repeat_select.options:
+            option.default = option.value == self.recurrence_value
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     def build_embed(self, *, preview: bool) -> discord.Embed:
@@ -1647,7 +1658,7 @@ class PlannerSetupView(discord.ui.View):
         except (ValueError, ZoneInfoNotFoundError) as exc:
             due_text = f"⚠️ {exc}"
             repeat_text = self.recurrence_value
-        channel_text = self.channel.mention if self.channel else "не выбран"
+        channel_text = f"<#{self.channel_id}>" if self.channel_id else "не выбран"
         kind_title = {
             "reminder": "Напоминание",
             "timer": "Таймер",
@@ -1682,8 +1693,9 @@ class PlannerSetupView(discord.ui.View):
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
-        channel = self.channel
-        if channel is None or channel.guild is None or channel.guild.id != interaction.guild_id:
+        guild = interaction.guild
+        channel = guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
+        if not isinstance(channel, discord.TextChannel):
             await send_embed(interaction, self.cog.bot, "Сначала выбери канал доставки.")
             return
         try:

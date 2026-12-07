@@ -184,3 +184,13 @@ def test_poll_panel_disables_admin_controls_for_non_admins() -> None:
     )
     assert member_button.disabled
     assert not admin_button.disabled
+
+def test_poll_preview_uses_real_line_breaks_for_options() -> None:
+    from jersey.cogs.polls import PollSetupView
+
+    view = PollSetupView(None, 100, "Question", ["Dota 2", "Wuthering Waves"], None)  # type: ignore[arg-type]
+    description = view.build_embed(preview=True).description or ""
+    assert "1. Dota 2\\n2. Wuthering Waves" in description
+    assert r"1. Dota 2\\n2. Wuthering Waves" not in description
+
+

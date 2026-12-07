@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from jersey.utils.embeds import (
+    JERSEY_ERROR,
     JERSEY_RED,
     JERSEY_WARNING,
-    JERSEY_ERROR,
     NEWS_FOOTER,
     SYSTEMS_FOOTER,
     create_embed,

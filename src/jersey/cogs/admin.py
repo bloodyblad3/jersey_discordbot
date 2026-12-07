@@ -6,46 +6,130 @@ from discord.ext import commands
 
 from jersey.database import get_session
 from jersey.models import GuildChannelConfig
-from jersey.permissions import is_guild_admin
+from jersey.permissions import can_manage_roles, can_manage_voice, is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
 
 class AdminPanelView(discord.ui.View):
+    SECTIONS = {
+        "reminders": ("⏰ Reminders", "Канал для планировщика и доставки напоминаний в канал."),
+        "polls": ("📊 Polls", "Канал, в котором участники открывают панель и публикуют голосования."),
+        "voice": ("🎧 Voice", "Настройка категории, в которой создаются временные голосовые комнаты."),
+        "roles": ("🎭 Roles", "Автоматическая роль новых участников и ручная выдача ролей."),
+    }
+
     def __init__(self, bot: commands.Bot, owner_id: int, guild_id: int) -> None:
         super().__init__(timeout=300)
         self.bot = bot
         self.owner_id = owner_id
         self.guild_id = guild_id
-        self.section = "reminders"
+        self.section = "home"
+        self.role_action = ""
+        self.selected_member: discord.Member | None = None
+        self.selected_role: discord.Role | None = None
+        self.default_limit = 0
+        self._build_items()
 
-        self.channel_select = discord.ui.ChannelSelect(
-            channel_types=[discord.ChannelType.text],
-            placeholder="Канал напоминаний",
+    def _build_items(self) -> None:
+        self.clear_items()
+        section_select = discord.ui.Select(
+            placeholder="Раздел настроек" if self.section == "home" else "Перейти в другой раздел",
             min_values=1,
             max_values=1,
-        )
-        self.channel_select.callback = self._channel_selected
-        self.add_item(self.channel_select)
-
-        self.section_select = discord.ui.Select(
-            placeholder="Раздел настроек",
-            min_values=1,
-            max_values=1,
+            row=0,
             options=[
-                discord.SelectOption(label="Reminders", value="reminders", emoji="⏰"),
-                discord.SelectOption(label="Polls", value="polls", emoji="📊"),
+                discord.SelectOption(label="Главная", value="home", emoji="⚙️"),
+                *[
+                    discord.SelectOption(label=label, value=key, description=desc[:100])
+                    for key, (label, desc) in self.SECTIONS.items()
+                ],
             ],
         )
-        self.section_select.callback = self._section_selected
-        self.add_item(self.section_select)
+        section_select.callback = self._section_selected
+        self.add_item(section_select)
+
+        if self.section in {"reminders", "polls"}:
+            channel_select = discord.ui.ChannelSelect(
+                channel_types=[discord.ChannelType.text],
+                placeholder="Выбрать канал напоминаний" if self.section == "reminders" else "Выбрать канал голосований",
+                min_values=1,
+                max_values=1,
+                row=1,
+            )
+            channel_select.callback = self._channel_selected
+            self.add_item(channel_select)
+            clear = discord.ui.Button(label="Сбросить канал", style=discord.ButtonStyle.danger, row=2)
+            clear.callback = self._clear_channel
+            self.add_item(clear)
+
+        elif self.section == "voice":
+            category_select = discord.ui.ChannelSelect(
+                channel_types=[discord.ChannelType.category],
+                placeholder="Категория временных комнат",
+                min_values=1,
+                max_values=1,
+                row=1,
+            )
+            category_select.callback = self._voice_category_selected
+            self.add_item(category_select)
+            limit_select = discord.ui.Select(
+                placeholder="Лимит участников для новых комнат",
+                min_values=1,
+                max_values=1,
+                row=2,
+                options=[
+                    discord.SelectOption(label="Без лимита", value="0"),
+                    *[
+                        discord.SelectOption(label=str(value), value=str(value))
+                        for value in (2, 5, 10, 25, 50, 99)
+                    ],
+                ],
+            )
+            limit_select.callback = self._voice_limit_selected
+            self.add_item(limit_select)
+
+        elif self.section == "roles":
+            action_select = discord.ui.Select(
+                placeholder="Действие с ролями",
+                min_values=1,
+                max_values=1,
+                row=1,
+                options=[
+                    discord.SelectOption(label="Установить роль новичка", value="join_set", emoji="👋"),
+                    discord.SelectOption(label="Убрать роль новичка", value="join_remove", emoji="🗑️"),
+                    discord.SelectOption(label="Выдать роль участнику", value="give", emoji="➕"),
+                ],
+            )
+            action_select.callback = self._role_action_selected
+            self.add_item(action_select)
+            if self.role_action in {"join_set", "give"}:
+                role_select = discord.ui.RoleSelect(
+                    placeholder="Выбрать роль",
+                    min_values=1,
+                    max_values=1,
+                    row=2,
+                )
+                role_select.callback = self._role_selected
+                self.add_item(role_select)
+            if self.role_action == "give":
+                member_select = discord.ui.UserSelect(
+                    placeholder="Выбрать участника",
+                    min_values=1,
+                    max_values=1,
+                    row=3,
+                )
+                member_select.callback = self._member_selected
+                self.add_item(member_select)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id or not is_guild_admin(interaction):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Управлять панелью может только администратор сервера.",
-            )
+            await send_embed(interaction, self.bot, "Управлять панелью может только администратор сервера.")
+            return False
+        if self.section == "voice" and not can_manage_voice(interaction):
+            await send_embed(interaction, self.bot, "Настройка Voice доступна владельцу сервера.")
+            return False
+        if self.section == "roles" and not can_manage_roles(interaction):
+            await send_embed(interaction, self.bot, "Управление ролями доступно владельцу сервера и администраторам.")
             return False
         return True
 
@@ -53,39 +137,56 @@ class AdminPanelView(discord.ui.View):
         async with get_session() as session:
             return await session.get(GuildChannelConfig, self.guild_id)
 
-    def build_embed(self, config: GuildChannelConfig | None) -> discord.Embed:
-        channel_id = None
-        if config is not None:
-            channel_id = (
-                config.reminders_channel_id
-                if self.section == "reminders"
-                else config.polls_channel_id
+    def build_embed(self, config: GuildChannelConfig | None = None) -> discord.Embed:
+        if self.section == "home":
+            description = (
+                "Выбери раздел, который хочешь настроить. Все административные действия "
+                "собраны здесь — отдельные команды для этих настроек больше не нужны.\n\n"
+                + "\n".join(f"**{label}** — {desc}" for label, desc in self.SECTIONS.values())
             )
-        section_name = "Reminders" if self.section == "reminders" else "Polls"
-        purpose = (
-            "Канал для планировщика и доставки напоминаний в канал."
-            if self.section == "reminders"
-            else "Канал, в котором участники открывают панель и публикуют голосования."
-        )
-        current_channel = f"<#{channel_id}>" if channel_id else "не настроен"
-        embed = create_embed(
-            title=f"⚙️  {section_name}",
-            description=f"{purpose}\n\n**Текущий канал:** {current_channel}",
-        )
+            title = "⚙️  Администрирование сервера"
+        else:
+            label, purpose = self.SECTIONS[self.section]
+            title = label
+            description = purpose
+            if self.section in {"reminders", "polls"}:
+                channel_id = None
+                if config is not None:
+                    channel_id = (
+                        config.reminders_channel_id
+                        if self.section == "reminders"
+                        else config.polls_channel_id
+                    )
+                description += f"\n\n**Текущий канал:** {f'<#{channel_id}>' if channel_id else 'не настроен'}"
+            elif self.section == "voice":
+                description += f"\n\n**Лимит новых комнат:** {self.default_limit or 'без лимита'}"
+            elif self.section == "roles":
+                descriptions = {
+                    "join_set": "Выбери роль, которая будет автоматически выдаваться новым участникам.",
+                    "join_remove": "Отключи автоматическую выдачу роли новым участникам.",
+                    "give": "Выбери участника и роль, которую нужно ему выдать.",
+                }
+                description += "\n\n" + descriptions.get(self.role_action, "Выбери действие с ролями.")
+        embed = create_embed(title=title, description=description)
         embed.set_footer(text="Jersey • Systems  ·  Настройки сервера")
         return embed
 
+    async def _refresh(self, interaction: discord.Interaction) -> None:
+        self._build_items()
+        await interaction.response.edit_message(embed=self.build_embed(await self._config()), view=self)
+
     async def _section_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []
-        if values and values[0] in {"reminders", "polls"}:
+        if values and values[0] in {"home", *self.SECTIONS}:
             self.section = str(values[0])
-        self.channel_select.placeholder = (
-            "Канал напоминаний" if self.section == "reminders" else "Канал голосований"
-        )
-        await interaction.response.edit_message(
-            embed=self.build_embed(await self._config()),
-            view=self,
-        )
+        self.role_action = ""
+        self.selected_member = None
+        self.selected_role = None
+        if self.section == "voice" and not can_manage_voice(interaction):
+            self.section = "home"
+            await send_embed(interaction, self.bot, "Настройка Voice доступна владельцу сервера.")
+            return
+        await self._refresh(interaction)
 
     async def _channel_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []
@@ -93,35 +194,19 @@ class AdminPanelView(discord.ui.View):
             channel_id = int(values[0]) if values else 0
         except (TypeError, ValueError):
             channel_id = 0
-
         guild = interaction.guild
         channel = guild.get_channel(channel_id) if guild is not None else None
         if not isinstance(channel, discord.TextChannel):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Выбери обычный текстовый канал этого сервера.",
-            )
+            await send_embed(interaction, self.bot, "Выбери обычный текстовый канал этого сервера.")
             return
-
-        bot_member = guild.me if guild is not None else None
+        bot_member = guild.me
         if bot_member is None:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Не удалось проверить права бота на выбранном канале.",
-            )
+            await send_embed(interaction, self.bot, "Не удалось проверить права бота на выбранном канале.")
             return
         permissions = channel.permissions_for(bot_member)
         if not (permissions.view_channel and permissions.send_messages and permissions.embed_links):
-            await send_embed(
-                interaction,
-                self.bot,
-                "У бота должны быть права «Просмотр канала», «Отправка сообщений» "
-                "и «Встраивание ссылок».",
-            )
+            await send_embed(interaction, self.bot, "У бота должны быть права «Просмотр канала», «Отправка сообщений» и «Встраивание ссылок».")
             return
-
         async with get_session() as session:
             config = await session.get(GuildChannelConfig, self.guild_id)
             if config is None:
@@ -132,18 +217,9 @@ class AdminPanelView(discord.ui.View):
                 config.polls_channel_id = channel.id
             session.add(config)
             await session.commit()
+        await interaction.response.edit_message(embed=self.build_embed(config), view=self)
 
-        await interaction.response.edit_message(
-            embed=self.build_embed(config),
-            view=self,
-        )
-
-    @discord.ui.button(label="Сбросить канал", style=discord.ButtonStyle.danger, row=2)
-    async def clear_channel(
-        self,
-        interaction: discord.Interaction,
-        button: discord.ui.Button,
-    ) -> None:
+    async def _clear_channel(self, interaction: discord.Interaction) -> None:
         async with get_session() as session:
             config = await session.get(GuildChannelConfig, self.guild_id)
             if config is not None:
@@ -153,11 +229,87 @@ class AdminPanelView(discord.ui.View):
                     config.polls_channel_id = None
                 session.add(config)
                 await session.commit()
+        await interaction.response.edit_message(embed=self.build_embed(config), view=self)
 
-        await interaction.response.edit_message(
-            embed=self.build_embed(config),
-            view=self,
-        )
+    async def _voice_limit_selected(self, interaction: discord.Interaction) -> None:
+        values = interaction.data.get("values", []) if interaction.data else []
+        if values:
+            self.default_limit = int(values[0])
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def _voice_category_selected(self, interaction: discord.Interaction) -> None:
+        values = interaction.data.get("values", []) if interaction.data else []
+        guild = interaction.guild
+        category = guild.get_channel(int(values[0])) if guild is not None and values else None
+        if not isinstance(category, discord.CategoryChannel):
+            await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
+            return
+        cog = self.bot.get_cog("TemporaryVoiceCog")
+        if cog is None:
+            await send_embed(interaction, self.bot, "Модуль временных комнат сейчас недоступен.")
+            return
+        await cog.setup_voice(interaction, category, self.default_limit)
+
+    async def _role_action_selected(self, interaction: discord.Interaction) -> None:
+        values = interaction.data.get("values", []) if interaction.data else []
+        self.role_action = str(values[0]) if values else ""
+        self.selected_member = None
+        self.selected_role = None
+        if self.role_action == "join_remove":
+            cog = self.bot.get_cog("RolesCommandsCog")
+            if cog is None:
+                await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
+                return
+            await cog.remove_join_role(interaction)
+            return
+        await self._refresh(interaction)
+
+    async def _role_selected(self, interaction: discord.Interaction) -> None:
+        values = getattr(interaction, "data", None) or {}
+        raw_values = values.get("values", [])
+        if not raw_values:
+            await send_embed(interaction, self.bot, "Выбери роль.")
+            return
+        role_id = int(raw_values[0])
+        role = interaction.guild.get_role(role_id) if interaction.guild else None
+        if role is None:
+            await send_embed(interaction, self.bot, "Роль не найдена на этом сервере.")
+            return
+        self.selected_role = role
+        if self.role_action == "join_set":
+            cog = self.bot.get_cog("RolesCommandsCog")
+            if cog is None:
+                await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
+                return
+            await cog.set_join_role(interaction, role)
+            return
+        if self.selected_member is not None:
+            await self._apply_give(interaction)
+        else:
+            await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def _member_selected(self, interaction: discord.Interaction) -> None:
+        values = getattr(interaction, "data", None) or {}
+        raw_values = values.get("values", [])
+        member_id = int(raw_values[0]) if raw_values else 0
+        member = interaction.guild.get_member(member_id) if interaction.guild else None
+        if member is None:
+            await send_embed(interaction, self.bot, "Участник не найден на этом сервере.")
+            return
+        self.selected_member = member
+        if self.selected_role is not None:
+            await self._apply_give(interaction)
+        else:
+            await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def _apply_give(self, interaction: discord.Interaction) -> None:
+        if self.selected_member is None or self.selected_role is None:
+            return
+        cog = self.bot.get_cog("RolesCommandsCog")
+        if cog is None:
+            await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
+            return
+        await cog.give_role(interaction, self.selected_member, self.selected_role)
 
 
 class AdminCog(commands.Cog):
@@ -168,24 +320,10 @@ class AdminCog(commands.Cog):
     @app_commands.guild_only()
     async def admin_panel(self, interaction: discord.Interaction) -> None:
         if not is_guild_admin(interaction):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Панель доступна владельцу сервера и администраторам.",
-            )
+            await send_embed(interaction, self.bot, "Панель доступна владельцу сервера и администраторам.")
             return
-
-        view = AdminPanelView(
-            self.bot,
-            interaction.user.id,
-            interaction.guild_id or 0,
-        )
-        config = await view._config()
-        await interaction.response.send_message(
-            embed=view.build_embed(config),
-            view=view,
-            ephemeral=True,
-        )
+        view = AdminPanelView(self.bot, interaction.user.id, interaction.guild_id or 0)
+        await interaction.response.send_message(embed=view.build_embed(), view=view, ephemeral=True)
 
 
 async def setup(bot: commands.Bot) -> None:

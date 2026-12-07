@@ -234,9 +234,17 @@ def _planner_timestamp(value: datetime) -> int:
 
 def _parse_duration_seconds(value: str) -> int | None:
     """Accept compact and conversational relative durations, e.g. 3h or через 3 часа."""
+    raw = value.strip().casefold()
+    raw = {
+        "через секунду": "1s",
+        "через минуту": "1m",
+        "через час": "1h",
+        "через день": "1d",
+        "через неделю": "7d",
+    }.get(raw, raw)
     match = re.fullmatch(
         r"(?:(?:in|через)\s*)?(\d{1,6})\s*([a-zа-я]+)",
-        value.strip().casefold(),
+        raw,
     )
     if match is None:
         return None
@@ -1748,18 +1756,33 @@ class PlannerSetupView(discord.ui.View):
 
 
 class ReminderSetupView(PlannerSetupView):
-    def __init__(self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str, body: str, timezone_name: str, default_channel: discord.TextChannel | None) -> None:
-        super().__init__(cog, owner_id, "reminder", title, schedule_text, body, timezone_name, default_channel)
+    def __init__(
+        self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str,
+        body: str, timezone_name: str, default_channel: discord.TextChannel | None
+    ) -> None:
+        super().__init__(
+            cog, owner_id, "reminder", title, schedule_text, body, timezone_name, default_channel
+        )
 
 
 class TimerSetupView(PlannerSetupView):
-    def __init__(self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str, body: str, timezone_name: str, default_channel: discord.TextChannel | None) -> None:
-        super().__init__(cog, owner_id, "timer", title, schedule_text, body, timezone_name, default_channel)
+    def __init__(
+        self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str,
+        body: str, timezone_name: str, default_channel: discord.TextChannel | None
+    ) -> None:
+        super().__init__(
+            cog, owner_id, "timer", title, schedule_text, body, timezone_name, default_channel
+        )
 
 
 class EventSetupView(PlannerSetupView):
-    def __init__(self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str, body: str, timezone_name: str, default_channel: discord.TextChannel | None) -> None:
-        super().__init__(cog, owner_id, "event", title, schedule_text, body, timezone_name, default_channel)
+    def __init__(
+        self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str,
+        body: str, timezone_name: str, default_channel: discord.TextChannel | None
+    ) -> None:
+        super().__init__(
+            cog, owner_id, "event", title, schedule_text, body, timezone_name, default_channel
+        )
 
 
 class PlannerItemModal(discord.ui.Modal, title="Новое напоминание"):

@@ -11,8 +11,9 @@ from jersey.utils.embeds import create_embed, send_embed
 
 
 class AdminPanelView(discord.ui.View):
-    def __init__(self, owner_id: int, guild_id: int) -> None:
+    def __init__(self, bot: commands.Bot, owner_id: int, guild_id: int) -> None:
         super().__init__(timeout=300)
+        self.bot = bot
         self.owner_id = owner_id
         self.guild_id = guild_id
         self.section = "reminders"
@@ -38,7 +39,7 @@ class AdminPanelView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id or not is_guild_admin(interaction):
-            await send_embed(interaction, None, "Управлять панелью может только администратор сервера.")
+            await send_embed(interaction, self.bot, "Управлять панелью может только администратор сервера.")
             return False
         return True
 
@@ -115,7 +116,7 @@ class AdminCog(commands.Cog):
         if not is_guild_admin(interaction):
             await send_embed(interaction, self.bot, "Панель доступна владельцу сервера и администраторам.")
             return
-        view = AdminPanelView(interaction.user.id, interaction.guild_id or 0)
+        view = AdminPanelView(self.bot, interaction.user.id, interaction.guild_id or 0)
         config = await view._config()
         await interaction.response.send_message(embed=view.build_embed(config), view=view, ephemeral=True)
 

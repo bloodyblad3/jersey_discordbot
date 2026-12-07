@@ -13,9 +13,9 @@ depends_on = None
 def upgrade() -> None:
     op.create_table(
         "guild_channel_configs",
-        sa.Column("guild_id", sa.BigInteger(), primary_key=True, nullable=False),
-        sa.Column("reminders_channel_id", sa.BigInteger(), nullable=True),
-        sa.Column("polls_channel_id", sa.BigInteger(), nullable=True),
+        sa.Column("guild_id", sa.Integer(), primary_key=True, nullable=False),
+        sa.Column("reminders_channel_id", sa.Integer(), nullable=True),
+        sa.Column("polls_channel_id", sa.Integer(), nullable=True),
     )
 
 

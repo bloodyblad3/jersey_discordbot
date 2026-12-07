@@ -272,6 +272,30 @@ def _planner_anchor_day(value: str, local: datetime | None) -> int | None:
     return local.day if local is not None else None
 
 
+def next_planner_interval_occurrence(
+    scheduled_at: datetime,
+    interval_seconds: int,
+    timezone_name: str,
+    *,
+    now: datetime | None = None,
+) -> tuple[datetime, datetime]:
+    if interval_seconds <= 0:
+        raise ValueError("interval_seconds must be positive")
+    due = (
+        scheduled_at.replace(tzinfo=UTC)
+        if scheduled_at.tzinfo is None
+        else scheduled_at.astimezone(UTC)
+    )
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    current = current.astimezone(UTC)
+    missed = max(1, int((current - due).total_seconds() // interval_seconds) + 1)
+    next_due = due + timedelta(seconds=interval_seconds * missed)
+    next_local = next_due.astimezone(ZoneInfo(timezone_name)).replace(tzinfo=None)
+    return next_due, next_local
+
+
 def next_planner_occurrence(
     local_value: datetime,
     timezone_name: str,
@@ -1322,18 +1346,11 @@ class RemindersCog(commands.Cog):
                 if recurrence == "interval":
                     if interval_seconds is None or scheduled_at is None or interval_seconds <= 0:
                         raise ValueError("Custom repeat is missing its interval or initial schedule.")
-                    old_due = (
-                        scheduled_at.replace(tzinfo=UTC)
-                        if scheduled_at.tzinfo is None
-                        else scheduled_at.astimezone(UTC)
+                    next_due, next_local = next_planner_interval_occurrence(
+                        scheduled_at,
+                        interval_seconds,
+                        timezone_name,
                     )
-                    now = datetime.now(UTC)
-                    missed = max(
-                        1,
-                        int((now - old_due).total_seconds() // interval_seconds) + 1,
-                    )
-                    next_due = old_due + timedelta(seconds=interval_seconds * missed)
-                    next_local = next_due.astimezone(ZoneInfo(timezone_name)).replace(tzinfo=None)
                 else:
                     next_due, next_local = next_planner_occurrence(
                         datetime.fromisoformat(local_text), timezone_name, recurrence, anchor_day

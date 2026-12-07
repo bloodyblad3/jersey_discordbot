@@ -134,7 +134,7 @@ async def test_planner_channel_uses_persisted_discord_id(monkeypatch: pytest.Mon
 
     engine = create_async_engine("sqlite+aiosqlite://")
     async with engine.begin() as connection:
-        await connection.run_sync(GuildChannelConfig.__table__.create)
+        await connection.run_sync(cast(Any, GuildChannelConfig).__table__.create)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     async with factory() as session:

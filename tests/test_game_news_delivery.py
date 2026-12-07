@@ -70,3 +70,35 @@ def test_game_news_component_selection_handles_empty_and_invalid_values() -> Non
     assert _component_selected_id({"values": []}) is None
     assert _component_selected_id({"values": ["not-a-snowflake"]}) is None
     assert _component_selected_id(None) is None
+
+
+def test_game_news_delivery_ledger_defaults_preserve_existing_deliveries() -> None:
+    from jersey.models import GameNewsDelivery
+
+    delivery = GameNewsDelivery(
+        guild_id=1,
+        source_id=2,
+        article_id="article-1",
+        message_id=3,
+    )
+    assert delivery.delivery_status == "published"
+    assert delivery.pinned is True
+    assert delivery.role_notified is True
+
+
+def test_new_game_news_delivery_can_start_as_pending() -> None:
+    from jersey.models import GameNewsDelivery
+
+    delivery = GameNewsDelivery(
+        guild_id=1,
+        source_id=2,
+        article_id="article-2",
+        message_id=0,
+        delivery_status="pending",
+        pinned=False,
+        role_notified=False,
+    )
+    assert delivery.delivery_status == "pending"
+    assert delivery.message_id == 0
+    assert delivery.pinned is False
+    assert delivery.role_notified is False

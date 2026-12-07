@@ -467,7 +467,14 @@ class PlannerTimezoneSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        self.planner_view.selected_timezone = self.values[0]  # type: ignore[attr-defined]
+        selected = self.values
+        if not selected:
+            await send_embed(interaction, self.planner_view.cog.bot, "Не удалось прочитать часовой пояс.")
+            return
+        timezone_name = selected[0]
+        self.planner_view.selected_timezone = timezone_name  # type: ignore[attr-defined]
+        for option in self.options:
+            option.default = option.value == timezone_name
         await interaction.response.edit_message(view=self.view)
 
 
@@ -1622,26 +1629,17 @@ class PlannerSetupView(discord.ui.View):
         return False
 
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
-        values = interaction.data.get("values") if interaction.data else None
-        guild = interaction.guild
-        if (
-            not isinstance(values, list)
-            or not values
-            or not isinstance(values[0], str)
-            or guild is None
-        ):
-            await send_embed(interaction, self.cog.bot, "Не удалось прочитать выбранный канал.")
-            return
-        channel = guild.get_channel_or_thread(int(values[0]))
+        selected = self.channel_select.values
+        channel = selected[0] if selected else None
         self.channel_id = channel.id if isinstance(channel, discord.TextChannel) else None
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _repeat_changed(self, interaction: discord.Interaction) -> None:
-        values = interaction.data.get("values") if interaction.data else None
-        if not isinstance(values, list) or not values or not isinstance(values[0], str):
+        selected = self.repeat_select.values
+        if not selected:
             await send_embed(interaction, self.cog.bot, "Не удалось прочитать повторение.")
             return
-        self.recurrence_value = values[0]
+        self.recurrence_value = str(selected[0])
         for option in self.repeat_select.options:
             option.default = option.value == self.recurrence_value
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)

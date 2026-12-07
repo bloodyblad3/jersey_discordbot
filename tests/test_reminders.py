@@ -315,7 +315,7 @@ def test_planner_modal_respects_discord_five_component_limit() -> None:
     from jersey.cogs.reminders import PlannerItemModal
 
     modal = PlannerItemModal(None, "reminder", "Europe/Moscow")  # type: ignore[arg-type]
-    assert len(modal.children) == 4
+    assert len(modal.children) == 3
 
 
 def test_monthly_planner_recurrence_preserves_original_day_after_short_month() -> None:

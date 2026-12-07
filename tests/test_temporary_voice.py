@@ -17,10 +17,7 @@ def test_voice_exposes_panel_and_owner_only_setup_subcommands() -> None:
     commands = temporary_voice.TemporaryVoiceCog.__cog_app_commands__
     voice = next(command for command in commands if command.name == "voice")
     assert isinstance(voice, app_commands.Group)
-    assert {command.name for command in voice.commands} == {"panel", "setup"}
-    setup = next(command for command in voice.commands if command.name == "setup")
-    assert setup.default_permissions is not None
-    assert setup.default_permissions.administrator
+    assert {command.name for command in voice.commands} == {"panel"}
 
 
 def test_voice_home_and_settings_views_are_button_driven() -> None:

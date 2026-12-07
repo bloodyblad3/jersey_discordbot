@@ -688,3 +688,63 @@ def test_planner_creation_modal_keeps_root_panel_for_return_navigation() -> None
     root = PlannerPanelView(None, 100)  # type: ignore[arg-type]
     modal = PlannerItemModal(None, "reminder", "UTC", root)  # type: ignore[arg-type]
     assert modal.back_view is root
+
+
+@pytest.mark.asyncio
+async def test_planner_delivery_targets_are_persisted_independently(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import asynccontextmanager
+
+    from jersey.cogs.reminders import RemindersCog
+    from jersey.models import PlannerItem
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'planner-delivery.sqlite3'}")
+    async with engine.begin() as connection:
+        await connection.run_sync(cast(Any, PlannerItem).__table__.create)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as session:
+        item = PlannerItem(
+            guild_id=10,
+            channel_id=20,
+            user_id=30,
+            title="Delivery test",
+            delivery_mode="both",
+            kind="reminder",
+            scheduled_at=datetime.now(UTC) - timedelta(seconds=1),
+            timezone="UTC",
+            status="active",
+            delivery_lease_token="lease-1",
+            delivery_lease_until=datetime.now(UTC) + timedelta(minutes=5),
+        )
+        session.add(item)
+        await session.commit()
+        await session.refresh(item)
+        item_id = item.id
+    assert item_id is not None
+
+    @asynccontextmanager
+    async def session_scope():
+        async with factory() as session:
+            yield session
+
+    monkeypatch.setattr(jersey.cogs.reminders, "get_session", session_scope)
+    cog = RemindersCog(None)  # type: ignore[arg-type]
+    try:
+        assert await cog._mark_planner_delivery(item_id, "lease-1", "channel")
+        async with factory() as session:
+            saved = await session.get(PlannerItem, item_id)
+            assert saved is not None
+            assert saved.channel_delivered is True
+            assert saved.dm_delivered is False
+
+        assert await cog._mark_planner_delivery(item_id, "lease-1", "dm")
+        async with factory() as session:
+            saved = await session.get(PlannerItem, item_id)
+            assert saved is not None
+            assert saved.channel_delivered is True
+            assert saved.dm_delivered is True
+
+        assert not await cog._mark_planner_delivery(item_id, "expired-lease", "dm")
+    finally:
+        await engine.dispose()

@@ -410,7 +410,7 @@ def _dashboard_embed(
                 inline=True,
             )
         if len(feeds) > 20:
-            embed.set_footer(text=f"Показано 20 из {len(feeds)} источников")
+            embed.set_footer(text="Jersey • Systems")
     elif section == "filters":
         embed.description = (
             "Настройки категорий независимы для каждого subreddit. Сначала публикация "

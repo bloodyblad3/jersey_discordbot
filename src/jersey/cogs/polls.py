@@ -697,7 +697,6 @@ class PollPanelView(discord.ui.View):
 
 
 class PollsCog(commands.Cog):
-
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
@@ -1268,7 +1267,9 @@ class PollSetupView(discord.ui.View):
     @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary, row=3)
     async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         guild = interaction.guild
-        channel = guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
+        channel = (
+            guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
+        )
         if not isinstance(channel, discord.TextChannel):
             await send_embed(interaction, self.cog.bot, "Сначала выбери текстовый канал.")
             return

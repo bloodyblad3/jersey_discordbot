@@ -189,7 +189,7 @@ def test_game_news_embed_uses_announcement_art_as_hero_without_game_thumbnail() 
     assert embed.thumbnail.url is None
     assert embed.image.url == "https://cdn.example.com/news-image.png"
     assert embed.description == "A clean announcement summary."
-    assert embed.footer.text == NEWS_FOOTER
+    assert embed.footer.text == "Jersey • News Dota 2"
     assert [field.name for field in embed.fields] == ["Дата публикации", "Раздел"]
 
 

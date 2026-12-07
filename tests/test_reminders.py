@@ -437,3 +437,18 @@ def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:
         if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
     }
     assert {"✏️ Изменить", "⏯️ Включить / выключить", "🗑️ Удалить"} <= labels
+
+
+
+def test_custom_planner_interval_skips_missed_notifications_without_drift() -> None:
+    from jersey.cogs.reminders import next_planner_interval_occurrence
+
+    first_due = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
+    due, local = next_planner_interval_occurrence(
+        first_due,
+        3 * 60 * 60,
+        "Europe/Moscow",
+        now=first_due + timedelta(hours=7, minutes=20),
+    )
+    assert due == first_due + timedelta(hours=9)
+    assert local == datetime(2027, 1, 1, 21, 0)

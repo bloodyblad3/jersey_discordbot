@@ -1279,6 +1279,8 @@ class RemindersCog(commands.Cog):
                 item.recurrence,
                 item.recurrence_anchor_day,
             )
+            interval_seconds = item.interval_seconds
+            scheduled_at = item.scheduled_at
         channel = self.bot.get_channel(channel_id)
         if channel is None:
             try:
@@ -1311,9 +1313,25 @@ class RemindersCog(commands.Cog):
             return
         if recurrence != "none" and local_text:
             try:
-                next_due, next_local = next_planner_occurrence(
-                    datetime.fromisoformat(local_text), timezone_name, recurrence, anchor_day
-                )
+                if recurrence == "interval":
+                    if interval_seconds is None or scheduled_at is None or interval_seconds <= 0:
+                        raise ValueError("Custom repeat is missing its interval or initial schedule.")
+                    old_due = (
+                        scheduled_at.replace(tzinfo=UTC)
+                        if scheduled_at.tzinfo is None
+                        else scheduled_at.astimezone(UTC)
+                    )
+                    now = datetime.now(UTC)
+                    missed = max(
+                        1,
+                        int((now - old_due).total_seconds() // interval_seconds) + 1,
+                    )
+                    next_due = old_due + timedelta(seconds=interval_seconds * missed)
+                    next_local = next_due.astimezone(ZoneInfo(timezone_name)).replace(tzinfo=None)
+                else:
+                    next_due, next_local = next_planner_occurrence(
+                        datetime.fromisoformat(local_text), timezone_name, recurrence, anchor_day
+                    )
             except (ValueError, ZoneInfoNotFoundError):
                 log.exception("Could not calculate recurrence for planner item %s", item_id)
                 await self._finish_planner_item(item_id, token, "failed")

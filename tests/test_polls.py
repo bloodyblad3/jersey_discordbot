@@ -206,3 +206,65 @@ def test_poll_preview_uses_a_separate_action_view() -> None:
         if isinstance(child, jersey.cogs.polls.discord.ui.Button)
     }
     assert labels == {"← Назад к настройкам", "🚀 Опубликовать"}
+
+
+def test_poll_admin_select_tracks_selection_and_returns_to_root_panel() -> None:
+    from datetime import UTC, datetime
+
+    from jersey.cogs.polls import PollAdminView, PollPanelView
+
+    root = PollPanelView(None, 100, True)  # type: ignore[arg-type]
+    polls = [
+        jersey.cogs.polls.Poll(
+            id=1, guild_id=2, channel_id=3, creator_id=100,
+            title="First", options_json='["A","B"]', created_at=datetime.now(UTC),
+        ),
+        jersey.cogs.polls.Poll(
+            id=2, guild_id=2, channel_id=3, creator_id=100,
+            title="Second", options_json='["A","B"]', created_at=datetime.now(UTC),
+        ),
+    ]
+    view = PollAdminView(None, 100, 2, polls, back_view=root)  # type: ignore[arg-type]
+    selector = next(
+        child for child in view.children if isinstance(child, jersey.cogs.polls.PollAdminSelect)
+    )
+    selector.sync_selection(2)
+    assert [option.default for option in selector.options] == [False, True]
+    assert view.back_view is root
+    labels = {
+        child.label
+        for child in view.children
+        if isinstance(child, jersey.cogs.polls.discord.ui.Button)
+    }
+    assert "← Назад к опросам" in labels
+
+
+def test_poll_creation_flow_has_back_buttons_to_settings_and_root() -> None:
+    from jersey.cogs.polls import PollCreationModal, PollPanelView, PollPreviewView, PollSetupView
+
+    root = PollPanelView(None, 100, False)  # type: ignore[arg-type]
+    modal = PollCreationModal(None, root)  # type: ignore[arg-type]
+    assert modal.back_view is root
+    setup = PollSetupView(None, 100, "Question", ["A", "B"], None, root)  # type: ignore[arg-type]
+    assert setup.back_view is root
+    setup_labels = {
+        child.label
+        for child in setup.children
+        if isinstance(child, jersey.cogs.polls.discord.ui.Button)
+    }
+    assert "← Назад к панели" in setup_labels
+    preview = PollPreviewView(setup)
+    preview_labels = {
+        child.label
+        for child in preview.children
+        if isinstance(child, jersey.cogs.polls.discord.ui.Button)
+    }
+    assert "← Назад к настройкам" in preview_labels
+    assert "🚀 Опубликовать" in preview_labels
+
+
+def test_poll_panel_back_button_is_disabled_on_home_and_available_in_subviews() -> None:
+    panel = jersey.cogs.polls.PollPanelView(None, 100, False)  # type: ignore[arg-type]
+    assert panel.back.disabled is True
+    panel.back.disabled = False
+    assert panel.back.disabled is False

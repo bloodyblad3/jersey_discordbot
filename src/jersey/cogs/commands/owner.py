@@ -37,12 +37,9 @@ class OwnerCommandsCog(commands.Cog):
         embed.add_field(
             name="Для всех участников",
             value=(
-                "`/voice panel` · открыть меню своей временной комнаты\n"
-                "`/poll create` · создать голосование\n"
-                "`/poll close` · завершить своё голосование\n"
-                "`/remind create` · создать напоминание\n"
-                "`/remind list` · посмотреть свои напоминания\n"
-                "`/remind cancel` · отменить своё напоминание"
+                "`/voice panel` · открыть панель своей временной комнаты\n"
+                "`/poll` · открыть панель голосований\n"
+                "`/remind` · открыть планировщик: заметки, таймеры и напоминания"
             ),
             inline=False,
         )
@@ -50,9 +47,9 @@ class OwnerCommandsCog(commands.Cog):
             embed.add_field(
                 name="Администрирование",
                 value=(
-                    "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
-                    "`/news add/list/edit/toggle/remove/force` · официальные новости игр\n"
-                    "`/roles game add`, `/roles game remove` · игровые роли\n"
+                    "`/reddit` · панель Reddit-лент\n"
+                    "`/news` · панель официальных новостей игр\n"
+                    "`/roles game add/remove` · управление игровыми ролями\n"
                     "`/admin` · настройки Reminders, Polls, Voice и Roles\n"
                     "`/create embed` · опубликовать Embed-сообщение"
                 ),

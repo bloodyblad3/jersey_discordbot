@@ -195,7 +195,7 @@ class AdminPanelView(discord.ui.View):
     ) -> discord.Embed:
         if self.section == "home":
             embed = create_embed(
-                title="Настройки сервера",
+                title="Админ панель сервера",
                 description=(
                     "Выбери раздел, который хочешь настроить. "
                     "Все административные действия собраны здесь."

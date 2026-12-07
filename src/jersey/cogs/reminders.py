@@ -546,7 +546,6 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
             item.interval_seconds = interval_seconds
             item.recurrence_anchor_day = _planner_anchor_day(str(self.schedule.value), local)
             if item.status in {"failed", "cancelled"}:
-                if item.status in {"failed", "cancelled"}:
                 item.status = "active"
             item.delivery_attempts = 0
             item.next_attempt_at = None
@@ -926,14 +925,15 @@ class RemindersCog(commands.Cog):
                 item.scheduled_at = due
                 item.local_datetime = local.isoformat(timespec="minutes") if local else None
                 item.recurrence_anchor_day = _planner_anchor_day(when, local)
-            item.status = "active"
+            if item.status in {"failed", "cancelled"}:
+                item.status = "active"
             item.delivery_attempts = 0
             item.next_attempt_at = None
             item.delivery_lease_token = None
             item.delivery_lease_until = None
             session.add(item)
             await session.commit()
-        await send_embed(interaction, self.bot, f"✅ Запись #{item_id} обновлена и включена.")
+        await send_embed(interaction, self.bot, f"✅ Запись #{item_id} обновлена.")
 
     @remind.command(name="planner_toggle", description="Включить или отключить свою запись")
     @app_commands.guild_only()

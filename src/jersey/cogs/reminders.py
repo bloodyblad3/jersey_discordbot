@@ -2039,7 +2039,7 @@ class PlannerSetupView(discord.ui.View):
             ),
             recurrence_anchor_day=_planner_anchor_day(self.schedule_text, local),
         )
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.response.defer()
         async with get_session() as session:
             session.add(item)
             await session.commit()

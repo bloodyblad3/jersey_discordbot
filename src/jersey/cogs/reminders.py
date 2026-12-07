@@ -1795,11 +1795,7 @@ class PlannerSetupView(discord.ui.View):
             title="✅  Запись запланирована",
             description=f"**{discord.utils.escape_markdown(self.title)}**\n"
             f"Доставка: {channel.mention}\n"
-            + (
-                f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>"
-                if due
-                else "Сохранено"
-            ),
+            + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранено"),
         )
         success_embed.set_footer(text="Jersey • Systems")
         await interaction.edit_original_response(embed=success_embed, view=None)
@@ -1808,8 +1804,14 @@ class PlannerSetupView(discord.ui.View):
 
 class ReminderSetupView(PlannerSetupView):
     def __init__(
-        self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str,
-        body: str, timezone_name: str, default_channel: discord.TextChannel | None
+        self,
+        cog: RemindersCog,
+        owner_id: int,
+        title: str,
+        schedule_text: str,
+        body: str,
+        timezone_name: str,
+        default_channel: discord.TextChannel | None,
     ) -> None:
         super().__init__(
             cog, owner_id, "reminder", title, schedule_text, body, timezone_name, default_channel

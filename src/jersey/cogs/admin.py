@@ -78,7 +78,18 @@ class AdminPanelView(discord.ui.View):
             channel_id = 0
         channel = interaction.guild.get_channel(channel_id) if interaction.guild else None
         if not isinstance(channel, discord.TextChannel):
-            await send_embed(interaction, None, "Выбери текстовый канал этого сервера.")
+            await send_embed(interaction, self.bot, "Выбери текстовый канал этого сервера.")
+            return
+        bot_member = interaction.guild.me if interaction.guild else None
+        if bot_member is None:
+            await send_embed(interaction, self.bot, "Не удалось проверить права бота на выбранном канале.")
+            return
+        permissions = channel.permissions_for(bot_member)
+        if not (permissions.view_channel and permissions.send_messages and permissions.embed_links):
+            await send_embed(
+                interaction, self.bot,
+                "У бота должны быть права «Просмотр канала», «Отправка сообщений» и «Встраивание ссылок».",
+            )
             return
         async with get_session() as session:
             config = await session.get(GuildChannelConfig, self.guild_id)

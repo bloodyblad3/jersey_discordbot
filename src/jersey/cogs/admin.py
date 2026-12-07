@@ -378,13 +378,14 @@ class AdminPanelView(discord.ui.View):
                 interaction, self.bot, "Модуль временных комнат сейчас недоступен."
             )
             return
-        await cog.setup_voice(interaction, category, self.default_limit)
+        await cog.setup_voice(
+            interaction, category, self.default_limit, respond=False
+        )
         channels, voice, join_role = await self._load_state()
-        if interaction.message is not None:
-            await interaction.message.edit(
-                embed=self.build_embed(channels, voice, join_role),
-                view=self,
-            )
+        await interaction.response.edit_message(
+            embed=self.build_embed(channels, voice, join_role),
+            view=self,
+        )
 
     async def _role_action_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []

@@ -71,11 +71,10 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
         for command in roles.commands
         if isinstance(command, app_commands.Group)
     }
-    assert set(role_groups) == {"game", "join"}
+    assert set(role_groups) == {"game"}
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
     assert {command.name for command in create.commands} == {"embed"}
     assert {command.name for command in role_groups["game"].commands} == {"add", "remove"}
-    assert {command.name for command in role_groups["join"].commands} == {"set", "clear"}
     assert {command.name for command in owner.commands} == {
         "ping",
         "status",
@@ -124,8 +123,6 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
     assert reddit.default_permissions.administrator
     assert can_manage_reddit in reddit.checks
     roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
-    give = _command(roles, "give")
-    assert can_manage_roles in give.checks
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
     create_embed = _command(create, "embed")
     assert can_manage_roles in create_embed.checks
@@ -177,3 +174,11 @@ def test_poll_close_and_reminder_cancel_use_centralized_admin_policy() -> None:
 
     assert "is_guild_admin(interaction)" in inspect.getsource(PollsCog.close_poll)
     assert "is_guild_admin(interaction)" in inspect.getsource(RemindersCog.planner_cancel)
+
+def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> None:
+    from jersey.cogs.temporary_voice import TemporaryVoiceCog
+
+    roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
+    assert {command.name for command in roles.commands} == {"game"}
+    voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
+    assert {command.name for command in voice.commands} == {"panel"}

@@ -1836,8 +1836,14 @@ class TimerSetupView(PlannerSetupView):
 
 class EventSetupView(PlannerSetupView):
     def __init__(
-        self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str,
-        body: str, timezone_name: str, default_channel: discord.TextChannel | None
+        self,
+        cog: RemindersCog,
+        owner_id: int,
+        title: str,
+        schedule_text: str,
+        body: str,
+        timezone_name: str,
+        default_channel: discord.TextChannel | None,
     ) -> None:
         super().__init__(
             cog, owner_id, "event", title, schedule_text, body, timezone_name, default_channel

@@ -53,23 +53,10 @@ def test_yearly_reminder_handles_february_29() -> None:
     assert due.tzinfo is UTC
 
 
-def test_reminder_group_exposes_create_list_and_cancel() -> None:
-    group = next(
-        command
-        for command in jersey.cogs.reminders.RemindersCog.__cog_app_commands__
-        if command.name == "remind"
-    )
-    assert isinstance(group, app_commands.Group)
-    assert {command.name for command in group.commands} == {
-        "create",
-        "list",
-        "cancel",
-        "panel",
-        "planner_cancel",
-        "planner_edit",
-        "planner_toggle",
-        "planner_delete",
-    }
+def test_reminder_exposes_only_one_root_slash_command() -> None:
+    commands = jersey.cogs.reminders.RemindersCog.__cog_app_commands__
+    assert [command.name for command in commands] == ["remind"]
+    assert isinstance(commands[0], app_commands.Command)
 
 
 def test_reminder_rejects_naive_comparison_datetime() -> None:

@@ -273,8 +273,11 @@ def test_poll_creation_flow_has_back_buttons_to_settings_and_root() -> None:
     assert "🚀 Опубликовать" in preview_labels
 
 
-def test_poll_panel_back_button_is_disabled_on_home_and_available_in_subviews() -> None:
+def test_poll_panel_has_no_redundant_back_button() -> None:
     panel = jersey.cogs.polls.PollPanelView(None, 100, False)  # type: ignore[arg-type]
-    assert panel.back.disabled is True
-    panel.back.disabled = False
-    assert panel.back.disabled is False
+    labels = {
+        child.label
+        for child in panel.children
+        if isinstance(child, jersey.cogs.polls.discord.ui.Button)
+    }
+    assert "← Назад" not in labels

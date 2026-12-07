@@ -197,7 +197,12 @@ async def _claim_due_planner_ids(
         .where(
             col(PlannerItem.status) == "active",
             col(PlannerItem.scheduled_at).is_not(None),
-            col(PlannerItem.scheduled_at) <= now,
+            (col(PlannerItem.scheduled_at) <= now)
+            | (
+                col(PlannerItem.advance_at).is_not(None)
+                & (col(PlannerItem.advance_at) <= now)
+                & col(PlannerItem.advance_sent).is_(False)
+            ),
             (col(PlannerItem.next_attempt_at).is_(None))
             | (col(PlannerItem.next_attempt_at) <= now),
             (col(PlannerItem.delivery_lease_until).is_(None))
@@ -1584,6 +1589,12 @@ class RemindersCog(commands.Cog):
             channel_id, user_id = item.channel_id, item.user_id
             delivery_mode = item.delivery_mode
             title, body, kind = item.title, item.body, item.kind
+            advance_at, advance_sent = item.advance_at, item.advance_sent
+            advance_notice_seconds = (
+                int((item.scheduled_at - item.advance_at).total_seconds())
+                if item.scheduled_at is not None and item.advance_at is not None
+                else 0
+            )
             timezone_name, local_text, recurrence, anchor_day = (
                 item.timezone,
                 item.local_datetime,
@@ -1607,17 +1618,33 @@ class RemindersCog(commands.Cog):
             if not isinstance(channel, (discord.TextChannel, discord.Thread)):
                 await self._finish_planner_item(item_id, token, "cancelled")
                 return
+        now = datetime.now(UTC)
+        is_advance = (
+            kind == "reminder"
+            and advance_at is not None
+            and not advance_sent
+            and scheduled_at is not None
+            and advance_at <= now < scheduled_at
+        )
         embed = create_embed(
-            title={"timer": "⏱️  Таймер", "event": "📅  Событие"}.get(kind, "⏰  Напоминание"),
-            description=f"**Напоминание • <@{user_id}>**\n"
+            title=(
+                "🔔  Предварительное напоминание"
+                if is_advance
+                else {"timer": "⏱️  Таймер", "event": "📅  Событие"}.get(kind, "⏰  Напоминание")
+            ),
+            description=f"**<@{user_id}>**\n"
             f"**{discord.utils.escape_markdown(title)}**"
-            + (f"\n\n{discord.utils.escape_markdown(body)}" if body else ""),
+            + (f"\n\n{discord.utils.escape_markdown(body)}" if body else "")
+            + (
+                f"\n\nОсновное напоминание: <t:{_planner_timestamp(scheduled_at)}:F>"
+                if is_advance and scheduled_at is not None
+                else ""
+            ),
         )
         embed.set_footer(text="Jersey • Systems")
         try:
             if delivery_mode in {"channel", "both"} and channel is not None:
                 await channel.send(
-                    content=f"<@{user_id}>",
                     embed=embed,
                     allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),
                 )
@@ -1636,6 +1663,25 @@ class RemindersCog(commands.Cog):
         except (discord.NotFound, discord.HTTPException):
             log.exception("Could not deliver planner item %s", item_id)
             await self._retry_planner_item(item_id, token)
+            return
+        if is_advance:
+            async with get_session() as session:
+                current = (
+                    await session.exec(
+                        select(PlannerItem).where(
+                            PlannerItem.id == item_id,
+                            PlannerItem.delivery_lease_token == token,
+                        )
+                    )
+                ).first()
+                if current is not None:
+                    current.advance_sent = True
+                    current.delivery_lease_token = None
+                    current.delivery_lease_until = None
+                    current.next_attempt_at = None
+                    current.delivery_attempts = 0
+                    session.add(current)
+                    await session.commit()
             return
         if kind == "timer" and recurrence in {"timer", "interval"}:
             if interval_seconds is None or interval_seconds <= 0:
@@ -1657,6 +1703,8 @@ class RemindersCog(commands.Cog):
                 ).first()
                 if item is not None:
                     item.scheduled_at = next_due
+                    item.advance_at = None
+                    item.advance_sent = False
                     item.local_datetime = next_local.isoformat(timespec="seconds")
                     item.delivery_lease_token = None
                     item.delivery_lease_until = None
@@ -1696,6 +1744,12 @@ class RemindersCog(commands.Cog):
                 ).first()
                 if item is not None:
                     item.scheduled_at = next_due
+                    item.advance_at = (
+                        next_due - timedelta(seconds=advance_notice_seconds)
+                        if advance_notice_seconds
+                        else None
+                    )
+                    item.advance_sent = False
                     item.local_datetime = next_local.isoformat(timespec="minutes")
                     item.delivery_lease_token = None
                     item.delivery_lease_until = None
@@ -1797,6 +1851,24 @@ class PlannerScheduleEditModal(discord.ui.Modal):
         )
 
 
+class PlannerCreatedView(discord.ui.View):
+    def __init__(self, cog: RemindersCog, owner_id: int) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.owner_id = owner_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта панель принадлежит другому участнику.")
+        return False
+
+    @discord.ui.button(label="← Назад к планировщику", style=discord.ButtonStyle.secondary)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        view = PlannerPanelView(self.cog, self.owner_id)
+        await interaction.response.edit_message(embed=view.build_embed(), view=view)
+
+
 class PlannerPreviewView(discord.ui.View):
     def __init__(self, setup_view: PlannerSetupView) -> None:
         super().__init__(timeout=600)
@@ -1873,6 +1945,7 @@ class PlannerSetupView(discord.ui.View):
         self.channel_id: int | None = default_channel.id if default_channel else None
         self.delivery_mode = "dm"
         self.recurrence_value = "none"
+        self.advance_notice_seconds = 0
         self.preview_mode = False
         self.channel_select = discord.ui.ChannelSelect(
             channel_types=[discord.ChannelType.text],
@@ -1921,6 +1994,24 @@ class PlannerSetupView(discord.ui.View):
         self.repeat_select.callback = self._repeat_changed
         if kind in {"reminder", "timer"}:
             self.add_item(self.repeat_select)
+        if kind == "reminder":
+            self.advance_select = discord.ui.Select(
+                placeholder="Напомнить заранее",
+                min_values=1,
+                max_values=1,
+                options=[
+                    discord.SelectOption(label="Без предварительного напоминания", value="0", default=True),
+                    discord.SelectOption(label="За 5 минут", value="300"),
+                    discord.SelectOption(label="За 15 минут", value="900"),
+                    discord.SelectOption(label="За 30 минут", value="1800"),
+                    discord.SelectOption(label="За 1 час", value="3600"),
+                    discord.SelectOption(label="За 1 день", value="86400"),
+                    discord.SelectOption(label="За 1 неделю", value="604800"),
+                ],
+                row=4,
+            )
+            self.advance_select.callback = self._advance_changed
+            self.add_item(self.advance_select)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id == self.owner_id:
@@ -1949,6 +2040,14 @@ class PlannerSetupView(discord.ui.View):
             and channel.guild.id == interaction.guild_id
             else None
         )
+        await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
+
+    async def _advance_changed(self, interaction: discord.Interaction) -> None:
+        values = interaction.data.get("values") if interaction.data else None
+        if not isinstance(values, list) or not values:
+            await send_embed(interaction, self.cog.bot, "Не удалось прочитать предварительное напоминание.")
+            return
+        self.advance_notice_seconds = int(values[0])
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _repeat_changed(self, interaction: discord.Interaction) -> None:
@@ -2013,6 +2112,9 @@ class PlannerSetupView(discord.ui.View):
                 f"**{'После сигнала' if self.kind == 'timer' else 'Повторять'}:** {repeat_text}"
             )
         description_lines.append(f"**Доставка:** {delivery_text}")
+        if self.kind == "reminder":
+            advance_text = _format_interval(self.advance_notice_seconds) if self.advance_notice_seconds else "не выбрано"
+            description_lines.append(f"**Напомнить заранее:** {advance_text}")
         description = "\n".join(description_lines)
         if self.body:
             description += f"\n\n{discord.utils.escape_markdown(self.body)[:700]}"
@@ -2084,6 +2186,10 @@ class PlannerSetupView(discord.ui.View):
             title=self.title,
             body=self.body,
             scheduled_at=due,
+            advance_at=(due - timedelta(seconds=self.advance_notice_seconds))
+            if due is not None and self.kind == "reminder" and self.advance_notice_seconds
+            else None,
+            advance_sent=False,
             timezone=self.selected_timezone,
             local_datetime=local.isoformat(timespec="minutes") if local else None,
             recurrence=recurrence,
@@ -2106,7 +2212,9 @@ class PlannerSetupView(discord.ui.View):
             + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранено"),
         )
         success_embed.set_footer(text="Jersey • Systems")
-        await interaction.edit_original_response(embed=success_embed, view=None)
+        await interaction.edit_original_response(
+            embed=success_embed, view=PlannerCreatedView(self.cog, self.owner_id)
+        )
         self.stop()
 
     @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=4)
@@ -2251,7 +2359,9 @@ class NoteSetupView(discord.ui.View):
             item_id = item.id
         success = create_embed(title="📝 Заметка сохранена", description=f"Запись #{item_id}")
         success.set_footer(text="Jersey • Systems")
-        await interaction.edit_original_response(embed=success, view=None)
+        await interaction.edit_original_response(
+            embed=success, view=PlannerCreatedView(self.cog, self.owner_id)
+        )
         self.stop()
 
 
@@ -2409,6 +2519,7 @@ class PlannerPanelView(discord.ui.View):
                     .where(
                         PlannerItem.guild_id == interaction.guild_id,
                         PlannerItem.user_id == interaction.user.id,
+                        PlannerItem.status != "completed",
                     )
                     .order_by(col(PlannerItem.created_at).desc())
                     .limit(25)

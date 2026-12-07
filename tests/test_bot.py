@@ -108,8 +108,10 @@ def test_bot_controls_are_server_owner_only() -> None:
             commands[name].callback
         )
     status_source = inspect.getsource(commands["status"].callback)
-    assert "guilds = 1" in status_source
-    assert "sum(guild.member_count or 0 for guild in self.bot.guilds)" not in status_source
+    assert "shutil.disk_usage" in status_source
+    assert "PlannerItem" in status_source
+    assert "GameNewsDelivery" in status_source
+    assert "backup_sets" in status_source
 
 
 def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:

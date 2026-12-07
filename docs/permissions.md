@@ -14,6 +14,7 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | Command | Required actor | Scope / notes |
 |---|---|---|
 | `/help` | Any user | Shows only the operations appropriate to the actor |
+| `/admin` | Guild Owner or Guild Administrator | Private settings panel for Reminders, Polls, Voice and Roles; actions recheck section-specific permissions |
 | `/bot ping` | Guild Owner | Current guild only |
 | `/bot status` | Guild Owner | Current guild-scoped status; does not disclose other guilds' counts |
 | `/bot restart` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |

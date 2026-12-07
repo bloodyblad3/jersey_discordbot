@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -244,7 +246,7 @@ class AdminPanelView(discord.ui.View):
         if not isinstance(category, discord.CategoryChannel):
             await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
             return
-        cog = self.bot.get_cog("TemporaryVoiceCog")
+        cog = cast(Any, self.bot.get_cog("TemporaryVoiceCog"))
         if cog is None:
             await send_embed(interaction, self.bot, "Модуль временных комнат сейчас недоступен.")
             return
@@ -256,7 +258,7 @@ class AdminPanelView(discord.ui.View):
         self.selected_member = None
         self.selected_role = None
         if self.role_action == "join_remove":
-            cog = self.bot.get_cog("RolesCommandsCog")
+            cog = cast(Any, self.bot.get_cog("RolesCommandsCog"))
             if cog is None:
                 await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
                 return

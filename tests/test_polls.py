@@ -166,11 +166,15 @@ def test_closed_poll_embed_shows_winner_author_and_schedule() -> None:
         response_count=5,
     )
     field_map = {field.name: field.value for field in embed.fields}
-    assert "🏆" in field_map["🏆 Итог"]
-    assert "Dota 2" in field_map["🏆 Итог"]
-    assert "<@123456>" == field_map["Автор"]
-    assert "<t:" in field_map["Создано"]
-    assert "<t:" in field_map["Завершение"]
+    winner = field_map["🏆 Итог"] or ""
+    author = field_map["Автор"] or ""
+    created_at_value = field_map["Создано"] or ""
+    ends_at_value = field_map["Завершение"] or ""
+    assert "🏆" in winner
+    assert "Dota 2" in winner
+    assert author == "<@123456>"
+    assert "<t:" in created_at_value
+    assert "<t:" in ends_at_value
 
 
 def test_poll_panel_disables_admin_controls_for_non_admins() -> None:

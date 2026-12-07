@@ -461,12 +461,13 @@ def next_planner_occurrence(
     return due, local
 
 
+def _is_reminders_channel_name(name: str) -> bool:
+    return re.sub(r"[\W_]+", "", name.casefold()) == "напоминания"
+
+
 def is_reminders_channel(channel: object) -> bool:
     """Only allow the planner in the dedicated reminders text channel."""
-    if not isinstance(channel, discord.TextChannel):
-        return False
-    normalized_name = re.sub(r"[\\W_]+", "", channel.name.casefold())
-    return normalized_name == "напоминания"
+    return isinstance(channel, discord.TextChannel) and _is_reminders_channel_name(channel.name)
 
 
 PLANNER_TIMEZONES: tuple[tuple[str, str], ...] = (
@@ -1940,12 +1941,6 @@ class PlannerDeliverySelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         self.setup_view.delivery_mode = self.values[0]
-        if self.values[0] == "dm":
-            if self.setup_view.channel_select in self.setup_view.children:
-                self.setup_view.remove_item(self.setup_view.channel_select)
-            self.setup_view.channel_id = None
-        elif self.setup_view.channel_select not in self.setup_view.children:
-            self.setup_view.add_item(self.setup_view.channel_select)
         for option in self.options:
             option.default = option.value == self.setup_view.delivery_mode
         await interaction.response.edit_message(
@@ -2218,7 +2213,7 @@ class PlannerSetupView(discord.ui.View):
             title="⏱️  Таймер запущен" if self.kind == "timer" else "✅  Запись запланирована",
             description=f"**Напоминание • <@{interaction.user.id}>**\n"
             f"**{discord.utils.escape_markdown(self.title)}**\n"
-            f"Доставка: { {'dm': 'личные сообщения', 'channel': channel.mention if channel else 'канал', 'both': f'личные сообщения и {channel.mention if channel else "канал"}'}[self.delivery_mode] }\n"
+            f"Доставка: { {'dm': 'личные сообщения', 'channel': channel.mention if channel else f'<#{self.channel_id}>', 'both': f'личные сообщения и {channel.mention if channel else f'<#{self.channel_id}>'}'}[self.delivery_mode] }\n"
             + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранено"),
         )
         success_embed.set_footer(text="Jersey • Systems")

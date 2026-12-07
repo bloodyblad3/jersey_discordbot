@@ -191,7 +191,7 @@ class GameRoleSelect(discord.ui.Select):
             title="🎭  Роли обновлены",
             description="\n".join(sections) or "Изменений не потребовалось.",
         )
-        embed.set_footer(text="Jersey • Systems  ·  Можно выбрать другие роли")
+        embed.set_footer(text="Jersey • Systems")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
 

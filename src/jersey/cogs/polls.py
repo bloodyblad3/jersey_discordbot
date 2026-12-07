@@ -1309,6 +1309,30 @@ class PollSetupView(discord.ui.View):
         )
 
 
+class PollPreviewView(discord.ui.View):
+    def __init__(self, setup_view: PollSetupView) -> None:
+        super().__init__(timeout=600)
+        self.setup_view = setup_view
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.setup_view.owner_id:
+            return True
+        await send_embed(
+            interaction, self.setup_view.cog.bot, "Эта настройка принадлежит другому участнику."
+        )
+        return False
+
+    @discord.ui.button(label="← Назад к настройкам", style=discord.ButtonStyle.secondary)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.edit_message(
+            embed=self.setup_view.build_embed(preview=False), view=self.setup_view
+        )
+
+    @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary)
+    async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self.setup_view.publish(interaction, button)
+
+
 class PollCreationModal(discord.ui.Modal, title="Новое голосование"):
     question = discord.ui.TextInput(label="Вопрос", max_length=200)
     options = discord.ui.TextInput(

@@ -1728,9 +1728,16 @@ async def setup(bot: commands.Bot) -> None:
 
 
 # Guided reminder flow: details -> schedule settings -> private preview -> save.
-class PlannerScheduleEditModal(discord.ui.Modal, title="Текст и дата"):
+class PlannerScheduleEditModal(discord.ui.Modal):
     def __init__(self, view: PlannerSetupView) -> None:
-        super().__init__(timeout=300)
+        super().__init__(
+            title=(
+                "Дата и описание"
+                if view.kind == "reminder"
+                else "Длительность и описание"
+            ),
+            timeout=300,
+        )
         self.setup_view = view
         self.schedule = discord.ui.TextInput(
             label=(

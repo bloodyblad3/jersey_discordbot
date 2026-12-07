@@ -736,6 +736,8 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
                 else None
             )
             item.advance_sent = False
+            item.channel_delivered = False
+            item.dm_delivered = False
             item.local_datetime = local.isoformat(timespec="minutes") if local else None
             item.recurrence = recurrence
             item.interval_seconds = interval_seconds
@@ -1018,6 +1020,8 @@ class PlannerManagerView(discord.ui.View):
             return
         item.scheduled_at = due
         item.local_datetime = local.isoformat(timespec="seconds")
+        item.channel_delivered = False
+        item.dm_delivered = False
         item.status = "active"
         item.completed_at = None
         item.delivery_attempts = 0
@@ -1246,6 +1250,8 @@ class RemindersCog(commands.Cog):
                 item.scheduled_at = due
                 item.local_datetime = local.isoformat(timespec="minutes") if local else None
                 item.recurrence_anchor_day = _planner_anchor_day(when, local)
+                item.channel_delivered = False
+                item.dm_delivered = False
             if item.status in {"failed", "cancelled"}:
                 item.status = "active"
             item.delivery_attempts = 0

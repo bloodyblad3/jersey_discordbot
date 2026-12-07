@@ -54,3 +54,22 @@ def test_json_output_uses_utf8_even_with_legacy_stdout_encoding(monkeypatch) -> 
     payload = buffer.getvalue()
     assert json.loads(payload.decode("utf-8")) == {"title": "Patch notes\u200bupdate"}
     assert b"\xe2\x80\x8b" in payload
+
+
+def test_cli_accepts_maintenance_operation(tmp_path, monkeypatch) -> None:
+    import io
+    import json
+
+    from jersey.parsers.reddit import cli
+
+    output = io.StringIO()
+    monkeypatch.setenv("REDDIT_STATE_DB", str(tmp_path / "reddit.sqlite3"))
+    monkeypatch.setattr(cli.sys, "stdin", io.StringIO("{}"))
+    monkeypatch.setattr(cli.sys, "stdout", output)
+
+    assert cli.main(["maintenance"]) == 0
+    result = json.loads(output.getvalue())
+    assert result == {
+        "ok": True,
+        "cleanup": {"sent_queue": 0, "failed_queue": 0, "monthly_usage": 0},
+    }

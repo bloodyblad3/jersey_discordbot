@@ -796,8 +796,11 @@ class PollsCog(commands.Cog):
             "Голос можно изменить повторным выбором. Завершённые результаты остаются доступны.",
         )
         embed.set_footer(text="Jersey • Systems")
+        admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
         await interaction.response.send_message(
-            embed=embed, view=PollPanelView(self), ephemeral=True
+            embed=embed,
+            view=PollPanelView(self, interaction.user.id, admin),
+            ephemeral=True,
         )
 
     @poll.command(name="results", description="Посмотреть результаты голосования")
@@ -1034,6 +1037,10 @@ class PollsCog(commands.Cog):
                     _vote_counts(options, votes),
                     ends_at=poll.ends_at,
                     closed=True,
+                    creator_id=poll.creator_id,
+                    created_at=poll.created_at,
+                    allow_multiple=poll.allow_multiple,
+                    response_count=len(votes),
                 )
         if message_id is not None:
             channel = self.bot.get_channel(channel_id)
@@ -1093,6 +1100,10 @@ class PollsCog(commands.Cog):
                         _vote_counts(options, votes),
                         ends_at=poll.ends_at,
                         closed=True,
+                        creator_id=poll.creator_id,
+                        created_at=poll.created_at,
+                        allow_multiple=poll.allow_multiple,
+                        response_count=len(votes),
                     )
                     channel_id = poll.channel_id
                     message_id = poll.message_id

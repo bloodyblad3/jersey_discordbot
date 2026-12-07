@@ -216,12 +216,22 @@ def test_poll_admin_select_tracks_selection_and_returns_to_root_panel() -> None:
     root = PollPanelView(None, 100, True)  # type: ignore[arg-type]
     polls = [
         jersey.cogs.polls.Poll(
-            id=1, guild_id=2, channel_id=3, creator_id=100,
-            title="First", options_json='["A","B"]', created_at=datetime.now(UTC),
+            id=1,
+            guild_id=2,
+            channel_id=3,
+            creator_id=100,
+            title="First",
+            options_json='["A","B"]',
+            created_at=datetime.now(UTC),
         ),
         jersey.cogs.polls.Poll(
-            id=2, guild_id=2, channel_id=3, creator_id=100,
-            title="Second", options_json='["A","B"]', created_at=datetime.now(UTC),
+            id=2,
+            guild_id=2,
+            channel_id=3,
+            creator_id=100,
+            title="Second",
+            options_json='["A","B"]',
+            created_at=datetime.now(UTC),
         ),
     ]
     view = PollAdminView(None, 100, 2, polls, back_view=root)  # type: ignore[arg-type]

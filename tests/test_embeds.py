@@ -6,6 +6,7 @@ import pytest
 
 from jersey.utils.embeds import (
     JERSEY_ERROR,
+    JERSEY_INFO,
     JERSEY_RED,
     JERSEY_WARNING,
     NEWS_FOOTER,
@@ -55,7 +56,7 @@ def test_reddit_embed_uses_news_footer_and_normalised_post_data() -> None:
     assert embed.image.url == (
         "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/header.jpg"
     )
-    assert embed.footer.text == f"{NEWS_FOOTER} • r/DotA2"
+    assert embed.footer.text == NEWS_FOOTER
     assert any(field.name == "Сообщество" and field.value == "r/DotA2" for field in embed.fields)
     assert any(field.name == "Тег (flair)" and field.value == "News" for field in embed.fields)
     assert any(
@@ -79,7 +80,7 @@ def test_reddit_embed_truncates_long_summaries_with_ellipsis() -> None:
     assert embed.description is not None
     assert embed.description == ("x" * 397) + "..."
     assert len(embed.description) == 400
-    assert embed.footer.text == f"{NEWS_FOOTER} • r/WutheringWaves"
+    assert embed.footer.text == NEWS_FOOTER
     assert any(
         field.name == "Сообщество" and field.value == "r/WutheringWaves" for field in embed.fields
     )
@@ -188,7 +189,7 @@ def test_game_news_embed_uses_announcement_art_as_hero_without_game_thumbnail() 
     assert embed.thumbnail.url is None
     assert embed.image.url == "https://cdn.example.com/news-image.png"
     assert embed.description == "A clean announcement summary."
-    assert embed.footer.text == f"{NEWS_FOOTER} • Dota 2"
+    assert embed.footer.text == NEWS_FOOTER
     assert [field.name for field in embed.fields] == ["Дата публикации", "Раздел"]
 
 
@@ -247,13 +248,18 @@ def test_reddit_wuthering_waves_leaks_uses_full_size_game_header() -> None:
     )
 
 
-
 def test_phoenix_signal_uses_status_colors() -> None:
     assert create_embed("Обычный ответ").color.value == JERSEY_RED
     assert create_embed("Требуется внимание").color.value == JERSEY_WARNING
+    assert create_embed("Статус сервера").color.value == JERSEY_INFO
     assert create_embed("❌ Операция не выполнена").color.value == JERSEY_ERROR
 
 
 def test_explicit_embed_color_is_preserved() -> None:
     embed = create_embed("Обычный ответ", color=0x123456)
     assert embed.color.value == 0x123456
+
+
+def test_custom_footer_is_normalized_to_systems_branding() -> None:
+    embed = create_embed("Title", footer_text="Custom footer")
+    assert embed.footer.text == SYSTEMS_FOOTER

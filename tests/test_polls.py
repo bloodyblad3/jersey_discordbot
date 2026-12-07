@@ -193,9 +193,6 @@ def test_poll_preview_uses_real_line_breaks_for_options() -> None:
     assert "1. Dota 2\n2. Wuthering Waves" in description
     assert r"1. Dota 2\n2. Wuthering Waves" not in description
 
-
-
-
 def test_poll_preview_uses_a_separate_action_view() -> None:
     from jersey.cogs.polls import PollPreviewView, PollSetupView
 

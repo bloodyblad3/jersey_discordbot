@@ -194,3 +194,16 @@ def test_poll_preview_uses_real_line_breaks_for_options() -> None:
     assert r"1. Dota 2\n2. Wuthering Waves" not in description
 
 
+
+
+def test_poll_preview_uses_a_separate_action_view() -> None:
+    from jersey.cogs.polls import PollPreviewView, PollSetupView
+
+    setup = PollSetupView(None, 100, "Question", ["A", "B"], None)  # type: ignore[arg-type]
+    preview = PollPreviewView(setup)
+    labels = {
+        child.label
+        for child in preview.children
+        if isinstance(child, jersey.cogs.polls.discord.ui.Button)
+    }
+    assert labels == {"← Назад к настройкам", "🚀 Опубликовать"}

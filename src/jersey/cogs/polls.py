@@ -649,7 +649,10 @@ class PollPanelView(discord.ui.View):
                 )
             ).all()
         if not polls:
-            await send_embed(interaction, self.cog.bot, "У тебя пока нет голосований.")
+            await interaction.response.edit_message(
+                embed=create_embed(title="📊  Мои голосования", description="У тебя пока нет голосований."),
+                view=self,
+            )
             return
         lines = []
         for poll in polls:
@@ -661,7 +664,7 @@ class PollPanelView(discord.ui.View):
             )
         embed = create_embed(title="📊  Твои голосования", description="\n\n".join(lines))
         embed.set_footer(text="Jersey • Systems  ·  Последние 10 голосований")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await interaction.response.edit_message(embed=embed, view=self)
 
     @discord.ui.button(label="🛠️ Управление сервером", style=discord.ButtonStyle.secondary, row=1)
     async def admin_tools(

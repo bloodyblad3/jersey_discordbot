@@ -1785,6 +1785,66 @@ class EventSetupView(PlannerSetupView):
         )
 
 
+class NoteSetupView(discord.ui.View):
+    def __init__(
+        self, cog: RemindersCog, owner_id: int, guild_id: int, channel_id: int,
+        title: str, body: str, timezone_name: str
+    ) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.owner_id = owner_id
+        self.guild_id = guild_id
+        self.channel_id = channel_id
+        self.title = title
+        self.body = body
+        self.timezone_name = timezone_name
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта заметка принадлежит другому участнику.")
+        return False
+
+    def build_embed(self, *, preview: bool = False) -> discord.Embed:
+        description = f"**{discord.utils.escape_markdown(self.title)}**"
+        if self.body:
+            description += f"\\n\\n{discord.utils.escape_markdown(self.body)[:1000]}"
+        embed = create_embed(
+            title="👁️ Предпросмотр заметки" if preview else "📝 Новая заметка",
+            description=description,
+        )
+        embed.set_footer(text="Jersey • Systems  ·  Личная заметка")
+        return embed
+
+    @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary)
+    async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.edit_message(embed=self.build_embed(preview=True), view=self)
+
+    @discord.ui.button(label="📝 Сохранить заметку", style=discord.ButtonStyle.primary)
+    async def save(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        item = PlannerItem(
+            guild_id=self.guild_id,
+            channel_id=self.channel_id,
+            user_id=interaction.user.id,
+            kind="note",
+            title=self.title,
+            body=self.body,
+            scheduled_at=None,
+            timezone=self.timezone_name,
+            recurrence="none",
+        )
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        async with get_session() as session:
+            session.add(item)
+            await session.commit()
+            item_id = item.id
+        await interaction.followup.send(
+            embed=create_embed(title="📝 Заметка сохранена", description=f"Запись #{item_id}"),
+            ephemeral=True,
+        )
+        self.stop()
+
+
 class PlannerItemModal(discord.ui.Modal, title="Новое напоминание"):
     def __init__(self, cog: RemindersCog, kind: str, timezone_name: str) -> None:
         super().__init__(timeout=300)
@@ -1829,22 +1889,18 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
         schedule_text = str(self.schedule.value).strip() if self.kind != "note" else ""
         body = str(self.body.value).strip()
         if self.kind == "note":
-            item = PlannerItem(
-                guild_id=guild.id,
-                channel_id=context_channel.id,
-                user_id=interaction.user.id,
-                kind="note",
-                title=title,
-                body=body,
-                scheduled_at=None,
-                timezone=self.timezone_name,
-                recurrence="none",
+            view = NoteSetupView(
+                self.cog,
+                interaction.user.id,
+                guild.id,
+                context_channel.id,
+                title,
+                body,
+                self.timezone_name,
             )
-            async with get_session() as session:
-                session.add(item)
-                await session.commit()
-                item_id = item.id
-            await send_embed(interaction, self.cog.bot, f"📝 Заметка #{item_id} сохранена.")
+            await interaction.response.send_message(
+                embed=view.build_embed(), view=view, ephemeral=True
+            )
             return
         default_channel = context_channel if isinstance(context_channel, discord.TextChannel) else None
         view_types = {

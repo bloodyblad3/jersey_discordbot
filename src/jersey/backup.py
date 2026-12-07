@@ -101,7 +101,8 @@ def backup_databases(
             "databases": {},
         }
         database_manifest = manifest["databases"]
-        assert isinstance(database_manifest, dict)
+        if not isinstance(database_manifest, dict):
+            raise TypeError("Backup manifest databases field must be an object.")
         for filename, source in sources.items():
             target = temporary / filename
             _copy_database(source, target)

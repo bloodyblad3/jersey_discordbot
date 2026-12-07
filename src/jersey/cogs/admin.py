@@ -370,8 +370,12 @@ class AdminPanelView(discord.ui.View):
             )
             return
         await cog.setup_voice(interaction, category, self.default_limit)
+        channels, voice, join_role = await self._load_state()
         if interaction.message is not None:
-            await interaction.message.edit(embed=self.build_embed(), view=self)
+            await interaction.message.edit(
+                embed=self.build_embed(channels, voice, join_role),
+                view=self,
+            )
 
     async def _role_action_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []
@@ -487,19 +491,19 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит временной к�
             )
             return
         self.admin_view.default_limit = limit
-        await interaction.response.send_message(
-            embed=create_embed(
-                title="Лимит обновлён",
-                description=(
-                    f"Лимит новых комнат: **{limit or 'без лимита'}**. "
-                    "Нажми «Сохранить настройки Voice»."
-                ),
-            ),
-            ephemeral=True,
-        )
+        cog = cast(Any, self.admin_view.bot.get_cog("TemporaryVoiceCog"))
+        if cog is None:
+            await send_embed(
+                interaction,
+                self.admin_view.bot,
+                "Модуль временных комнат сейчас недоступен.",
+            )
+            return
+        await cog.setup_voice(interaction, category, limit)
+        channels, voice, join_role = await self.admin_view._load_state()
         if self.admin_view.panel_message is not None:
             await self.admin_view.panel_message.edit(
-                embed=self.admin_view.build_embed(),
+                embed=self.admin_view.build_embed(channels, voice, join_role),
                 view=self.admin_view,
             )
 

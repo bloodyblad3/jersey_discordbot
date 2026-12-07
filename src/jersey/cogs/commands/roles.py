@@ -29,12 +29,6 @@ class RolesCommandsCog(commands.Cog):
         description="Управлять игровыми ролями",
         parent=roles,
     )
-    join = app_commands.Group(
-        name="join",
-        description="Настроить роль новых участников",
-        parent=roles,
-    )
-
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
@@ -261,13 +255,6 @@ class RolesCommandsCog(commands.Cog):
             f"Удалена игровая роль {role.mention} из панели.",
         )
 
-    @join.command(
-        name="set",
-        description="Настроить роль для новых участников",
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_roles)
     async def set_join_role(
         self,
         interaction: discord.Interaction,
@@ -308,13 +295,6 @@ class RolesCommandsCog(commands.Cog):
             f"Автоматическая роль новых участников: {role.mention}",
         )
 
-    @join.command(
-        name="clear",
-        description="Отключить автоматическую роль новых участников",
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_roles)
     async def remove_join_role(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         if guild is None:
@@ -331,10 +311,6 @@ class RolesCommandsCog(commands.Cog):
 
         await send_embed(interaction, self.bot, "Автоматическая роль отключена.")
 
-    @roles.command(name="give", description="Выдать роль участнику вручную")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_roles)
     async def give_role(
         self,
         interaction: discord.Interaction,

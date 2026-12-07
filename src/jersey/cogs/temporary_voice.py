@@ -972,16 +972,6 @@ class TemporaryVoiceCog(commands.Cog):
         if isinstance(view, VoiceSettingsView):
             view.set_panel_message(message)
 
-    @voice.command(
-        name="setup", description="Выбрать категорию для временных комнат (владелец сервера)"
-    )
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_voice)
-    @app_commands.describe(
-        category="Категория, в которой бот будет создавать временные голосовые комнаты",
-        default_limit="Лимит участников для новых комнат; 0 — без ограничения",
-    )
     async def setup_voice(
         self,
         interaction: discord.Interaction,

@@ -2240,9 +2240,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
                 body,
                 self.timezone_name,
             )
-            await interaction.response.edit_message(
-                embed=view.build_embed(), view=view
-            )
+            await interaction.response.edit_message(embed=view.build_embed(), view=view)
             return
         default_channel = (
             context_channel if isinstance(context_channel, discord.TextChannel) else None
@@ -2261,9 +2259,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
             self.timezone_name,
             default_channel,
         )
-        await interaction.response.edit_message(
-            embed=view.build_embed(preview=False), view=view
-        )
+        await interaction.response.edit_message(embed=view.build_embed(preview=False), view=view)
 
 
 class PlannerPanelView(discord.ui.View):

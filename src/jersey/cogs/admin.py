@@ -496,7 +496,7 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит временной к�
             ephemeral=True,
         )
         if self.admin_view.panel_message is not None:
-            await self.admin_view.message.edit(
+            await self.admin_view.panel_message.edit(
                 embed=self.admin_view.build_embed(),
                 view=self.admin_view,
             )

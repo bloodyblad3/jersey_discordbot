@@ -428,6 +428,18 @@ def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     assert not any(getattr(child, "placeholder", "") == "Часовой пояс" for child in timer.children)
 
 
+def test_planner_note_has_its_own_setup_view() -> None:
+    from jersey.cogs.reminders import NoteSetupView
+
+    view = NoteSetupView(None, 100, 1, 2, "Title", "Body", "UTC")  # type: ignore[arg-type]
+    labels = {
+        child.label
+        for child in view.children
+        if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
+    }
+    assert {"👁️ Предпросмотр", "📝 Сохранить заметку"} <= labels
+
+
 def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:
     from jersey.cogs.reminders import PlannerManagerView
     from jersey.models import PlannerItem

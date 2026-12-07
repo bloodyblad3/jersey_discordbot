@@ -61,9 +61,7 @@ class OwnerCommandsCog(commands.Cog):
         if is_owner:
             embed.add_field(
                 name="Владелец сервера",
-                value=(
-                    "`/bot ping`, `/bot status` · состояние бота на этом сервере"
-                ),
+                value=("`/bot ping`, `/bot status` · состояние бота на этом сервере"),
                 inline=False,
             )
         if await self.bot.is_owner(interaction.user):

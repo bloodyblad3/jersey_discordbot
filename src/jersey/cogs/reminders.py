@@ -1767,7 +1767,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
         self.schedule = discord.ui.TextInput(
             label="Точная дата и время — необязательно",
             placeholder="Через час / завтра 09:00 / 11.12.2026 20:00",
-            required=kind != "note",
+            required=False,
             max_length=50,
         )
         self.body = discord.ui.TextInput(

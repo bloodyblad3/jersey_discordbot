@@ -361,9 +361,7 @@ class LegacyPollCreationModal(discord.ui.Modal, title="Создать голос
         label="Несколько вариантов? yes / no", default="no", max_length=3
     )
 
-    def __init__(
-        self, cog: PollsCog, back_view: PollPanelView | None = None
-    ) -> None:
+    def __init__(self, cog: PollsCog, back_view: PollPanelView | None = None) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.back_view = back_view

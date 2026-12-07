@@ -8,7 +8,7 @@ from discord.ext import commands
 from sqlalchemy import func
 from sqlmodel import select
 
-from jersey.backup import backup_databases, _database_path
+from jersey.backup import _database_path, backup_databases
 from jersey.config import settings
 from jersey.database import close_db, get_session, init_db
 from jersey.models import RedditFeed

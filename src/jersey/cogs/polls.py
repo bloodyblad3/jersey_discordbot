@@ -1142,3 +1142,200 @@ class PollsCog(commands.Cog):
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(PollsCog(bot))
+
+
+# Guided panel flow: question -> configuration -> private preview -> publish.
+class PollTextEditModal(discord.ui.Modal, title="Изменить текст голосования"):
+    def __init__(self, view: PollSetupView) -> None:
+        super().__init__(timeout=300)
+        self.setup_view = view
+        self.question = discord.ui.TextInput(
+            label="Вопрос", default=view.title[:200], max_length=200
+        )
+        self.options = discord.ui.TextInput(
+            label="Варианты — каждый с новой строки",
+            style=discord.TextStyle.paragraph,
+            default="\\n".join(view.options)[:1000],
+            max_length=1000,
+        )
+        self.add_item(self.question)
+        self.add_item(self.options)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        title = str(self.question.value).strip()
+        try:
+            options = [
+                line.strip()
+                for line in str(self.options.value).splitlines()
+                if line.strip()
+            ]
+            options = parse_poll_options("|".join(options))
+        except ValueError as exc:
+            await send_embed(interaction, self.setup_view.cog.bot, str(exc))
+            return
+        if not title:
+            await send_embed(interaction, self.setup_view.cog.bot, "Вопрос не может быть пустым.")
+            return
+        self.setup_view.title = title
+        self.setup_view.options = options
+        await interaction.response.edit_message(
+            embed=self.setup_view.build_embed(preview=False), view=self.setup_view
+        )
+
+
+class PollSetupView(discord.ui.View):
+    def __init__(
+        self,
+        cog: PollsCog,
+        owner_id: int,
+        title: str,
+        options: list[str],
+        default_channel: discord.TextChannel | None,
+    ) -> None:
+        super().__init__(timeout=600)
+        self.cog = cog
+        self.owner_id = owner_id
+        self.title = title
+        self.options = options
+        self.channel: discord.TextChannel | None = default_channel
+        self.duration_hours = 24
+        self.allow_multiple = False
+        self.channel_select = discord.ui.ChannelSelect(
+            channel_types=[discord.ChannelType.text],
+            placeholder="Выбрать канал публикации",
+            min_values=1,
+            max_values=1,
+            row=0,
+        )
+        self.channel_select.callback = self._channel_changed
+        self.add_item(self.channel_select)
+        self.add_item(
+            discord.ui.Select(
+                placeholder="Длительность голосования",
+                min_values=1,
+                max_values=1,
+                options=[
+                    discord.SelectOption(label="1 час", value="1"),
+                    discord.SelectOption(label="24 часа", value="24", default=True),
+                    discord.SelectOption(label="3 дня", value="72"),
+                    discord.SelectOption(label="7 дней", value="168"),
+                    discord.SelectOption(label="Без срока", value="0"),
+                ],
+                row=1,
+            )
+        )
+        self.children[-1].callback = self._duration_changed
+        self.add_item(
+            discord.ui.Select(
+                placeholder="Режим голосования",
+                min_values=1,
+                max_values=1,
+                options=[
+                    discord.SelectOption(label="Один вариант", value="single", default=True),
+                    discord.SelectOption(label="Несколько вариантов", value="multiple"),
+                ],
+                row=2,
+            )
+        )
+        self.children[-1].callback = self._mode_changed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await send_embed(interaction, self.cog.bot, "Эта настройка принадлежит другому участнику.")
+        return False
+
+    async def _channel_changed(self, interaction: discord.Interaction) -> None:
+        selected = self.channel_select.values[0]
+        self.channel = selected if isinstance(selected, discord.TextChannel) else None
+        await interaction.response.edit_message(
+            embed=self.build_embed(preview=False), view=self
+        )
+
+    async def _duration_changed(self, interaction: discord.Interaction) -> None:
+        self.duration_hours = int(self.children[1].values[0])
+        await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
+
+    async def _mode_changed(self, interaction: discord.Interaction) -> None:
+        self.allow_multiple = self.children[2].values[0] == "multiple"
+        await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
+
+    def build_embed(self, *, preview: bool) -> discord.Embed:
+        duration = (
+            f"{self.duration_hours} ч."
+            if self.duration_hours
+            else "без срока"
+        )
+        channel_text = self.channel.mention if self.channel else "не выбран"
+        mode = "несколько вариантов" if self.allow_multiple else "один вариант"
+        options_text = "\\n".join(
+            f"{index}. {discord.utils.escape_markdown(option)}"
+            for index, option in enumerate(self.options, 1)
+        )
+        embed = create_embed(
+            title="👁️  Предпросмотр голосования" if preview else "⚙️  Настройки голосования",
+            description=(
+                f"**{discord.utils.escape_markdown(self.title)}**\n"
+                f"{options_text}\n\n"
+                f"**Канал:** {channel_text}\n"
+                f"**Срок:** {duration}\n"
+                f"**Режим:** {mode}"
+            ),
+        )
+        embed.set_footer(
+            text="Jersey • Systems  ·  Участники увидят опрос только после публикации"
+        )
+        return embed
+
+    @discord.ui.button(label="✏️ Изменить текст", style=discord.ButtonStyle.secondary, row=3)
+    async def edit_text(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.send_modal(PollTextEditModal(self))
+
+    @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=3)
+    async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.edit_message(embed=self.build_embed(preview=True), view=self)
+
+    @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary, row=3)
+    async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if self.channel is None or self.channel.guild.id != interaction.guild_id:
+            await send_embed(interaction, self.cog.bot, "Сначала выбери текстовый канал.")
+            return
+        await self.cog.publish_poll(
+            interaction,
+            self.channel,
+            self.title,
+            self.options,
+            self.duration_hours,
+            self.allow_multiple,
+        )
+
+
+class PollCreationModal(discord.ui.Modal, title="Новое голосование"):
+    question = discord.ui.TextInput(label="Вопрос", max_length=200)
+    options = discord.ui.TextInput(
+        label="Варианты — каждый с новой строки",
+        style=discord.TextStyle.paragraph,
+        max_length=1000,
+        placeholder="Dota 2\\nDeadlock\\nWuthering Waves",
+    )
+
+    def __init__(self, cog: PollsCog) -> None:
+        super().__init__(timeout=300)
+        self.cog = cog
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        title = str(self.question.value).strip()
+        if not title:
+            await send_embed(interaction, self.cog.bot, "Вопрос не может быть пустым.")
+            return
+        try:
+            options = parse_poll_options("|".join(str(self.options.value).splitlines()))
+        except ValueError as exc:
+            await send_embed(interaction, self.cog.bot, str(exc))
+            return
+        channel = interaction.channel
+        default_channel = channel if isinstance(channel, discord.TextChannel) else None
+        view = PollSetupView(self.cog, interaction.user.id, title, options, default_channel)
+        await interaction.response.send_message(
+            embed=view.build_embed(preview=False), view=view, ephemeral=True
+        )

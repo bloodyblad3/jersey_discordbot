@@ -4,6 +4,7 @@ import calendar
 import logging
 import re
 import uuid
+from typing import Any
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -461,7 +462,7 @@ PLANNER_TIMEZONES: tuple[tuple[str, str], ...] = (
 class PlannerTimezoneSelect(discord.ui.Select):
     def __init__(
         self,
-        view: PlannerPanelView | PlannerSetupView,
+        view: Any,
         current_timezone: str = "Europe/Moscow",
     ) -> None:
         self.planner_view = view

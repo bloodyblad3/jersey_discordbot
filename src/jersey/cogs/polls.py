@@ -239,6 +239,10 @@ class PollSelect(discord.ui.Select):
                         _vote_counts(options, votes),
                         ends_at=poll.ends_at,
                         closed=True,
+                        creator_id=poll.creator_id,
+                        created_at=poll.created_at,
+                        allow_multiple=poll.allow_multiple,
+                        response_count=len(votes),
                     )
                     await interaction.response.edit_message(embed=embed, view=None)
                     await send_embed(interaction, self.bot, "Голосование уже завершено.")
@@ -267,6 +271,10 @@ class PollSelect(discord.ui.Select):
                     counts,
                     ends_at=poll.ends_at,
                     closed=False,
+                    creator_id=poll.creator_id,
+                    created_at=poll.created_at,
+                    allow_multiple=poll.allow_multiple,
+                    response_count=len(votes),
                 )
                 next_view = PollView(
                     self.bot,
@@ -512,7 +520,15 @@ class PollsCog(commands.Cog):
                 view = PollView(self.bot, poll_id, options, allow_multiple)
                 message = await channel.send(
                     embed=build_poll_embed(
-                        clean_title, options, [0] * len(options), ends_at=ends_at, closed=False
+                        clean_title,
+                        options,
+                        [0] * len(options),
+                        ends_at=ends_at,
+                        closed=False,
+                        creator_id=poll.creator_id,
+                        created_at=poll.created_at,
+                        allow_multiple=poll.allow_multiple,
+                        response_count=0,
                     ),
                     view=view,
                     allowed_mentions=discord.AllowedMentions.none(),
@@ -573,6 +589,10 @@ class PollsCog(commands.Cog):
                 _vote_counts(options, votes),
                 ends_at=poll.ends_at,
                 closed=poll.is_closed,
+                creator_id=poll.creator_id,
+                created_at=poll.created_at,
+                allow_multiple=poll.allow_multiple,
+                response_count=len(votes),
             )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -639,6 +659,10 @@ class PollsCog(commands.Cog):
                     [0 for _ in parsed_options],
                     ends_at=ends_at,
                     closed=False,
+                    creator_id=poll.creator_id,
+                    created_at=poll.created_at,
+                    allow_multiple=poll.allow_multiple,
+                    response_count=0,
                 )
                 view = PollView(self.bot, poll_id, parsed_options, allow_multiple)
                 message = await channel.send(

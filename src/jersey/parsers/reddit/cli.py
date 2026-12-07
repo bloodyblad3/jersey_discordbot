@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     _configure_stdio()
     _load_parser_environment()
     parser = argparse.ArgumentParser(description="Independent Jersey Reddit RSS parser")
-    parser.add_argument("operation", choices=("fetch", "ack", "release"))
+    parser.add_argument("operation", choices=("fetch", "ack", "release", "maintenance"))
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),

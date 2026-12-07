@@ -173,3 +173,37 @@ def test_poll_group_rotation_adapts_when_group_count_changes(tmp_path) -> None:
     assert store.get_poll_group_index(3) == 0
     store.advance_poll_group_index(3, 0)
     assert store.get_poll_group_index(3) == 1
+
+
+def test_cleanup_removes_only_expired_terminal_queue_items(tmp_path) -> None:
+    from datetime import UTC, datetime, timedelta
+    import sqlite3
+
+    database = tmp_path / "reddit.sqlite3"
+    store = RedditStateStore(database)
+    store.enqueue("42:example", post("sent-old"))
+    sent = store.claim_pending()
+    store.acknowledge(sent)
+    store.enqueue("42:example", post("pending-new"))
+    store.enqueue("42:example", post("failed-old"))
+    store.claim_pending(batch_size=2)
+    old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE reddit_post_queue SET status_changed_at = ? "
+            "WHERE post_id IN ('sent-old', 'failed-old')",
+            (old,),
+        )
+        connection.execute(
+            "UPDATE reddit_post_queue SET status = 'failed', status_changed_at = ? "
+            "WHERE post_id = 'failed-old'",
+            (old,),
+        )
+    result = store.cleanup()
+    assert result["sent_queue"] == 1
+    assert result["failed_queue"] == 1
+    with sqlite3.connect(database) as connection:
+        remaining = {row[0] for row in connection.execute(
+            "SELECT post_id FROM reddit_post_queue"
+        )}
+    assert remaining == {"pending-new"}

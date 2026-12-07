@@ -361,9 +361,12 @@ class LegacyPollCreationModal(discord.ui.Modal, title="Создать голос
         label="Несколько вариантов? yes / no", default="no", max_length=3
     )
 
-    def __init__(self, cog: PollsCog) -> None:
+    def __init__(
+        self, cog: PollsCog, back_view: PollPanelView | None = None
+    ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
+        self.back_view = back_view
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         channel = interaction.channel
@@ -424,8 +427,16 @@ class PollAdminSelect(discord.ui.Select):
             row=0,
         )
 
+    def sync_selection(self, selected_poll_id: int) -> None:
+        for option in self.options:
+            option.default = option.value == str(selected_poll_id)
+        poll = self.admin_view.polls.get(selected_poll_id)
+        if poll is not None:
+            self.placeholder = f"Выбрано: #{selected_poll_id} · {poll.title}"[:150]
+
     async def callback(self, interaction: discord.Interaction) -> None:
         self.admin_view.selected_poll_id = int(self.values[0])
+        self.sync_selection(self.admin_view.selected_poll_id)
         poll = self.admin_view.polls.get(self.admin_view.selected_poll_id)
         if poll is None:
             await send_embed(interaction, self.admin_view.cog.bot, "Голосование не найдено.")
@@ -443,11 +454,13 @@ class PollAdminView(discord.ui.View):
         owner_id: int,
         guild_id: int,
         polls: list[Poll],
+        back_view: PollPanelView | None = None,
     ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.owner_id = owner_id
         self.guild_id = guild_id
+        self.back_view = back_view or PollPanelView(cog, owner_id, True)
         self.polls = {int(poll.id): poll for poll in polls if poll.id is not None}
         self.selected_poll_id = next(iter(self.polls), None)
         self.add_item(PollAdminSelect(self, polls))
@@ -497,6 +510,16 @@ class PollAdminView(discord.ui.View):
         if poll is None:
             await send_embed(interaction, self.cog.bot, "Голосование не найдено.")
         return poll
+
+    @discord.ui.button(label="← Назад к опросам", style=discord.ButtonStyle.secondary, row=2)
+    async def back_to_polls(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        self.back_view.is_home = True
+        self.back_view.back.disabled = True
+        await interaction.response.edit_message(
+            embed=self.back_view.build_home_embed(), view=self.back_view
+        )
 
     @discord.ui.button(label="📊 Результаты", style=discord.ButtonStyle.secondary, row=1)
     async def show_results(
@@ -617,7 +640,20 @@ class PollPanelView(discord.ui.View):
         self.cog = cog
         self.owner_id = owner_id
         self.is_admin = is_admin
+        self.is_home = True
         self.admin_tools.disabled = not is_admin
+        self.back.disabled = True
+
+    def build_home_embed(self) -> discord.Embed:
+        embed = create_embed(
+            title="📊  Панель голосований",
+            description=(
+                "Создавай голосования через форму, просматривай свои опросы и управляй ими. "
+                "Голос можно изменить повторным выбором. Завершённые результаты остаются доступны."
+            ),
+        )
+        embed.set_footer(text="Jersey • Systems")
+        return embed
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id == self.owner_id:
@@ -629,7 +665,7 @@ class PollPanelView(discord.ui.View):
     async def create_poll(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
-        await interaction.response.send_modal(PollCreationModal(self.cog))
+        await interaction.response.send_modal(PollCreationModal(self.cog, self))
 
     @discord.ui.button(label="Мои голосования", style=discord.ButtonStyle.secondary, row=0)
     async def my_polls(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -649,6 +685,8 @@ class PollPanelView(discord.ui.View):
                 )
             ).all()
         if not polls:
+            self.is_home = False
+            self.back.disabled = False
             await interaction.response.edit_message(
                 embed=create_embed(title="📊  Мои голосования", description="У тебя пока нет голосований."),
                 view=self,
@@ -664,7 +702,17 @@ class PollPanelView(discord.ui.View):
             )
         embed = create_embed(title="📊  Твои голосования", description="\n\n".join(lines))
         embed.set_footer(text="Jersey • Systems  ·  Последние 10 голосований")
+        self.is_home = False
+        self.back.disabled = False
         await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="← Назад", style=discord.ButtonStyle.secondary, row=1)
+    async def back(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        self.is_home = True
+        self.back.disabled = True
+        await interaction.response.edit_message(embed=self.build_home_embed(), view=self)
 
     @discord.ui.button(label="🛠️ Управление сервером", style=discord.ButtonStyle.secondary, row=1)
     async def admin_tools(
@@ -690,7 +738,9 @@ class PollPanelView(discord.ui.View):
         if not polls:
             await send_embed(interaction, self.cog.bot, "На сервере пока нет голосований.")
             return
-        view = PollAdminView(self.cog, interaction.user.id, interaction.guild_id, list(polls))
+        view = PollAdminView(
+            self.cog, interaction.user.id, interaction.guild_id, list(polls), back_view=self
+        )
         selected = view.polls.get(view.selected_poll_id) if view.selected_poll_id else None
         await interaction.response.edit_message(
             embed=view.build_embed(selected) if selected else create_embed(title="Голосования"),
@@ -811,16 +861,11 @@ class PollsCog(commands.Cog):
     @app_commands.command(name="poll", description="Открыть панель голосований")
     @app_commands.guild_only()
     async def poll_panel(self, interaction: discord.Interaction) -> None:
-        embed = create_embed(
-            title="📊  Панель голосований",
-            description="Создавай голосования через форму, просматривай свои опросы и управляй ими. "
-            "Голос можно изменить повторным выбором. Завершённые результаты остаются доступны.",
-        )
-        embed.set_footer(text="Jersey • Systems")
         admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
+        view = PollPanelView(self, interaction.user.id, admin)
         await interaction.response.send_message(
-            embed=embed,
-            view=PollPanelView(self, interaction.user.id, admin),
+            embed=view.build_home_embed(),
+            view=view,
             ephemeral=True,
         )
 
@@ -1163,10 +1208,12 @@ class PollSetupView(discord.ui.View):
         title: str,
         options: list[str],
         default_channel: discord.TextChannel | None,
+        back_view: PollPanelView | None = None,
     ) -> None:
         super().__init__(timeout=600)
         self.cog = cog
         self.owner_id = owner_id
+        self.back_view = back_view or PollPanelView(cog, owner_id, False)
         self.title = title
         self.options = options
         self.channel_id: int | None = default_channel.id if default_channel else None
@@ -1287,6 +1334,16 @@ class PollSetupView(discord.ui.View):
         embed.set_footer(text="Jersey • Systems  ·  Участники увидят опрос только после публикации")
         return embed
 
+    @discord.ui.button(label="← Назад к панели", style=discord.ButtonStyle.secondary, row=4)
+    async def back_to_panel(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        self.back_view.is_home = True
+        self.back_view.back.disabled = True
+        await interaction.response.edit_message(
+            embed=self.back_view.build_home_embed(), view=self.back_view
+        )
+
     @discord.ui.button(label="✏️ Изменить текст", style=discord.ButtonStyle.secondary, row=3)
     async def edit_text(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(PollTextEditModal(self))
@@ -1374,5 +1431,7 @@ class PollCreationModal(discord.ui.Modal, title="Новое голосовани
             return
         channel = interaction.channel
         default_channel = channel if isinstance(channel, discord.TextChannel) else None
-        view = PollSetupView(self.cog, interaction.user.id, title, options, default_channel)
+        view = PollSetupView(
+            self.cog, interaction.user.id, title, options, default_channel, self.back_view
+        )
         await interaction.response.edit_message(embed=view.build_embed(preview=False), view=view)

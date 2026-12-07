@@ -459,7 +459,11 @@ PLANNER_TIMEZONES: tuple[tuple[str, str], ...] = (
 
 
 class PlannerTimezoneSelect(discord.ui.Select):
-    def __init__(self, view: discord.ui.View, current_timezone: str = "Europe/Moscow") -> None:
+    def __init__(
+        self,
+        view: PlannerPanelView | PlannerSetupView,
+        current_timezone: str = "Europe/Moscow",
+    ) -> None:
         self.planner_view = view
         options = [
             discord.SelectOption(label=label, value=zone, default=zone == current_timezone)
@@ -1596,7 +1600,7 @@ class PlannerPreviewView(discord.ui.View):
 
     @discord.ui.button(label="✅ Сохранить / запланировать", style=discord.ButtonStyle.primary)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await self.setup_view.schedule(interaction, button)
+        await self.setup_view._schedule(interaction)
 
 
 class PlannerSetupView(discord.ui.View):
@@ -1744,8 +1748,7 @@ class PlannerSetupView(discord.ui.View):
             embed=self.build_embed(preview=True), view=PlannerPreviewView(self)
         )
 
-    @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=3)
-    async def schedule(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def _schedule(self, interaction: discord.Interaction) -> None:
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
@@ -1800,6 +1803,10 @@ class PlannerSetupView(discord.ui.View):
         success_embed.set_footer(text="Jersey • Systems")
         await interaction.edit_original_response(embed=success_embed, view=None)
         self.stop()
+
+    @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=3)
+    async def schedule(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self._schedule(interaction)
 
 
 class ReminderSetupView(PlannerSetupView):

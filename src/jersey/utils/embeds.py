@@ -72,7 +72,8 @@ def create_embed(
         embed.set_thumbnail(url=thumbnail_url)
     elif include_bot_thumbnail and bot_avatar:
         embed.set_thumbnail(url=bot_avatar)
-    embed.set_footer(text=footer_text, icon_url=guild_icon)
+    resolved_footer = NEWS_FOOTER if footer_text == NEWS_FOOTER else SYSTEMS_FOOTER
+    embed.set_footer(text=resolved_footer, icon_url=guild_icon)
     return embed
 
 
@@ -182,7 +183,7 @@ def create_game_news_embed(
         guild=guild,
         url=_valid_http_url(article.get("url")),
         bot=bot,
-        footer_text=f"{NEWS_FOOTER} • {game[:50]}",
+        footer_text=NEWS_FOOTER,
     )
     provider = str(article.get("provider") or "steam").casefold()
     provider_label = "Epic Games" if provider == "epic" else "Steam News"
@@ -295,10 +296,8 @@ def create_reddit_embed(
     published = _format_reddit_published(post.get("published"))
     if published:
         embed.add_field(name="Опубликовано", value=published, inline=True)
-    footer_subreddit = subreddit.removeprefix("r/").strip()
-    footer_text = f"{NEWS_FOOTER} • r/{footer_subreddit}" if footer_subreddit else NEWS_FOOTER
     embed.set_footer(
-        text=footer_text,
+        text=NEWS_FOOTER,
         icon_url=guild.icon.url if guild and guild.icon else None,
     )
     return embed

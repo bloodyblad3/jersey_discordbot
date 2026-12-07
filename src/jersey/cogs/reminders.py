@@ -1999,7 +1999,9 @@ class PlannerSetupView(discord.ui.View):
                 min_values=1,
                 max_values=1,
                 options=[
-                    discord.SelectOption(label="Без предварительного напоминания", value="0", default=True),
+                    discord.SelectOption(
+                        label="Без предварительного напоминания", value="0", default=True
+                    ),
                     discord.SelectOption(label="За 5 минут", value="300"),
                     discord.SelectOption(label="За 15 минут", value="900"),
                     discord.SelectOption(label="За 30 минут", value="1800"),
@@ -2044,7 +2046,9 @@ class PlannerSetupView(discord.ui.View):
     async def _advance_changed(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values") if interaction.data else None
         if not isinstance(values, list) or not values:
-            await send_embed(interaction, self.cog.bot, "Не удалось прочитать предварительное напоминание.")
+            await send_embed(
+                interaction, self.cog.bot, "Не удалось прочитать предварительное напоминание."
+            )
             return
         self.advance_notice_seconds = int(values[0])
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
@@ -2112,7 +2116,11 @@ class PlannerSetupView(discord.ui.View):
             )
         description_lines.append(f"**Доставка:** {delivery_text}")
         if self.kind == "reminder":
-            advance_text = _format_interval(self.advance_notice_seconds) if self.advance_notice_seconds else "не выбрано"
+            advance_text = (
+                _format_interval(self.advance_notice_seconds)
+                if self.advance_notice_seconds
+                else "не выбрано"
+            )
             description_lines.append(f"**Напомнить заранее:** {advance_text}")
         description = "\n".join(description_lines)
         if self.body:

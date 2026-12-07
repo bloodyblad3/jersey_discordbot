@@ -686,7 +686,9 @@ class PollPanelView(discord.ui.View):
             self.is_home = False
             self.back.disabled = False
             await interaction.response.edit_message(
-                embed=create_embed(title="📊  Мои голосования", description="У тебя пока нет голосований."),
+                embed=create_embed(
+                    title="📊  Мои голосования", description="У тебя пока нет голосований."
+                ),
                 view=self,
             )
             return
@@ -705,9 +707,7 @@ class PollPanelView(discord.ui.View):
         await interaction.response.edit_message(embed=embed, view=self)
 
     @discord.ui.button(label="← Назад", style=discord.ButtonStyle.secondary, row=1)
-    async def back(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         self.is_home = True
         self.back.disabled = True
         await interaction.response.edit_message(embed=self.build_home_embed(), view=self)

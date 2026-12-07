@@ -1014,13 +1014,12 @@ class PlannerManagerView(discord.ui.View):
         async with get_session() as session:
             await session.delete(item)
             await session.commit()
-        await interaction.response.edit_message(
-            embed=create_embed(
-                title="🗑️  Запись удалена",
-                description=f"Запись #{self.selected_item_id} больше не будет отправляться.",
-            ),
-            view=None,
+        deleted_embed = create_embed(
+            title="🗑️  Запись удалена",
+            description=f"Запись #{self.selected_item_id} больше не будет отправляться.",
         )
+        deleted_embed.set_footer(text="Jersey • Systems")
+        await interaction.response.edit_message(embed=deleted_embed, view=self.back_view)
 
 
 class LegacyPlannerPanelView(discord.ui.View):

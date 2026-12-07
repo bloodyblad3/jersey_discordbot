@@ -791,15 +791,20 @@ class PollsCog(commands.Cog):
                     await message.delete()
                 except discord.HTTPException:
                     log.exception("Could not remove orphan poll message %s", message.id)
-            await send_embed(interaction, self.bot, "❌ Не удалось создать голосование.")
+            await interaction.edit_original_response(
+                embed=create_embed(title="❌ Не удалось создать голосование"), view=None
+            )
             return
         if poll_id is not None and message is not None:
             self.bot.add_view(
                 PollView(self.bot, poll_id, options, allow_multiple), message_id=message.id
             )
-            await send_embed(
-                interaction, self.bot, f"✅ Голосование #{poll_id} опубликовано: {message.jump_url}"
+            success_embed = create_embed(
+                title="✅ Голосование опубликовано",
+                description=f"Голосование #{poll_id} создано: {message.jump_url}",
             )
+            success_embed.set_footer(text="Jersey • Systems")
+            await interaction.edit_original_response(embed=success_embed, view=None)
 
     @app_commands.command(name="poll", description="Открыть панель голосований")
     @app_commands.guild_only()

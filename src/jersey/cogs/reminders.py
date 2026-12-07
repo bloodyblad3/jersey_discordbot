@@ -892,7 +892,7 @@ class PlannerPanelView(discord.ui.View):
         if not items:
             await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
             return
-        view = PlannerManagerView(self.cog, interaction.user.id, items)
+        view = PlannerManagerView(self.cog, interaction.user.id, list(items))
         await interaction.response.send_message(
             embed=_planner_item_embed(items[0]),
             view=view,

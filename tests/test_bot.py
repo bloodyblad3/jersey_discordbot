@@ -151,6 +151,8 @@ def test_poll_and_remind_expose_only_root_commands() -> None:
 
 
 def test_poll_panel_admin_controls_use_explicit_guild_policy() -> None:
+    import discord
+
     from jersey.cogs.polls import PollPanelView
 
     member_view = PollPanelView(None, 100, False)  # type: ignore[arg-type]
@@ -158,7 +160,7 @@ def test_poll_panel_admin_controls_use_explicit_guild_policy() -> None:
     member_control = next(
         child
         for child in member_view.children
-        if getattr(child, "label", "") == "🛠️ Управление сервером"
+        if isinstance(child, discord.ui.Button) and child.label == "🛠️ Управление сервером"
     )
     admin_control = next(
         child

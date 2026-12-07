@@ -78,7 +78,11 @@ def create_embed(
     elif include_bot_thumbnail and bot_avatar:
         embed.set_thumbnail(url=bot_avatar)
     # News publishers may append their source identity; ordinary command footers stay fixed.
-    resolved_footer = footer_text if footer_text == NEWS_FOOTER or footer_text.startswith(f"{NEWS_FOOTER} ") else SYSTEMS_FOOTER
+    resolved_footer = (
+        footer_text
+        if footer_text == NEWS_FOOTER or footer_text.startswith(f"{NEWS_FOOTER} ")
+        else SYSTEMS_FOOTER
+    )
     embed.set_footer(text=resolved_footer, icon_url=guild_icon)
     return embed
 

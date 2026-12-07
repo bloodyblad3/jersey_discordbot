@@ -57,6 +57,11 @@ def _interaction_values(data: Mapping[str, object] | None) -> list[str] | None:
     return raw
 
 
+def _poll_timestamp(value: datetime) -> int:
+    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    return int(aware.timestamp())
+
+
 def build_poll_embed(
     title: str,
     options: list[str],
@@ -64,32 +69,75 @@ def build_poll_embed(
     *,
     ends_at: datetime | None,
     closed: bool,
+    creator_id: int | None = None,
+    created_at: datetime | None = None,
+    allow_multiple: bool = False,
+    response_count: int | None = None,
 ) -> discord.Embed:
-    total = sum(counts)
+    selections_total = sum(counts)
+    responses = response_count if response_count is not None else selections_total
     lines: list[str] = []
     markers = ("1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟")
     for index, option in enumerate(options):
         count = counts[index] if index < len(counts) else 0
-        percentage = (count / total * 100) if total else 0.0
+        percentage = (count / selections_total * 100) if selections_total else 0.0
         filled = round(percentage / 10)
         bar = "▰" * filled + "▱" * (10 - filled)
         marker = markers[index] if index < len(markers) else f"**{index + 1}.**"
         lines.append(
             f"{marker} **{discord.utils.escape_markdown(option)}**\n"
-            f"{bar}  `{count}` · **{percentage:.0f}%**"
+            f"{bar}  \`{count}\` · **{percentage:.0f}%**"
         )
     embed = create_embed(
         title=f"📊  {title}",
-        description="\n\n".join(lines),
+        description="\n\n".join(lines) or "Варианты голосования недоступны.",
     )
-    embed.add_field(name="Всего голосов", value=f"**{total}**", inline=True)
+    embed.add_field(name="Участников", value=f"**{responses}**", inline=True)
+    if allow_multiple:
+        embed.add_field(name="Выборов", value=f"**{selections_total}**", inline=True)
+    if creator_id is not None:
+        embed.add_field(name="Автор", value=f"<@{creator_id}>", inline=True)
+    if created_at is not None:
+        embed.add_field(
+            name="Создано",
+            value=f"<t:{_poll_timestamp(created_at)}:f>",
+            inline=True,
+        )
+    if ends_at is not None:
+        embed.add_field(
+            name="Завершение",
+            value=f"<t:{_poll_timestamp(ends_at)}:F>\n<t:{_poll_timestamp(ends_at)}:R>",
+            inline=True,
+        )
+    embed.add_field(
+        name="Статус",
+        value="🔒 Завершено" if closed else "🟢 Открыто",
+        inline=True,
+    )
     if closed:
-        embed.add_field(name="Статус", value="🔒 Завершено", inline=True)
-    elif ends_at is not None:
-        embed.add_field(name="Завершение", value=f"<t:{int(ends_at.timestamp())}:R>", inline=True)
-    else:
-        embed.add_field(name="Статус", value="🟢 Открыто", inline=True)
-    embed.set_footer(text="Jersey • Systems  ·  Выбери вариант ниже, чтобы проголосовать")
+        valid_counts = [
+            counts[index] if index < len(counts) else 0
+            for index in range(len(options))
+        ]
+        highest = max(valid_counts, default=0)
+        if highest <= 0:
+            result = "Голосов нет"
+        else:
+            winners = [
+                discord.utils.escape_markdown(options[index])
+                for index, count in enumerate(valid_counts)
+                if count == highest
+            ]
+            if len(winners) == 1:
+                result = f"🏆 **{winners[0]}** · {highest}"
+            else:
+                result = f"🤝 **Ничья:** {' / '.join(winners)} · {highest}"
+        embed.add_field(name="🏆 Итог", value=result, inline=False)
+    embed.set_footer(
+        text="Jersey • Systems  ·  Итоги голосования"
+        if closed
+        else "Jersey • Systems  ·  Выбери вариант ниже, чтобы проголосовать"
+    )
     return embed
 
 

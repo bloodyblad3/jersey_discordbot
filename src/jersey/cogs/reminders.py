@@ -2355,6 +2355,20 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
 
 
 class PlannerPanelView(discord.ui.View):
+    def build_embed(self) -> discord.Embed:
+        embed = create_embed(
+            title="🗓️  Планировщик Jersey",
+            description=(
+                "Создавай заметки, таймеры и напоминания / события. "
+                "Таймер отсчитывает заданную длительность (например, 10m), отправляет сигнал "
+                "по завершении и по умолчанию запускается один раз. При желании включи "
+                "автоперезапуск после каждого сигнала.\n\n"
+                "Напоминания задаются датой или временем и могут повторяться по расписанию."
+            ),
+        )
+        embed.set_footer(text="Jersey • Systems  ·  Твои записи видны только тебе")
+        return embed
+
     def __init__(self, cog: RemindersCog, owner_id: int) -> None:
         super().__init__(timeout=300)
         self.cog = cog

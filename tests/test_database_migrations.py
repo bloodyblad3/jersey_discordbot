@@ -258,8 +258,7 @@ def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss()
                 column["name"] for column in inspect(connection).get_columns("planner_items")
             }
             delivery_columns = {
-                column["name"]
-                for column in inspect(connection).get_columns("game_news_deliveries")
+                column["name"] for column in inspect(connection).get_columns("game_news_deliveries")
             }
             assert {"channel_delivered", "dm_delivered"} <= planner_columns
             assert {"delivery_status", "pinned", "role_notified"} <= delivery_columns

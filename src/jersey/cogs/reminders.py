@@ -1135,7 +1135,8 @@ class RemindersCog(commands.Cog):
         embed = create_embed(
             title="🗓️  Планировщик Jersey",
             description=(
-                "Создавай заметки, таймеры и напоминания / события. "
+                "Создавай заметки, таймеры и напоминания / события прямо здесь. "
+                "Команда доступна только в этом канале, а доставка «Канал» всегда ведёт сюда.\n\n"
                 "Таймер отсчитывает заданную длительность (например, 10m), отправляет сигнал "
                 "по завершении и по умолчанию запускается один раз. При желании включи "
                 "автоперезапуск после каждого сигнала.\n\n"
@@ -2209,11 +2210,17 @@ class PlannerSetupView(discord.ui.View):
         async with get_session() as session:
             session.add(item)
             await session.commit()
+        delivery_channel = channel.mention if channel is not None else f"<#{self.channel_id}>"
+        delivery_text = {
+            "dm": "личные сообщения",
+            "channel": delivery_channel,
+            "both": f"личные сообщения и {delivery_channel}",
+        }[self.delivery_mode]
         success_embed = create_embed(
             title="⏱️  Таймер запущен" if self.kind == "timer" else "✅  Запись запланирована",
             description=f"**Напоминание • <@{interaction.user.id}>**\n"
             f"**{discord.utils.escape_markdown(self.title)}**\n"
-            f"Доставка: { {'dm': 'личные сообщения', 'channel': channel.mention if channel else f'<#{self.channel_id}>', 'both': f'личные сообщения и {channel.mention if channel else f'<#{self.channel_id}>'}'}[self.delivery_mode] }\n"
+            f"Доставка: {delivery_text}\n"
             + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранено"),
         )
         success_embed.set_footer(text="Jersey • Systems")

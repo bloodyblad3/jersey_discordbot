@@ -27,9 +27,18 @@ def _resolve_embed_color(
     if color is not None:
         return color
     text = f"{title or ''} {description or ''}".casefold()
-    if any(marker in text for marker in ("❌", "⛔", "ошибка", "не удалось", "отказано", "недостаточно прав", "доступ запрещён")):
+    if any(
+        marker in text
+        for marker in (
+            "❌", "⛔", "ошибка", "не удалось", "отказано",
+            "недостаточно прав", "доступ запрещён",
+        )
+    ):
         return JERSEY_ERROR
-    if any(marker in text for marker in ("⚠️", "предупреждение", "требуется внимание", "проверьте", "некоррект")):
+    if any(
+        marker in text
+        for marker in ("⚠️", "предупреждение", "требуется внимание", "проверьте", "некоррект")
+    ):
         return JERSEY_WARNING
     if any(marker in text for marker in ("ℹ️", "информация", "статус", "диагностика")):
         return JERSEY_INFO
@@ -49,7 +58,12 @@ def create_embed(
     include_bot_thumbnail: bool = False,
 ) -> discord.Embed:
     """Create a consistently branded Jersey embed using live Discord assets."""
-    embed = discord.Embed(\n        title=title,\n        description=description,\n        color=_resolve_embed_color(title, description, color),\n        url=url,\n    )
+    embed = discord.Embed(
+        title=title,
+        description=description,
+        color=_resolve_embed_color(title, description, color),
+        url=url,
+    )
     guild_icon = guild.icon.url if guild and guild.icon else None
     if guild is not None:
         embed.set_author(name=guild.name, icon_url=guild_icon)
@@ -75,7 +89,8 @@ async def send_embed(
     if title is None:
         lowered = clean_description.casefold()
         if clean_description.startswith(("❌", "⛔")) or any(
-            marker in lowered for marker in ("ошибка", "не удалось", "отказано", "недостаточно прав")
+            marker in lowered
+            for marker in ("ошибка", "не удалось", "отказано", "недостаточно прав")
         ):
             title = "Операция не выполнена"
         elif clean_description.startswith("⚠️") or any(

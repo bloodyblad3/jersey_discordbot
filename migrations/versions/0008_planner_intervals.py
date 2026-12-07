@@ -3,6 +3,7 @@
 Revision ID: 0008_planner_intervals
 Revises: 0007_planner_items
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa

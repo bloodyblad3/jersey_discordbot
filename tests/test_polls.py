@@ -150,7 +150,6 @@ def test_poll_panel_uses_modal_and_styled_actions() -> None:
     assert modal.title == "Создать голосование"
 
 
-
 def test_closed_poll_embed_shows_winner_author_and_schedule() -> None:
     from datetime import UTC, datetime, timedelta
 
@@ -178,12 +177,14 @@ def test_poll_panel_disables_admin_controls_for_non_admins() -> None:
     member_view = jersey.cogs.polls.PollPanelView(None, 100, False)  # type: ignore[arg-type]
     admin_view = jersey.cogs.polls.PollPanelView(None, 100, True)  # type: ignore[arg-type]
     member_button = next(
-        child for child in member_view.children
+        child
+        for child in member_view.children
         if isinstance(child, jersey.cogs.polls.discord.ui.Button)
         and child.label == "🛠️ Управление сервером"
     )
     admin_button = next(
-        child for child in admin_view.children
+        child
+        for child in admin_view.children
         if isinstance(child, jersey.cogs.polls.discord.ui.Button)
         and child.label == "🛠️ Управление сервером"
     )

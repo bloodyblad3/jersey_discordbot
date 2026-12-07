@@ -116,8 +116,7 @@ def build_poll_embed(
     )
     if closed:
         valid_counts = [
-            counts[index] if index < len(counts) else 0
-            for index in range(len(options))
+            counts[index] if index < len(counts) else 0 for index in range(len(options))
         ]
         highest = max(valid_counts, default=0)
         if highest <= 0:
@@ -403,7 +402,6 @@ class PollCreationModal(discord.ui.Modal, title="Создать голосова
         )
 
 
-
 class PollAdminSelect(discord.ui.Select):
     def __init__(self, view: PollAdminView, polls: list[Poll]) -> None:
         self.admin_view = view
@@ -411,7 +409,8 @@ class PollAdminSelect(discord.ui.Select):
             discord.SelectOption(
                 label=f"#{poll.id} · {poll.title}"[:100],
                 value=str(poll.id),
-                description=("Завершено" if poll.is_closed else "Активно") + f" · <#{poll.channel_id}>",
+                description=("Завершено" if poll.is_closed else "Активно")
+                + f" · <#{poll.channel_id}>",
                 default=poll.id == view.selected_poll_id,
             )
             for poll in polls[:25]
@@ -477,7 +476,9 @@ class PollAdminView(discord.ui.View):
             and is_guild_admin(interaction)
         ):
             return True
-        await send_embed(interaction, self.cog.bot, "Эта панель доступна только открывшему её администратору.")
+        await send_embed(
+            interaction, self.cog.bot, "Эта панель доступна только открывшему её администратору."
+        )
         return False
 
     async def _get_selected_poll(self, interaction: discord.Interaction) -> Poll | None:
@@ -505,9 +506,7 @@ class PollAdminView(discord.ui.View):
         if poll is None:
             return
         async with get_session() as session:
-            votes = (
-                await session.exec(select(PollVote).where(PollVote.poll_id == poll.id))
-            ).all()
+            votes = (await session.exec(select(PollVote).where(PollVote.poll_id == poll.id))).all()
         options = load_json_string_list(
             poll.options_json,
             min_items=2,
@@ -669,7 +668,9 @@ class PollPanelView(discord.ui.View):
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         if not self.is_admin or not is_guild_admin(interaction):
-            await send_embed(interaction, self.cog.bot, "Для этого раздела нужны права администратора.")
+            await send_embed(
+                interaction, self.cog.bot, "Для этого раздела нужны права администратора."
+            )
             return
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Панель доступна только на сервере.")

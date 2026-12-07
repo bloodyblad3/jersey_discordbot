@@ -108,11 +108,7 @@ class GameRoleSelect(discord.ui.Select):
             await send_embed(interaction, self.bot, "Это меню работает только на сервере.")
             return
         values = _selected_role_ids(interaction.data)
-        if (
-            not values
-            or len(values) != len(set(values))
-            or not set(values).issubset(self.role_map)
-        ):
+        if not values or len(values) != len(set(values)) or not set(values).issubset(self.role_map):
             await send_embed(interaction, self.bot, "Не удалось проверить выбранные роли.")
             return
 
@@ -128,9 +124,7 @@ class GameRoleSelect(discord.ui.Select):
                 member = await guild.fetch_member(interaction.user.id)
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                 log.exception("Could not fetch member %s for role panel", interaction.user.id)
-                await interaction.edit_original_response(
-                    view=GameRoleView(self.bot, self.roles)
-                )
+                await interaction.edit_original_response(view=GameRoleView(self.bot, self.roles))
                 await interaction.followup.send(
                     embed=create_embed(
                         title="❌  Не удалось обновить роли",
@@ -142,9 +136,7 @@ class GameRoleSelect(discord.ui.Select):
 
             bot_member = guild.me
             if bot_member is None or not bot_member.guild_permissions.manage_roles:
-                await interaction.edit_original_response(
-                    view=GameRoleView(self.bot, self.roles)
-                )
+                await interaction.edit_original_response(view=GameRoleView(self.bot, self.roles))
                 await interaction.followup.send(
                     embed=create_embed(
                         title="❌  Недостаточно прав",
@@ -169,9 +161,7 @@ class GameRoleSelect(discord.ui.Select):
                         current_role_ids.discard(role_id)
                         removed.append(label)
                     else:
-                        await member.add_roles(
-                            role, reason="Member toggled Jersey game role on"
-                        )
+                        await member.add_roles(role, reason="Member toggled Jersey game role on")
                         current_role_ids.add(role_id)
                         granted.append(label)
                 except discord.Forbidden:
@@ -184,9 +174,7 @@ class GameRoleSelect(discord.ui.Select):
                     )
                     failed.append(f"{label} — ошибка Discord API")
 
-        await interaction.edit_original_response(
-            view=GameRoleView(self.bot, self.roles)
-        )
+        await interaction.edit_original_response(view=GameRoleView(self.bot, self.roles))
         sections: list[str] = []
         if granted:
             sections.append("**Выданы:** " + ", ".join(granted))

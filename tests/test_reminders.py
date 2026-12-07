@@ -369,16 +369,13 @@ def test_planner_panel_has_kind_selector_and_two_actions() -> None:
     }
 
 
-
 def test_planner_accepts_quick_durations_and_russian_relative_words() -> None:
     from jersey.cogs.reminders import parse_planner_schedule
 
     due_hours, local_hours = parse_planner_schedule(
         "через 3 часа", "Europe/Moscow", "reminder", "interval"
     )
-    due_minutes, local_minutes = parse_planner_schedule(
-        "in 20m", "Europe/Moscow", "timer", "none"
-    )
+    due_minutes, local_minutes = parse_planner_schedule("in 20m", "Europe/Moscow", "timer", "none")
     assert due_hours is not None and local_hours is not None
     assert due_minutes is not None and local_minutes is not None
     assert abs((due_hours - datetime.now(UTC)).total_seconds() - 10800) < 3
@@ -437,7 +434,6 @@ def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:
         if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
     }
     assert {"✏️ Изменить", "⏯️ Включить / выключить", "🗑️ Удалить"} <= labels
-
 
 
 def test_custom_planner_interval_skips_missed_notifications_without_drift() -> None:

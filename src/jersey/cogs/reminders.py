@@ -165,7 +165,6 @@ async def _claim_due_reminder_ids(
     return claimed_ids
 
 
-
 async def _claim_due_planner_ids(
     session: AsyncSession,
     *,
@@ -233,7 +232,6 @@ def _planner_timestamp(value: datetime) -> int:
     return int(aware.timestamp())
 
 
-
 def _parse_duration_seconds(value: str) -> int | None:
     """Accept compact and conversational relative durations, e.g. 3h or через 3 часа."""
     match = re.fullmatch(
@@ -244,14 +242,40 @@ def _parse_duration_seconds(value: str) -> int | None:
         return None
     amount, unit = int(match.group(1)), match.group(2)
     units = {
-        "s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1,
-        "сек": 1, "секунда": 1, "секунды": 1, "секунд": 1,
-        "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
-        "мин": 60, "минута": 60, "минуты": 60, "минут": 60,
-        "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600,
-        "ч": 3600, "час": 3600, "часа": 3600, "часов": 3600,
-        "d": 86400, "day": 86400, "days": 86400,
-        "д": 86400, "день": 86400, "дня": 86400, "дней": 86400,
+        "s": 1,
+        "sec": 1,
+        "secs": 1,
+        "second": 1,
+        "seconds": 1,
+        "сек": 1,
+        "секунда": 1,
+        "секунды": 1,
+        "секунд": 1,
+        "m": 60,
+        "min": 60,
+        "mins": 60,
+        "minute": 60,
+        "minutes": 60,
+        "мин": 60,
+        "минута": 60,
+        "минуты": 60,
+        "минут": 60,
+        "h": 3600,
+        "hr": 3600,
+        "hrs": 3600,
+        "hour": 3600,
+        "hours": 3600,
+        "ч": 3600,
+        "час": 3600,
+        "часа": 3600,
+        "часов": 3600,
+        "d": 86400,
+        "day": 86400,
+        "days": 86400,
+        "д": 86400,
+        "день": 86400,
+        "дня": 86400,
+        "дней": 86400,
     }
     multiplier = units.get(unit)
     if multiplier is None:
@@ -267,10 +291,18 @@ def parse_planner_repeat(value: str) -> tuple[str, int | None]:
     if raw in {"", "none", "нет", "никогда", "без повтора"}:
         return "none", None
     frequencies = {
-        "daily": "daily", "ежедневно": "daily", "каждый день": "daily",
-        "weekly": "weekly", "еженедельно": "weekly", "каждую неделю": "weekly",
-        "monthly": "monthly", "ежемесячно": "monthly", "каждый месяц": "monthly",
-        "yearly": "yearly", "ежегодно": "yearly", "каждый год": "yearly",
+        "daily": "daily",
+        "ежедневно": "daily",
+        "каждый день": "daily",
+        "weekly": "weekly",
+        "еженедельно": "weekly",
+        "каждую неделю": "weekly",
+        "monthly": "monthly",
+        "ежемесячно": "monthly",
+        "каждый месяц": "monthly",
+        "yearly": "yearly",
+        "ежегодно": "yearly",
+        "каждый год": "yearly",
     }
     if raw in frequencies:
         return frequencies[raw], None
@@ -468,7 +500,9 @@ class PlannerItemModal(discord.ui.Modal, title="Новая запись"):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         guild, channel = interaction.guild, interaction.channel
         if guild is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
-            await send_embed(interaction, self.cog.bot, "Планировщик доступен в текстовом канале сервера.")
+            await send_embed(
+                interaction, self.cog.bot, "Планировщик доступен в текстовом канале сервера."
+            )
             return
         title = str(self.title_input.value).strip()
         if not title:
@@ -534,15 +568,23 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
                 stored_local = datetime.fromisoformat(item.local_datetime)
                 stored_zone = ZoneInfo(item.timezone)
                 aware = stored_local.replace(tzinfo=stored_zone)
-                local_schedule = aware.astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y %H:%M")
+                local_schedule = aware.astimezone(ZoneInfo(timezone_name)).strftime(
+                    "%d.%m.%Y %H:%M"
+                )
             else:
-                local_schedule = item.scheduled_at.replace(tzinfo=UTC).astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y %H:%M")
+                local_schedule = (
+                    item.scheduled_at.replace(tzinfo=UTC)
+                    .astimezone(ZoneInfo(timezone_name))
+                    .strftime("%d.%m.%Y %H:%M")
+                )
         repeat_value = (
             _format_interval(item.interval_seconds)
             if item.recurrence == "interval"
             else item.recurrence
         )
-        self.title_input = discord.ui.TextInput(label="Название", default=item.title[:180], max_length=180)
+        self.title_input = discord.ui.TextInput(
+            label="Название", default=item.title[:180], max_length=180
+        )
         self.schedule = discord.ui.TextInput(
             label="Когда? 3h, завтра 18:00 или дата",
             default=local_schedule[:50],
@@ -615,7 +657,9 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
             item.delivery_lease_until = None
             session.add(item)
             await session.commit()
-        await send_embed(interaction, self.cog.bot, f"✅ Запись #{self.item_id} обновлена и включена.")
+        await send_embed(
+            interaction, self.cog.bot, f"✅ Запись #{self.item_id} обновлена и включена."
+        )
 
 
 class PlannerKindSelect(discord.ui.Select):
@@ -626,7 +670,9 @@ class PlannerKindSelect(discord.ui.Select):
             min_values=1,
             max_values=1,
             options=[
-                discord.SelectOption(label="Напоминание", value="reminder", emoji="⏰", default=True),
+                discord.SelectOption(
+                    label="Напоминание", value="reminder", emoji="⏰", default=True
+                ),
                 discord.SelectOption(label="Таймер", value="timer", emoji="⏱️"),
                 discord.SelectOption(label="Событие", value="event", emoji="📅"),
                 discord.SelectOption(label="Заметка", value="note", emoji="📝"),
@@ -744,9 +790,7 @@ class PlannerManagerView(discord.ui.View):
         return item
 
     @discord.ui.button(label="✏️ Изменить", style=discord.ButtonStyle.primary, row=2)
-    async def edit_item(
-        self, interaction: discord.Interaction, button: discord.ui.Button
-    ) -> None:
+    async def edit_item(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         item = await self._selected_item(interaction)
         if item is None:
             return
@@ -951,7 +995,9 @@ class RemindersCog(commands.Cog):
                 return
             is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
             if item.user_id != interaction.user.id and not is_admin:
-                await send_embed(interaction, self.bot, "Изменять чужие записи может только администратор.")
+                await send_embed(
+                    interaction, self.bot, "Изменять чужие записи может только администратор."
+                )
                 return
             if item.status == "completed":
                 await send_embed(interaction, self.bot, "Завершённую запись нельзя изменить.")
@@ -959,7 +1005,9 @@ class RemindersCog(commands.Cog):
             if title is not None:
                 clean_title = title.strip()
                 if not clean_title or len(clean_title) > 180:
-                    await send_embed(interaction, self.bot, "Название должно содержать от 1 до 180 символов.")
+                    await send_embed(
+                        interaction, self.bot, "Название должно содержать от 1 до 180 символов."
+                    )
                     return
                 item.title = clean_title
             if body is not None:
@@ -1016,7 +1064,9 @@ class RemindersCog(commands.Cog):
                 return
             is_admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
             if item.user_id != interaction.user.id and not is_admin:
-                await send_embed(interaction, self.bot, "Изменять чужие записи может только администратор.")
+                await send_embed(
+                    interaction, self.bot, "Изменять чужие записи может только администратор."
+                )
                 return
             if item.status == "completed":
                 await send_embed(interaction, self.bot, "Одноразовая запись уже выполнена.")
@@ -1069,10 +1119,7 @@ class RemindersCog(commands.Cog):
         yearly="Повторять это напоминание каждый год",
     )
     @app_commands.choices(
-        timezone=[
-            app_commands.Choice(name=label, value=zone)
-            for zone, label in PLANNER_TIMEZONES
-        ]
+        timezone=[app_commands.Choice(name=label, value=zone) for zone, label in PLANNER_TIMEZONES]
     )
     async def create_reminder(
         self,
@@ -1423,7 +1470,9 @@ class RemindersCog(commands.Cog):
             try:
                 if recurrence == "interval":
                     if interval_seconds is None or scheduled_at is None or interval_seconds <= 0:
-                        raise ValueError("Custom repeat is missing its interval or initial schedule.")
+                        raise ValueError(
+                            "Custom repeat is missing its interval or initial schedule."
+                        )
                     next_due, next_local = next_planner_interval_occurrence(
                         scheduled_at,
                         interval_seconds,

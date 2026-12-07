@@ -9,7 +9,6 @@ from jersey.utils.embeds import (
     JERSEY_INFO,
     JERSEY_RED,
     JERSEY_WARNING,
-    NEWS_FOOTER,
     SYSTEMS_FOOTER,
     create_embed,
     create_game_news_embed,

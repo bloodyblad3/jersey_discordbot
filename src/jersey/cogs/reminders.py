@@ -537,11 +537,18 @@ class LegacyPlannerItemModal(discord.ui.Modal, title="Новая запись"):
         max_length=1000,
     )
 
-    def __init__(self, cog: RemindersCog, kind: str, timezone_name: str) -> None:
+    def __init__(
+        self,
+        cog: RemindersCog,
+        kind: str,
+        timezone_name: str,
+        back_view: PlannerPanelView | None = None,
+    ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.kind = kind
         self.timezone_name = timezone_name
+        self.back_view = back_view
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         guild, channel = interaction.guild, interaction.channel
@@ -814,8 +821,16 @@ class PlannerItemSelect(discord.ui.Select):
             row=0,
         )
 
+    def sync_selection(self, selected_item_id: int) -> None:
+        for option in self.options:
+            option.default = option.value == str(selected_item_id)
+        selected = self.manager_view.items.get(selected_item_id)
+        if selected is not None:
+            self.placeholder = f"Выбрано: #{selected_item_id} · {selected.title}"[:150]
+
     async def callback(self, interaction: discord.Interaction) -> None:
         self.manager_view.selected_item_id = int(self.values[0])
+        self.sync_selection(self.manager_view.selected_item_id)
         item = self.manager_view.items.get(self.manager_view.selected_item_id)
         if item is not None:
             self.manager_view.selected_timezone = item.timezone
@@ -836,10 +851,12 @@ class PlannerManagerView(discord.ui.View):
         cog: RemindersCog,
         owner_id: int,
         items: list[PlannerItem],
+        back_view: PlannerPanelView | None = None,
     ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.owner_id = owner_id
+        self.back_view = back_view or PlannerPanelView(cog, owner_id)
         self.items = {int(item.id): item for item in items if item.id is not None}
         self.selected_item_id = next(iter(self.items), None)
         selected = self.items.get(self.selected_item_id) if self.selected_item_id else None
@@ -897,6 +914,14 @@ class PlannerManagerView(discord.ui.View):
             return
         await interaction.response.send_modal(
             PlannerEditModal(self.cog, item, self.selected_timezone)
+        )
+
+    @discord.ui.button(label="← Назад к планировщику", style=discord.ButtonStyle.secondary, row=3)
+    async def back_to_planner(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await interaction.response.edit_message(
+            embed=self.back_view.build_embed(), view=self.back_view
         )
 
     @discord.ui.button(label="⏯️ Включить / выключить", style=discord.ButtonStyle.secondary, row=3)
@@ -1829,10 +1854,12 @@ class PlannerSetupView(discord.ui.View):
         body: str,
         timezone_name: str,
         default_channel: discord.TextChannel | None,
+        back_view: PlannerPanelView | None = None,
     ) -> None:
         super().__init__(timeout=600)
         self.cog = cog
         self.owner_id = owner_id
+        self.back_view = back_view or PlannerPanelView(cog, owner_id)
         self.kind = kind
         self.title = title
         self.schedule_text = schedule_text
@@ -1991,6 +2018,14 @@ class PlannerSetupView(discord.ui.View):
         embed.set_footer(text="Jersey • Systems")
         return embed
 
+    @discord.ui.button(label="← Назад к планировщику", style=discord.ButtonStyle.secondary, row=4)
+    async def back_to_planner(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await interaction.response.edit_message(
+            embed=self.back_view.build_embed(), view=self.back_view
+        )
+
     @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=4)
     async def edit_text(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(PlannerScheduleEditModal(self))
@@ -2084,9 +2119,18 @@ class ReminderSetupView(PlannerSetupView):
         body: str,
         timezone_name: str,
         default_channel: discord.TextChannel | None,
+        back_view: PlannerPanelView | None = None,
     ) -> None:
         super().__init__(
-            cog, owner_id, "reminder", title, schedule_text, body, timezone_name, default_channel
+            cog,
+            owner_id,
+            "reminder",
+            title,
+            schedule_text,
+            body,
+            timezone_name,
+            default_channel,
+            back_view,
         )
 
 
@@ -2100,9 +2144,18 @@ class TimerSetupView(PlannerSetupView):
         body: str,
         timezone_name: str,
         default_channel: discord.TextChannel | None,
+        back_view: PlannerPanelView | None = None,
     ) -> None:
         super().__init__(
-            cog, owner_id, "timer", title, schedule_text, body, timezone_name, default_channel
+            cog,
+            owner_id,
+            "timer",
+            title,
+            schedule_text,
+            body,
+            timezone_name,
+            default_channel,
+            back_view,
         )
 
 
@@ -2132,10 +2185,12 @@ class NoteSetupView(discord.ui.View):
         title: str,
         body: str,
         timezone_name: str,
+        back_view: PlannerPanelView | None = None,
     ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.owner_id = owner_id
+        self.back_view = back_view or PlannerPanelView(cog, owner_id)
         self.guild_id = guild_id
         self.channel_id = channel_id
         self.title = title
@@ -2159,6 +2214,14 @@ class NoteSetupView(discord.ui.View):
         embed.set_footer(text="Jersey • Systems  ·  Личная заметка")
         return embed
 
+    @discord.ui.button(label="← Назад к планировщику", style=discord.ButtonStyle.secondary)
+    async def back_to_planner(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        await interaction.response.edit_message(
+            embed=self.back_view.build_embed(), view=self.back_view
+        )
+
     @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary)
     async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.edit_message(embed=self.build_embed(preview=True), view=self)
@@ -2181,10 +2244,11 @@ class NoteSetupView(discord.ui.View):
             session.add(item)
             await session.commit()
             item_id = item.id
-        await interaction.followup.send(
-            embed=create_embed(title="📝 Заметка сохранена", description=f"Запись #{item_id}"),
-            ephemeral=True,
+        success = create_embed(
+            title="📝 Заметка сохранена", description=f"Запись #{item_id}"
         )
+        success.set_footer(text="Jersey • Systems")
+        await interaction.edit_original_response(embed=success, view=None)
         self.stop()
 
 
@@ -2256,6 +2320,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
                 title,
                 body,
                 self.timezone_name,
+                self.back_view,
             )
             await interaction.response.edit_message(embed=view.build_embed(), view=view)
             return
@@ -2275,6 +2340,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
             body,
             self.timezone_name,
             default_channel,
+            self.back_view,
         )
         await interaction.response.edit_message(embed=view.build_embed(preview=False), view=view)
 

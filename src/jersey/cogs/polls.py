@@ -697,7 +697,6 @@ class PollPanelView(discord.ui.View):
 
 
 class PollsCog(commands.Cog):
-    poll = app_commands.Group(name="poll", description="Создать голосование или посмотреть его")
 
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
@@ -803,7 +802,7 @@ class PollsCog(commands.Cog):
                 interaction, self.bot, f"✅ Голосование #{poll_id} опубликовано: {message.jump_url}"
             )
 
-    @poll.command(name="panel", description="Открыть панель создания и управления голосованиями")
+    @app_commands.command(name="poll", description="Открыть панель голосований")
     @app_commands.guild_only()
     async def poll_panel(self, interaction: discord.Interaction) -> None:
         embed = create_embed(
@@ -819,8 +818,6 @@ class PollsCog(commands.Cog):
             ephemeral=True,
         )
 
-    @poll.command(name="results", description="Посмотреть результаты голосования")
-    @app_commands.guild_only()
     async def poll_results(self, interaction: discord.Interaction, poll_id: int) -> None:
         if interaction.guild_id is None:
             return
@@ -850,15 +847,6 @@ class PollsCog(commands.Cog):
             )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @poll.command(name="create", description="Создать настраиваемое голосование")
-    @app_commands.guild_only()
-    @app_commands.describe(
-        title="Короткий заголовок вопроса, например: Какую игру запускаем?",
-        options="Варианты через |, например: Dota 2 | Deadlock | Другой вариант",
-        channel="Текстовый канал, куда будет опубликовано голосование",
-        duration_hours="Сколько часов идёт голосование; 0 — без срока",
-        allow_multiple="Разрешить участникам выбрать несколько вариантов",
-    )
     async def create_poll(
         self,
         interaction: discord.Interaction,
@@ -944,23 +932,6 @@ class PollsCog(commands.Cog):
                 f"✅ Голосование `#{poll_id}` опубликовано: {message.jump_url}",
             )
 
-    @poll.command(name="list", description="Просмотреть голосования по страницам (администратор)")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_guild_admin)
-    @app_commands.choices(
-        status=[
-            app_commands.Choice(name="Активные", value="active"),
-            app_commands.Choice(name="Завершённые", value="closed"),
-            app_commands.Choice(name="Все", value="all"),
-        ],
-        order=[
-            app_commands.Choice(name="Сначала новые", value="newest"),
-            app_commands.Choice(name="Сначала старые", value="oldest"),
-            app_commands.Choice(name="ID по возрастанию", value="id_asc"),
-            app_commands.Choice(name="ID по убыванию", value="id_desc"),
-        ],
-    )
     async def list_polls(
         self,
         interaction: discord.Interaction,
@@ -987,9 +958,6 @@ class PollsCog(commands.Cog):
         view = PollBrowserView(polls)
         await interaction.response.send_message(embed=view.build_embed(), view=view, ephemeral=True)
 
-    @poll.command(name="close", description="Завершить своё голосование досрочно")
-    @app_commands.guild_only()
-    @app_commands.describe(poll_id="ID твоего голосования из сообщения о создании")
     async def close_poll(self, interaction: discord.Interaction, poll_id: int) -> None:
         guild = interaction.guild
         if guild is None:

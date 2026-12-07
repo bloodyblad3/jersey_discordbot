@@ -1412,9 +1412,7 @@ class PollCreationModal(discord.ui.Modal, title="Новое голосовани
         placeholder="Dota 2 / Deadlock / Wuthering Waves",
     )
 
-    def __init__(
-        self, cog: PollsCog, back_view: PollPanelView | None = None
-    ) -> None:
+    def __init__(self, cog: PollsCog, back_view: PollPanelView | None = None) -> None:
         super().__init__(timeout=300)
         self.cog = cog
         self.back_view = back_view or PollPanelView(cog, 0, False)

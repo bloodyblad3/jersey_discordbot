@@ -520,12 +520,12 @@ class PlannerTimezoneSelect(discord.ui.Select):
 class LegacyPlannerItemModal(discord.ui.Modal, title="Новая запись"):
     title_input = discord.ui.TextInput(label="Название", max_length=180)
     schedule = discord.ui.TextInput(
-        label=("Дата и время первого напоминания" if kind == "reminder" else "Длительность таймера"),
+        label="Дата / время или длительность",
         required=False,
         max_length=50,
     )
     repeat = discord.ui.TextInput(
-        label=("Повторять: none / 3h / daily / weekly" if item.kind == "reminder" else "После сигнала: none / автоперезапуск"),
+        label="Повтор / действие после сигнала",
         default="none",
         required=False,
         max_length=30,

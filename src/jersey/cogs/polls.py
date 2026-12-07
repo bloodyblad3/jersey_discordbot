@@ -1164,7 +1164,9 @@ class PollTextEditModal(discord.ui.Modal, title="Изменить текст г�
     async def on_submit(self, interaction: discord.Interaction) -> None:
         title = str(self.question.value).strip()
         try:
-            options = [line.strip() for line in str(self.options.value).splitlines() if line.strip()]
+            options = [
+                line.strip() for line in str(self.options.value).splitlines() if line.strip()
+            ]
             options = parse_poll_options("|".join(options))
         except ValueError as exc:
             await send_embed(interaction, self.setup_view.cog.bot, str(exc))

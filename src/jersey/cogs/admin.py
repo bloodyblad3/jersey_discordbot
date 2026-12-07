@@ -7,7 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from jersey.database import get_session
-from jersey.models import GuildChannelConfig
+from jersey.models import GuildChannelConfig, GuildVoiceConfig
 from jersey.permissions import can_manage_roles, can_manage_voice, is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
@@ -30,6 +30,7 @@ class AdminPanelView(discord.ui.View):
         self.selected_member: discord.Member | None = None
         self.selected_role: discord.Role | None = None
         self.default_limit = 0
+        self.voice_category_id: int | None = None
         self._build_items()
 
     def _build_items(self) -> None:
@@ -161,7 +162,15 @@ class AdminPanelView(discord.ui.View):
                     )
                 description += f"\n\n**Текущий канал:** {f'<#{channel_id}>' if channel_id else 'не настроен'}"
             elif self.section == "voice":
-                description += f"\n\n**Лимит новых комнат:** {self.default_limit or 'без лимита'}"
+                current_category = (
+                    f"<#{self.voice_category_id}>"
+                    if self.voice_category_id is not None
+                    else "не настроена"
+                )
+                description += (
+                    f"\n\n**Текущая категория:** {current_category}"
+                    f"\n**Лимит новых комнат:** {self.default_limit or 'без лимита'}"
+                )"
             elif self.section == "roles":
                 descriptions = {
                     "join_set": "Выбери роль, которая будет автоматически выдаваться новым участникам.",
@@ -175,7 +184,19 @@ class AdminPanelView(discord.ui.View):
 
     async def _refresh(self, interaction: discord.Interaction) -> None:
         self._build_items()
-        await interaction.response.edit_message(embed=self.build_embed(await self._config()), view=self)
+        if self.section == "voice":
+            async with get_session() as session:
+                voice_config = await session.get(GuildVoiceConfig, self.guild_id)
+            self.voice_category_id = (
+                voice_config.category_id if voice_config is not None else None
+            )
+            self.default_limit = (
+                voice_config.default_user_limit if voice_config is not None else 0
+            )
+        await interaction.response.edit_message(
+            embed=self.build_embed(await self._config()),
+            view=self,
+        )
 
     async def _section_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []
@@ -246,6 +267,7 @@ class AdminPanelView(discord.ui.View):
         if not isinstance(category, discord.CategoryChannel):
             await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
             return
+        self.voice_category_id = category.id
         cog = cast(Any, self.bot.get_cog("TemporaryVoiceCog"))
         if cog is None:
             await send_embed(interaction, self.bot, "Модуль временных комнат сейчас недоступен.")

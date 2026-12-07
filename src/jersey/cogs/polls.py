@@ -1232,11 +1232,11 @@ class PollSetupView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _duration_changed(self, interaction: discord.Interaction) -> None:
-        selected = self.duration_select.values
-        if not selected:
+        values = _interaction_values(interaction.data)
+        if not values:
             await send_embed(interaction, self.cog.bot, "Не удалось прочитать выбранный срок.")
             return
-        selected_value = str(selected[0])
+        selected_value = values[0]
         self.duration_hours = int(selected_value)
         self.duration_select.placeholder = {
             "0": "Без срока",

@@ -343,6 +343,8 @@ class GameNewsCog(commands.Cog):
         delivery_id: int | None = None
         message_id = 0
         created = False
+        pending_since: datetime | None = None
+        recovered_message: discord.Message | None = None
         async with get_session() as session:
             delivery = (
                 await session.exec(
@@ -374,6 +376,7 @@ class GameNewsCog(commands.Cog):
                     return False
             delivery_id = delivery.id
             message_id = delivery.message_id
+            pending_since = delivery.delivered_at
             if (
                 delivery.delivery_status == "published"
                 and delivery.pinned
@@ -381,12 +384,42 @@ class GameNewsCog(commands.Cog):
             ):
                 return False
             if delivery.delivery_status == "pending" and message_id == 0 and not created:
-                log.error(
-                    "Game News delivery %s is pending without a Discord message ID; "
-                    "automatic repost is suppressed to avoid duplicates",
-                    article_id,
-                )
-                return False
+                article_url = str(article.get("url") or "")
+                if article_url.startswith(("https://", "http://")) and pending_since is not None:
+                    try:
+                        async for candidate in channel.history(
+                            after=pending_since,
+                            oldest_first=True,
+                            limit=100,
+                        ):
+                            if (
+                                self.bot.user is not None
+                                and candidate.author.id == self.bot.user.id
+                                and any(embed.url == article_url for embed in candidate.embeds)
+                            ):
+                                recovered_message = candidate
+                                break
+                    except (discord.Forbidden, discord.HTTPException):
+                        log.exception(
+                            "Could not inspect recent messages to recover Game News article %s",
+                            article_id,
+                        )
+                if recovered_message is None:
+                    log.error(
+                        "Game News delivery %s is pending without a Discord message ID; "
+                        "automatic repost is suppressed to avoid duplicates",
+                        article_id,
+                    )
+                    return False
+                async with get_session() as session:
+                    pending = await session.get(GameNewsDelivery, delivery_id)
+                    if pending is None:
+                        return False
+                    pending.message_id = recovered_message.id
+                    pending.delivery_status = "published"
+                    session.add(pending)
+                    await session.commit()
+                message_id = recovered_message.id
             pinned = delivery.pinned
             role_notified = delivery.role_notified
 
@@ -427,19 +460,21 @@ class GameNewsCog(commands.Cog):
             pinned = False
             role_notified = False
         else:
-            try:
-                message = await channel.fetch_message(message_id)
-            except discord.NotFound:
-                log.warning(
-                    "Game News message %s for article %s was deleted; duplicate publication "
-                    "remains suppressed",
-                    message_id,
-                    article_id,
-                )
-                return False
-            except (discord.Forbidden, discord.HTTPException):
-                log.exception("Could not resume Game News delivery for message %s", message_id)
-                return False
+            message = recovered_message
+            if message is None:
+                try:
+                    message = await channel.fetch_message(message_id)
+                except discord.NotFound:
+                    log.warning(
+                        "Game News message %s for article %s was deleted; duplicate publication "
+                        "remains suppressed",
+                        message_id,
+                        article_id,
+                    )
+                    return False
+                except (discord.Forbidden, discord.HTTPException):
+                    log.exception("Could not resume Game News delivery for message %s", message_id)
+                    return False
 
         if message is None or delivery_id is None:
             return False

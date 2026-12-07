@@ -2165,12 +2165,12 @@ class PlannerSetupView(discord.ui.View):
             if (
                 not isinstance(channel, discord.TextChannel)
                 or channel.guild.id != guild.id
-                or not is_reminders_channel(channel)
+                or not await is_reminders_channel(guild.id, channel.id)
             ):
                 await send_embed(
                     interaction,
                     self.cog.bot,
-                    "Не удалось определить выделенный канал **#напоминания**. "
+                    "Не удалось определить канал напоминаний, настроенный администратором через `/admin`. "
                     "Создавай записи через команду в этом канале.",
                 )
                 return
@@ -2438,12 +2438,12 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
         if (
             guild is None
             or not isinstance(context_channel, discord.TextChannel)
-            or not is_reminders_channel(context_channel)
+            or not await is_reminders_channel(guild.id, context_channel.id)
         ):
             await send_embed(
                 interaction,
                 self.cog.bot,
-                "Планировщик доступен только в выделенном канале **#напоминания**.",
+                "Планировщик доступен только в канале, настроенном администратором через `/admin`.",
             )
             return
         schedule_text = str(self.schedule.value).strip() if self.kind != "note" else ""

@@ -374,6 +374,12 @@ class GameNewsCog(commands.Cog):
                     return False
             delivery_id = delivery.id
             message_id = delivery.message_id
+            if (
+                delivery.delivery_status == "published"
+                and delivery.pinned
+                and delivery.role_notified
+            ):
+                return False
             if delivery.delivery_status == "pending" and message_id == 0 and not created:
                 log.error(
                     "Game News delivery %s is pending without a Discord message ID; "

@@ -558,3 +558,39 @@ def test_planner_preview_uses_a_separate_action_view() -> None:
         if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
     }
     assert labels == {"← Назад к настройкам", "✅ Сохранить / запланировать"}
+
+
+def test_planner_item_select_tracks_the_current_selection_and_back_navigation() -> None:
+    from jersey.cogs.reminders import PlannerManagerView, PlannerPanelView
+    from jersey.models import PlannerItem
+
+    root = PlannerPanelView(None, 100)  # type: ignore[arg-type]
+    first = PlannerItem(
+        id=10, guild_id=1, channel_id=2, user_id=100,
+        kind="timer", title="Timer", scheduled_at=datetime.now(UTC) + timedelta(minutes=5),
+        timezone="UTC", interval_seconds=300,
+    )
+    second = PlannerItem(
+        id=11, guild_id=1, channel_id=2, user_id=100,
+        kind="reminder", title="Reminder", scheduled_at=datetime.now(UTC) + timedelta(hours=1),
+        timezone="UTC",
+    )
+    view = PlannerManagerView(None, 100, [first, second], back_view=root)  # type: ignore[arg-type]
+    assert view.selected_item_id == 10
+    view.item_select.sync_selection(11)
+    assert [option.default for option in view.item_select.options] == [False, True]
+    assert view.back_view is root
+    labels = {
+        child.label
+        for child in view.children
+        if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
+    }
+    assert "← Назад к планировщику" in labels
+
+
+def test_planner_creation_modal_keeps_root_panel_for_return_navigation() -> None:
+    from jersey.cogs.reminders import PlannerItemModal, PlannerPanelView
+
+    root = PlannerPanelView(None, 100)  # type: ignore[arg-type]
+    modal = PlannerItemModal(None, "reminder", "UTC", root)  # type: ignore[arg-type]
+    assert modal.back_view is root

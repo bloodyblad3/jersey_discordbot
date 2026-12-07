@@ -776,6 +776,11 @@ class PollsCog(commands.Cog):
         if guild is None or channel.guild.id != guild.id:
             await send_embed(interaction, self.bot, "Выбери текстовый канал этого сервера.")
             return
+        async with get_session() as session:
+            config = await session.get(GuildChannelConfig, guild.id)
+        if config is None or config.polls_channel_id != channel.id:
+            await send_embed(interaction, self.bot, "Публикация разрешена только в канале голосований, который настроен через `/admin` → Polls.")
+            return
         clean_title = title.strip()
         if not clean_title or len(clean_title) > 200:
             await send_embed(
@@ -1209,15 +1214,6 @@ class PollSetupView(discord.ui.View):
         self.channel_id: int | None = default_channel.id if default_channel else None
         self.duration_hours = 24
         self.allow_multiple = False
-        self.channel_select = discord.ui.ChannelSelect(
-            channel_types=[discord.ChannelType.text],
-            placeholder="Выбрать канал публикации",
-            min_values=1,
-            max_values=1,
-            row=0,
-        )
-        self.channel_select.callback = self._channel_changed
-        self.add_item(self.channel_select)
         self.duration_select = discord.ui.Select(
             placeholder="Срок: 24 часа",
             min_values=1,

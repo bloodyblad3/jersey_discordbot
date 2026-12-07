@@ -460,7 +460,15 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
         self.timezone_name = timezone_name
         local_schedule = ""
         if item.scheduled_at is not None:
-            if item.local_datetime:
+            if item.kind == "timer":
+                due_utc = (
+                    item.scheduled_at.replace(tzinfo=UTC)
+                    if item.scheduled_at.tzinfo is None
+                    else item.scheduled_at.astimezone(UTC)
+                )
+                remaining = max(1, int((due_utc - datetime.now(UTC)).total_seconds()))
+                local_schedule = f"{remaining}s"
+            elif item.local_datetime:
                 stored_local = datetime.fromisoformat(item.local_datetime)
                 stored_zone = ZoneInfo(item.timezone)
                 aware = stored_local.replace(tzinfo=stored_zone)
@@ -895,7 +903,13 @@ class RemindersCog(commands.Cog):
                 item.body = body.strip()[:1000]
             if repeat is not None:
                 try:
-                    item.recurrence, item.interval_seconds = parse_planner_repeat(repeat)
+                    recurrence, interval_seconds = parse_planner_repeat(repeat)
+                    if item.kind == "timer" and recurrence != "none":
+                        raise ValueError("Таймеры одноразовые. Для повтора выбери напоминание.")
+                    if item.kind == "note" and recurrence != "none":
+                        raise ValueError("Заметки не могут повторяться.")
+                    item.recurrence = recurrence
+                    item.interval_seconds = interval_seconds
                 except ValueError as exc:
                     await send_embed(interaction, self.bot, f"❌ {exc}")
                     return

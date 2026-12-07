@@ -513,8 +513,6 @@ class PollAdminView(discord.ui.View):
     async def back_to_polls(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
-        self.back_view.is_home = True
-        self.back_view.back.disabled = True
         await interaction.response.edit_message(
             embed=self.back_view.build_home_embed(), view=self.back_view
         )

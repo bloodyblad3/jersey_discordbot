@@ -422,9 +422,7 @@ def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     assert event.kind == "event"
     assert any(getattr(child, "placeholder", "") == "Повтор" for child in reminder.children)
     timer_repeat = next(
-        child
-        for child in timer.children
-        if getattr(child, "placeholder", "") == "После завершения"
+        child for child in timer.children if getattr(child, "placeholder", "") == "После завершения"
     )
     assert [option.value for option in timer_repeat.options] == ["none", "timer"]
     assert not any(getattr(child, "placeholder", "") == "Повтор" for child in event.children)

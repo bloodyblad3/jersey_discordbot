@@ -1301,7 +1301,15 @@ class PollSetupView(discord.ui.View):
         channel = (
             guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
         )
-        if not isinstance(channel, discord.TextChannel):
+        if channel is None and self.channel_id:
+            try:
+                channel = await interaction.client.fetch_channel(self.channel_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
+        if (
+            not isinstance(channel, discord.TextChannel)
+            or channel.guild.id != interaction.guild_id
+        ):
             await send_embed(interaction, self.cog.bot, "Сначала выбери текстовый канал.")
             return
         await self.cog.publish_poll(

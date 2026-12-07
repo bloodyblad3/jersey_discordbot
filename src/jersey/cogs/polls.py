@@ -857,7 +857,12 @@ class PollsCog(commands.Cog):
         async with get_session() as session:
             config = await session.get(GuildChannelConfig, interaction.guild_id)
         if config is None or config.polls_channel_id != interaction.channel_id:
-            await send_embed(interaction, self.bot, "⛔ Канал голосований не настроен или команда вызвана не в нём. Администратор может выбрать канал в `/admin` → Polls.")
+            await send_embed(
+                interaction,
+                self.bot,
+                "⛔ Канал голосований не настроен или команда вызвана не в нём. "
+                "Администратор может выбрать канал в `/admin` → Polls.",
+            )
             return
         admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
         view = PollPanelView(self, interaction.user.id, admin)

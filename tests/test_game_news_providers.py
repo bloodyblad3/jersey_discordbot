@@ -149,7 +149,7 @@ def test_epic_embed_uses_epic_brand_and_article_image() -> None:
 
     assert embed.author.name == "Fortnite • Epic Games"
     assert embed.image.url == "https://cdn.example.com/fortnite.jpg"
-    assert embed.footer.text == "Jersey • News"
+    assert embed.footer.text == "Jersey • News Fortnite"
 
 
 def test_game_news_without_image_does_not_use_generic_game_art() -> None:

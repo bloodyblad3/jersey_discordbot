@@ -249,14 +249,21 @@ def test_reddit_wuthering_waves_leaks_uses_full_size_game_header() -> None:
 
 
 def test_phoenix_signal_uses_status_colors() -> None:
-    assert create_embed("Обычный ответ").color.value == JERSEY_RED
-    assert create_embed("Требуется внимание").color.value == JERSEY_WARNING
-    assert create_embed("Статус сервера").color.value == JERSEY_INFO
-    assert create_embed("❌ Операция не выполнена").color.value == JERSEY_ERROR
+    expected = (
+        ("Обычный ответ", JERSEY_RED),
+        ("Требуется внимание", JERSEY_WARNING),
+        ("Статус сервера", JERSEY_INFO),
+        ("❌ Операция не выполнена", JERSEY_ERROR),
+    )
+    for title, color_value in expected:
+        color = create_embed(title).color
+        assert color is not None
+        assert color.value == color_value
 
 
 def test_explicit_embed_color_is_preserved() -> None:
     embed = create_embed("Обычный ответ", color=0x123456)
+    assert embed.color is not None
     assert embed.color.value == 0x123456
 
 

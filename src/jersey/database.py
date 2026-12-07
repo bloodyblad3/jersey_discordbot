@@ -84,6 +84,8 @@ def _matches_initial_schema(connection: Connection) -> bool:
             if table.name == "reminders"
             else {"enabled", "filter_categories_json"}
             if table.name == "reddit_feeds"
+            else {"channel_delivered", "dm_delivered"}
+            if table.name == "planner_items"
             else set()
         )
         if actual_column_names not in (

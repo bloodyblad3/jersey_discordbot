@@ -794,6 +794,7 @@ class PlannerItemSelect(discord.ui.Select):
             self.manager_view.selected_timezone = item.timezone
             for option in self.manager_view.timezone_select.options:
                 option.default = option.value == item.timezone
+        self.manager_view._refresh_action_buttons()
         await interaction.response.edit_message(
             embed=_planner_item_embed(item, self.manager_view.selected_timezone)
             if item is not None
@@ -820,6 +821,20 @@ class PlannerManagerView(discord.ui.View):
         self.timezone_select = PlannerTimezoneSelect(self, self.selected_timezone)
         self.add_item(self.item_select)
         self.add_item(self.timezone_select)
+        self._refresh_action_buttons()
+
+    def _refresh_action_buttons(self) -> None:
+        selected = self.items.get(self.selected_item_id) if self.selected_item_id else None
+        is_timer = selected is not None and selected.kind == "timer"
+        for child in self.children:
+            if not isinstance(child, discord.ui.Button):
+                continue
+            if child.label == "⏯️ Включить / выключить":
+                child.disabled = is_timer
+            elif child.label in {"⏹️ Остановить таймер", "🔄 Перезапустить таймер"}:
+                child.disabled = not is_timer
+            if child.label == "🔄 Перезапустить таймер" and is_timer:
+                child.disabled = not bool(selected and selected.interval_seconds)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id == self.owner_id:

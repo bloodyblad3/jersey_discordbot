@@ -1750,9 +1750,10 @@ class PlannerSetupView(discord.ui.View):
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
         guild = interaction.guild
-        channel = (
-            guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
-        )
+        if guild is None:
+            await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
+            return
+        channel = guild.get_channel_or_thread(self.channel_id) if self.channel_id else None
         if channel is None and self.channel_id:
             try:
                 channel = await interaction.client.fetch_channel(self.channel_id)

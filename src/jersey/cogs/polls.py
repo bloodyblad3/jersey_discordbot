@@ -347,7 +347,7 @@ class PollBrowserView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
 
-class PollCreationModal(discord.ui.Modal, title="Создать голосование"):
+class LegacyPollCreationModal(discord.ui.Modal, title="Создать голосование"):
     title_input = discord.ui.TextInput(label="Вопрос", max_length=200)
     options_input = discord.ui.TextInput(
         label="Варианты через | (от 2 до 10)",

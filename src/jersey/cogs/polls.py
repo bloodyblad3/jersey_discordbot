@@ -1155,7 +1155,7 @@ class PollTextEditModal(discord.ui.Modal, title="Изменить текст г�
         self.options = discord.ui.TextInput(
             label="Варианты — каждый с новой строки",
             style=discord.TextStyle.paragraph,
-            default="\\n".join(view.options)[:1000],
+            default="\n".join(view.options)[:1000],
             max_length=1000,
         )
         self.add_item(self.question)
@@ -1314,7 +1314,7 @@ class PollCreationModal(discord.ui.Modal, title="Новое голосовани
         label="Варианты — каждый с новой строки",
         style=discord.TextStyle.paragraph,
         max_length=1000,
-        placeholder="Dota 2\\nDeadlock\\nWuthering Waves",
+        placeholder="Dota 2 / Deadlock / Wuthering Waves",
     )
 
     def __init__(self, cog: PollsCog) -> None:

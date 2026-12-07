@@ -424,7 +424,8 @@ def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     timer_repeat = next(
         child for child in timer.children if getattr(child, "placeholder", "") == "После завершения"
     )
-    assert [option.value for option in timer_repeat.options] == ["none", "timer"]
+    timer_select = cast(jersey.cogs.reminders.discord.ui.Select, timer_repeat)
+    assert [option.value for option in timer_select.options] == ["none", "timer"]
     assert not any(getattr(child, "placeholder", "") == "Повтор" for child in event.children)
     assert not any(getattr(child, "placeholder", "") == "Часовой пояс" for child in timer.children)
 
@@ -524,6 +525,9 @@ def test_timer_is_a_countdown_with_optional_auto_restart() -> None:
     from jersey.models import PlannerItem
 
     legacy_timer = PlannerItem(
+        guild_id=1,
+        channel_id=2,
+        user_id=100,
         kind="timer",
         title="Legacy",
         created_at=now,

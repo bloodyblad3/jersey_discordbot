@@ -421,7 +421,7 @@ def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     assert timer.kind == "timer"
     assert event.kind == "event"
     assert any(getattr(child, "placeholder", "") == "Повтор" for child in reminder.children)
-    assert any(getattr(child, "placeholder", "") == "Повтор" for child in timer.children)
+    assert any(getattr(child, "placeholder", "") == "После завершения" for child in timer.children)
     assert not any(getattr(child, "placeholder", "") == "Повтор" for child in event.children)
     assert not any(getattr(child, "placeholder", "") == "Часовой пояс" for child in timer.children)
 
@@ -461,6 +461,25 @@ def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:
         if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
     }
     assert {"✏️ Изменить", "⏯️ Включить / выключить", "🗑️ Удалить"} <= labels
+    timer = PlannerItem(
+        id=8,
+        guild_id=1,
+        channel_id=2,
+        user_id=100,
+        kind="timer",
+        title="Tea",
+        scheduled_at=datetime.now(UTC) + timedelta(minutes=10),
+        timezone="UTC",
+        recurrence="none",
+        interval_seconds=600,
+    )
+    timer_view = PlannerManagerView(None, 100, [timer])  # type: ignore[arg-type]
+    timer_labels = {
+        child.label
+        for child in timer_view.children
+        if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
+    }
+    assert {"⏹️ Остановить таймер", "🔄 Перезапустить таймер"} <= timer_labels
 
 
 def test_custom_planner_interval_skips_missed_notifications_without_drift() -> None:
@@ -477,14 +496,26 @@ def test_custom_planner_interval_skips_missed_notifications_without_drift() -> N
     assert local == datetime(2027, 1, 1, 21, 0)
 
 
-def test_timer_supports_recurring_intervals() -> None:
-    from jersey.cogs.reminders import parse_planner_repeat, parse_planner_schedule
+def test_timer_is_a_countdown_with_optional_auto_restart() -> None:
+    from jersey.cogs.reminders import (
+        next_timer_countdown,
+        parse_planner_repeat,
+        parse_planner_schedule,
+    )
 
-    recurrence, seconds = parse_planner_repeat("3h")
+    recurrence, interval = parse_planner_repeat("timer")
     due, local = parse_planner_schedule("20m", "UTC", "timer", recurrence)
-    assert recurrence == "interval"
-    assert seconds == 10800
+    assert recurrence == "timer"
+    assert interval is None
     assert due is not None and local is not None
+
+    now = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
+    next_due, next_local = next_timer_countdown(600, "Europe/Moscow", now=now)
+    assert next_due == now + timedelta(minutes=10)
+    assert next_local == datetime(2027, 1, 1, 12, 10)
+
+    with pytest.raises(ValueError, match="positive"):
+        next_timer_countdown(0, "UTC", now=now)
 
 
 def test_planner_preview_uses_a_separate_action_view() -> None:

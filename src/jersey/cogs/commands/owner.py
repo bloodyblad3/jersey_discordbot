@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy import func
 from sqlalchemy.engine import make_url
-from sqlmodel import select
+from sqlmodel import col, select
 
 from jersey.config import PROJECT_ROOT, settings
 from jersey.database import get_session
@@ -179,7 +179,7 @@ class OwnerCommandsCog(commands.Cog):
                         await session.exec(
                             select(func.count())
                             .select_from(GameNewsSource)
-                            .where(GameNewsSource.enabled.is_(True))
+                            .where(col(GameNewsSource.enabled).is_(True))
                         )
                     ).one()
                 )
@@ -189,8 +189,8 @@ class OwnerCommandsCog(commands.Cog):
                             select(func.count())
                             .select_from(GameNewsDelivery)
                             .where(
-                                (GameNewsDelivery.pinned.is_(False))
-                                | (GameNewsDelivery.role_notified.is_(False))
+                                (col(GameNewsDelivery.pinned).is_(False))
+                                | (col(GameNewsDelivery.role_notified).is_(False))
                             )
                         )
                     ).one()

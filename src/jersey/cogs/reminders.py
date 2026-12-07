@@ -1039,10 +1039,9 @@ class LegacyPlannerPanelView(discord.ui.View):
             await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
             return
         view = PlannerManagerView(self.cog, interaction.user.id, list(items))
-        await interaction.response.send_message(
+        await interaction.response.edit_message(
             embed=_planner_item_embed(items[0]),
             view=view,
-            ephemeral=True,
         )
 
 
@@ -1572,10 +1571,12 @@ class RemindersCog(commands.Cog):
                 return
         embed = create_embed(
             title={"timer": "⏱️  Таймер", "event": "📅  Событие"}.get(kind, "⏰  Напоминание"),
-            description=f"**{discord.utils.escape_markdown(title)}**"
+            description=f"**Напоминание • <@{user_id}>**\n"
+            f"**{discord.utils.escape_markdown(title)}**"
             + (f"\n\n{discord.utils.escape_markdown(body)}" if body else ""),
         )
-        embed.set_footer(text="Jersey • Systems  ·  Планировщик")
+        embed.description = f"**{'Таймер' if kind == 'timer' else 'Напоминание'} • <@{user_id}>**\n" + (embed.description or "")
+        embed.set_footer(text="Jersey • Systems")
         try:
             if delivery_mode in {"channel", "both"} and channel is not None:
                 await channel.send(
@@ -1796,6 +1797,8 @@ class PlannerDeliverySelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction) -> None:
         self.setup_view.delivery_mode = self.values[0]
         self.setup_view.channel_select.disabled = self.values[0] == "dm"
+        for option in self.options:
+            option.default = option.value == self.setup_view.delivery_mode
         await interaction.response.edit_message(
             embed=self.setup_view.build_embed(preview=False), view=self.view
         )
@@ -1835,7 +1838,8 @@ class PlannerSetupView(discord.ui.View):
         )
         self.channel_select.callback = self._channel_changed
         self.add_item(self.channel_select)
-        self.add_item(PlannerDeliverySelect(self))
+        self.delivery_select = PlannerDeliverySelect(self)
+        self.add_item(self.delivery_select)
         self.timezone_select = PlannerTimezoneSelect(self, timezone_name)
         self.timezone_select.row = 2
         if kind == "reminder":
@@ -1970,9 +1974,7 @@ class PlannerSetupView(discord.ui.View):
             title=f"{'👁️  Предпросмотр' if preview else '🗓️  Расписание'} · {kind_title}",
             description=f"**{discord.utils.escape_markdown(self.title)}**\n{description}",
         )
-        embed.set_footer(
-            text="Jersey • Systems  ·  Личные сообщения — способ доставки по умолчанию"
-        )
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=4)
@@ -2044,7 +2046,8 @@ class PlannerSetupView(discord.ui.View):
             await session.commit()
         success_embed = create_embed(
             title="⏱️  Таймер запущен" if self.kind == "timer" else "✅  Запись запланирована",
-            description=f"**{discord.utils.escape_markdown(self.title)}**\n"
+            description=f"**Напоминание • <@{interaction.user.id}>**\n"
+            f"**{discord.utils.escape_markdown(self.title)}**\n"
             f"Доставка: { {'dm': 'личные сообщения', 'channel': channel.mention if channel else 'канал', 'both': f'личные сообщения и {channel.mention if channel else "канал"}'}[self.delivery_mode] }\n"
             + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранено"),
         )
@@ -2237,8 +2240,8 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
                 body,
                 self.timezone_name,
             )
-            await interaction.response.send_message(
-                embed=view.build_embed(), view=view, ephemeral=True
+            await interaction.response.edit_message(
+                embed=view.build_embed(), view=view
             )
             return
         default_channel = (
@@ -2258,8 +2261,8 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
             self.timezone_name,
             default_channel,
         )
-        await interaction.response.send_message(
-            embed=view.build_embed(preview=False), view=view, ephemeral=True
+        await interaction.response.edit_message(
+            embed=view.build_embed(preview=False), view=view
         )
 
 
@@ -2309,7 +2312,10 @@ class PlannerPanelView(discord.ui.View):
                 )
             ).all()
         if not items:
-            await send_embed(interaction, self.cog.bot, "У тебя пока нет напоминаний.")
+            await interaction.response.edit_message(
+                embed=create_embed(title="⏰  Мои записи", description="У тебя пока нет записей."),
+                view=self,
+            )
             return
         view = PlannerManagerView(self.cog, interaction.user.id, list(items))
         await interaction.response.send_message(

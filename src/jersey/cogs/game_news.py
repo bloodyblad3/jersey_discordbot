@@ -396,13 +396,21 @@ class GameNewsCog(commands.Cog):
             embed = create_game_news_embed(article, str(source["game"]), guild, self.bot)
             try:
                 message = await channel.send(embed=embed)
-            except (discord.Forbidden, discord.HTTPException):
-                log.exception("Failed to publish official game news to channel_id=%s", channel_id)
+            except (discord.Forbidden, discord.NotFound):
+                log.exception("Discord rejected Game News publication to channel_id=%s", channel_id)
                 async with get_session() as session:
                     pending = await session.get(GameNewsDelivery, delivery_id)
                     if pending is not None and pending.message_id == 0:
                         await session.delete(pending)
                         await session.commit()
+                return False
+            except discord.HTTPException:
+                # The request outcome may be ambiguous; keep the pending claim rather than risk
+                # publishing a duplicate on the next parser cycle.
+                log.exception(
+                    "Game News send outcome is unknown for article %s; duplicate retry suppressed",
+                    article_id,
+                )
                 return False
 
             # Persist the Discord snowflake immediately, before pinning or role notification.

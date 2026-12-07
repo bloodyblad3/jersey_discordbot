@@ -184,6 +184,7 @@ def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> Non
     voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
     assert {command.name for command in voice.commands} == {"panel"}
 
+
 def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None:
     import discord
 

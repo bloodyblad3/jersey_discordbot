@@ -1,4 +1,5 @@
 """Add per-guild channel destinations for reminders and polls."""
+
 from __future__ import annotations
 
 import sqlalchemy as sa

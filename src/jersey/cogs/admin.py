@@ -113,11 +113,7 @@ class AdminPanelView(discord.ui.View):
             )
             return
         permissions = channel.permissions_for(bot_member)
-        if not (
-            permissions.view_channel
-            and permissions.send_messages
-            and permissions.embed_links
-        ):
+        if not (permissions.view_channel and permissions.send_messages and permissions.embed_links):
             await send_embed(
                 interaction,
                 self.bot,

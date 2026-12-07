@@ -213,6 +213,7 @@ class PlannerItem(SQLModel, table=True):
 
 class GuildChannelConfig(SQLModel, table=True):
     """Per-guild destinations for reminders and polls."""
+
     __tablename__: ClassVar[str] = "guild_channel_configs"
     guild_id: int = Field(primary_key=True)
     reminders_channel_id: int | None = Field(default=None)

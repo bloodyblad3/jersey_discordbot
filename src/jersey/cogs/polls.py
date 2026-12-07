@@ -86,7 +86,7 @@ def build_poll_embed(
         marker = markers[index] if index < len(markers) else f"**{index + 1}.**"
         lines.append(
             f"{marker} **{discord.utils.escape_markdown(option)}**\n"
-            f"{bar}  \`{count}\` · **{percentage:.0f}%**"
+            f"{bar}  {count} · **{percentage:.0f}%**"
         )
     embed = create_embed(
         title=f"📊  {title}",

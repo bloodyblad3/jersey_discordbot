@@ -823,7 +823,7 @@ def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> 
         title=f"🗓️  #{item.id} · {discord.utils.escape_markdown(item.title)}",
         description="\n".join(lines),
     )
-    embed.set_footer(text="Jersey • Systems  ·  Запись видна только тебе")
+    embed.set_footer(text="Jersey • Systems")
     return embed
 
 
@@ -1143,7 +1143,7 @@ class RemindersCog(commands.Cog):
                 "Напоминания задаются датой или временем и могут повторяться по расписанию."
             ),
         )
-        embed.set_footer(text="Jersey • Systems  ·  Твои записи видны только тебе")
+        embed.set_footer(text="Jersey • Systems")
         await interaction.response.send_message(
             embed=embed, view=PlannerPanelView(self, interaction.user.id), ephemeral=True
         )
@@ -1410,7 +1410,7 @@ class RemindersCog(commands.Cog):
             description=f"У тебя **{len(reminders)}** ближайших напоминаний.\n\n"
             + "\n\n".join(lines),
         )
-        embed.set_footer(text="Jersey • Systems  ·  Управление: /remind cancel")
+        embed.set_footer(text="Jersey • Systems")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     async def cancel_reminder(self, interaction: discord.Interaction, reminder_id: int) -> None:
@@ -1499,7 +1499,7 @@ class RemindersCog(commands.Cog):
                 "Это событие, которое ты просил не пропустить."
             ),
         )
-        embed.set_footer(text="Jersey • Systems  ·  Напоминание для тебя")
+        embed.set_footer(text="Jersey • Systems")
         try:
             send = getattr(channel, "send", None)
             if send is None:
@@ -2336,7 +2336,7 @@ class NoteSetupView(discord.ui.View):
             title="👁️ Предпросмотр заметки" if preview else "📝 Новая заметка",
             description=description,
         )
-        embed.set_footer(text="Jersey • Systems  ·  Личная заметка")
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     @discord.ui.button(label="← Назад к планировщику", style=discord.ButtonStyle.secondary)
@@ -2495,7 +2495,7 @@ class PlannerPanelView(discord.ui.View):
                 "Напоминания задаются датой или временем и могут повторяться по расписанию."
             ),
         )
-        embed.set_footer(text="Jersey • Systems  ·  Твои записи видны только тебе")
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     def __init__(self, cog: RemindersCog, owner_id: int) -> None:

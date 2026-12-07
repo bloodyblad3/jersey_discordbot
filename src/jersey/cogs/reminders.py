@@ -475,7 +475,9 @@ class PlannerTimezoneSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction) -> None:
         selected = self.values
         if not selected:
-            await send_embed(interaction, self.planner_view.cog.bot, "Не удалось прочитать часовой пояс.")
+            await send_embed(
+                interaction, self.planner_view.cog.bot, "Не удалось прочитать часовой пояс."
+            )
             return
         timezone_name = selected[0]
         self.planner_view.selected_timezone = timezone_name  # type: ignore[attr-defined]
@@ -1756,7 +1758,10 @@ class PlannerSetupView(discord.ui.View):
                 channel = await interaction.client.fetch_channel(self.channel_id)
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                 channel = None
-        if not isinstance(channel, (discord.TextChannel, discord.Thread)) or channel.guild.id != guild.id:
+        if (
+            not isinstance(channel, (discord.TextChannel, discord.Thread))
+            or channel.guild.id != guild.id
+        ):
             await send_embed(interaction, self.cog.bot, "Сначала выбери текстовый канал доставки.")
             return
         try:

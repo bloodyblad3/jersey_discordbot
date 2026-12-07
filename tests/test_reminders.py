@@ -405,8 +405,6 @@ def test_planner_timezone_is_a_select_not_a_modal_text_field() -> None:
     ]
     assert all(isinstance(label, str) and 1 <= len(label) <= 45 for label in labels)
 
-
-
 def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:
     from jersey.cogs.reminders import (
         EventSetupView,
@@ -477,7 +475,6 @@ def test_custom_planner_interval_skips_missed_notifications_without_drift() -> N
     assert due == first_due + timedelta(hours=9)
     assert local == datetime(2027, 1, 1, 21, 0)
 
-
 def test_timer_supports_recurring_intervals() -> None:
     from jersey.cogs.reminders import parse_planner_repeat, parse_planner_schedule
 
@@ -486,7 +483,6 @@ def test_timer_supports_recurring_intervals() -> None:
     assert recurrence == "interval"
     assert seconds == 10800
     assert due is not None and local is not None
-
 
 def test_planner_preview_uses_a_separate_action_view() -> None:
     from jersey.cogs.reminders import PlannerPreviewView, ReminderSetupView

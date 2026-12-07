@@ -197,6 +197,8 @@ class PlannerItem(SQLModel, table=True):
     scheduled_at: datetime | None = Field(default=None, index=True)
     advance_at: datetime | None = Field(default=None, index=True)
     advance_sent: bool = Field(default=False)
+    channel_delivered: bool = Field(default=False)
+    dm_delivered: bool = Field(default=False)
     timezone: str = Field(default="UTC")
     local_datetime: str | None = Field(default=None)
     recurrence: str = Field(default="none")

@@ -2005,7 +2005,7 @@ class PlannerSetupView(discord.ui.View):
             min_values=1,
             max_values=1,
             options=repeat_options,
-            row=3,
+            row=0,
         )
         self.repeat_select.callback = self._repeat_changed
         if kind in {"reminder", "timer"}:

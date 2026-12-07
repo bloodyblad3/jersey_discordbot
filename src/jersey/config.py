@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     redlisten_key: str = ""
     database_url: str = "sqlite+aiosqlite:///./data/jersey.db"
     reddit_state_db: Path = Path("data/reddit_state.sqlite3")
+    backup_directory: Path = Path("backups")
+    backup_interval_hours: int = Field(default=24, ge=1, le=168)
+    backup_retention_count: int = Field(default=14, ge=1, le=90)
+    backup_max_size_mb: int = Field(default=64, ge=8, le=256)
     sentry_dsn: str | None = None
     log_level: str = "INFO"
     reddit_poll_interval_minutes: int = Field(default=46, ge=1, le=1440)

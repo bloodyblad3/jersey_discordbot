@@ -1820,8 +1820,14 @@ class ReminderSetupView(PlannerSetupView):
 
 class TimerSetupView(PlannerSetupView):
     def __init__(
-        self, cog: RemindersCog, owner_id: int, title: str, schedule_text: str,
-        body: str, timezone_name: str, default_channel: discord.TextChannel | None
+        self,
+        cog: RemindersCog,
+        owner_id: int,
+        title: str,
+        schedule_text: str,
+        body: str,
+        timezone_name: str,
+        default_channel: discord.TextChannel | None,
     ) -> None:
         super().__init__(
             cog, owner_id, "timer", title, schedule_text, body, timezone_name, default_channel
@@ -1840,8 +1846,14 @@ class EventSetupView(PlannerSetupView):
 
 class NoteSetupView(discord.ui.View):
     def __init__(
-        self, cog: RemindersCog, owner_id: int, guild_id: int, channel_id: int,
-        title: str, body: str, timezone_name: str
+        self,
+        cog: RemindersCog,
+        owner_id: int,
+        guild_id: int,
+        channel_id: int,
+        title: str,
+        body: str,
+        timezone_name: str,
     ) -> None:
         super().__init__(timeout=300)
         self.cog = cog
@@ -1948,7 +1960,9 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
         guild = interaction.guild
         context_channel = interaction.channel
         if guild is None or not isinstance(context_channel, (discord.TextChannel, discord.Thread)):
-            await send_embed(interaction, self.cog.bot, "Планировщик доступен в текстовом канале сервера.")
+            await send_embed(
+                interaction, self.cog.bot, "Планировщик доступен в текстовом канале сервера."
+            )
             return
         schedule_text = str(self.schedule.value).strip() if self.kind != "note" else ""
         body = str(self.body.value).strip()
@@ -1966,7 +1980,9 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
                 embed=view.build_embed(), view=view, ephemeral=True
             )
             return
-        default_channel = context_channel if isinstance(context_channel, discord.TextChannel) else None
+        default_channel = (
+            context_channel if isinstance(context_channel, discord.TextChannel) else None
+        )
         view_types = {
             "reminder": ReminderSetupView,
             "timer": TimerSetupView,

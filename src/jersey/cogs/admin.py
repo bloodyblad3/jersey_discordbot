@@ -4,8 +4,8 @@ from typing import Any, cast
 
 import discord
 from discord import app_commands
-from sqlmodel import select
 from discord.ext import commands
+from sqlmodel import select
 
 from jersey.database import get_session
 from jersey.models import GuildChannelConfig, GuildJoinRole, GuildVoiceConfig
@@ -168,13 +168,13 @@ class AdminPanelView(discord.ui.View):
             return False
         return True
 
-    async def _config(self) -> GuildChannelConfig | None:
-        async with get_session() as session:
-            return await session.get(GuildChannelConfig, self.guild_id)
-
     async def _load_state(
         self,
-    ) -> tuple[GuildChannelConfig | None, GuildVoiceConfig | None, GuildJoinRole | None]:
+    ) -> tuple[
+        GuildChannelConfig | None,
+        GuildVoiceConfig | None,
+        GuildJoinRole | None,
+    ]:
         async with get_session() as session:
             channels = await session.get(GuildChannelConfig, self.guild_id)
             voice = await session.get(GuildVoiceConfig, self.guild_id)
@@ -488,6 +488,19 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит временной к�
                     description="Укажи целое число от 0 до 99.",
                 ),
                 ephemeral=True,
+            )
+            return
+        guild = interaction.guild
+        category = (
+            guild.get_channel(self.admin_view.voice_category_id)
+            if guild is not None and self.admin_view.voice_category_id is not None
+            else None
+        )
+        if not isinstance(category, discord.CategoryChannel):
+            await send_embed(
+                interaction,
+                self.admin_view.bot,
+                "Сначала выбери категорию временных комнат.",
             )
             return
         self.admin_view.default_limit = limit

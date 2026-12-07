@@ -16,7 +16,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("planner_items", sa.Column("advance_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "planner_items", sa.Column("advance_at", sa.DateTime(timezone=True), nullable=True)
+    )
     op.add_column(
         "planner_items",
         sa.Column("advance_sent", sa.Boolean(), nullable=False, server_default=sa.false()),

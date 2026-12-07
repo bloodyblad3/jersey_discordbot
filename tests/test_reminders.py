@@ -412,7 +412,7 @@ def test_planner_timezone_is_a_select_not_a_modal_text_field() -> None:
         for child in modal.children
         if isinstance(child, jersey.cogs.reminders.discord.ui.TextInput)
     ]
-    assert all(len(label) <= 45 for label in labels)
+    assert all(isinstance(label, str) and 1 <= len(label) <= 45 for label in labels)
 
 
 def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:

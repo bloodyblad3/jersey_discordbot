@@ -1067,9 +1067,7 @@ class LegacyPlannerPanelView(discord.ui.View):
         if not items:
             await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
             return
-        view = PlannerManagerView(
-            self.cog, interaction.user.id, list(items), back_view=self
-        )
+        view = PlannerManagerView(self.cog, interaction.user.id, list(items), back_view=self)
         await interaction.response.edit_message(
             embed=_planner_item_embed(items[0]),
             view=view,
@@ -2246,9 +2244,7 @@ class NoteSetupView(discord.ui.View):
             session.add(item)
             await session.commit()
             item_id = item.id
-        success = create_embed(
-            title="📝 Заметка сохранена", description=f"Запись #{item_id}"
-        )
+        success = create_embed(title="📝 Заметка сохранена", description=f"Запись #{item_id}")
         success.set_footer(text="Jersey • Systems")
         await interaction.edit_original_response(embed=success, view=None)
         self.stop()

@@ -566,13 +566,24 @@ def test_planner_item_select_tracks_the_current_selection_and_back_navigation() 
 
     root = PlannerPanelView(None, 100)  # type: ignore[arg-type]
     first = PlannerItem(
-        id=10, guild_id=1, channel_id=2, user_id=100,
-        kind="timer", title="Timer", scheduled_at=datetime.now(UTC) + timedelta(minutes=5),
-        timezone="UTC", interval_seconds=300,
+        id=10,
+        guild_id=1,
+        channel_id=2,
+        user_id=100,
+        kind="timer",
+        title="Timer",
+        scheduled_at=datetime.now(UTC) + timedelta(minutes=5),
+        timezone="UTC",
+        interval_seconds=300,
     )
     second = PlannerItem(
-        id=11, guild_id=1, channel_id=2, user_id=100,
-        kind="reminder", title="Reminder", scheduled_at=datetime.now(UTC) + timedelta(hours=1),
+        id=11,
+        guild_id=1,
+        channel_id=2,
+        user_id=100,
+        kind="reminder",
+        title="Reminder",
+        scheduled_at=datetime.now(UTC) + timedelta(hours=1),
         timezone="UTC",
     )
     view = PlannerManagerView(None, 100, [first, second], back_view=root)  # type: ignore[arg-type]

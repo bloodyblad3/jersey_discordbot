@@ -14,10 +14,22 @@ from jersey.utils.embeds import create_embed, send_embed
 
 class AdminPanelView(discord.ui.View):
     SECTIONS = {
-        "reminders": ("⏰ Reminders", "Канал для планировщика и доставки напоминаний в канал."),
-        "polls": ("📊 Polls", "Канал, в котором участники открывают панель и публикуют голосования."),
-        "voice": ("🎧 Voice", "Настройка категории, в которой создаются временные голосовые комнаты."),
-        "roles": ("🎭 Roles", "Автоматическая роль новых участников и ручная выдача ролей."),
+        "reminders": (
+            "⏰ Reminders",
+            "Канал для планировщика и доставки напоминаний в канал.",
+        ),
+        "polls": (
+            "📊 Polls",
+            "Канал, в котором участники открывают панель и публикуют голосования.",
+        ),
+        "voice": (
+            "🎧 Voice",
+            "Настройка категории, в которой создаются временные голосовые комнаты.",
+        ),
+        "roles": (
+            "🎭 Roles",
+            "Автоматическая роль новых участников и ручная выдача ролей.",
+        ),
     }
 
     def __init__(self, bot: commands.Bot, owner_id: int, guild_id: int) -> None:
@@ -266,7 +278,10 @@ class AdminPanelView(discord.ui.View):
         except (TypeError, ValueError):
             channel_id = 0
         guild = interaction.guild
-        channel = guild.get_channel(channel_id) if guild is not None else None
+        if guild is None:
+            await send_embed(interaction, self.bot, "Эта настройка доступна только на сервере.")
+            return
+        channel = guild.get_channel(channel_id)
         if not isinstance(channel, discord.TextChannel):
             await send_embed(
                 interaction, self.bot, "Выбери обычный текстовый канал этого сервера."
@@ -352,6 +367,8 @@ class AdminPanelView(discord.ui.View):
             )
             return
         await cog.setup_voice(interaction, category, self.default_limit)
+        if interaction.message is not None:
+            await interaction.message.edit(embed=self.build_embed(), view=self)
 
     async def _voice_category_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []
@@ -370,6 +387,8 @@ class AdminPanelView(discord.ui.View):
             )
             return
         await cog.setup_voice(interaction, category, self.default_limit)
+        if interaction.message is not None:
+            await interaction.message.edit(embed=self.build_embed(), view=self)
 
     async def _role_action_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []

@@ -1755,11 +1755,7 @@ async def setup(bot: commands.Bot) -> None:
 class PlannerScheduleEditModal(discord.ui.Modal):
     def __init__(self, view: PlannerSetupView) -> None:
         super().__init__(
-            title=(
-                "Дата и описание"
-                if view.kind == "reminder"
-                else "Длительность и описание"
-            ),
+            title=("Дата и описание" if view.kind == "reminder" else "Длительность и описание"),
             timeout=300,
         )
         self.setup_view = view

@@ -263,6 +263,15 @@ class AdminPanelView(discord.ui.View):
         embed.set_footer(text="Jersey • Systems  ·  Настройки сервера")
         return embed
 
+    async def _sync_panel(self) -> None:
+        if self.panel_message is None:
+            return
+        channels, voice, join_role = await self._load_state()
+        await self.panel_message.edit(
+            embed=self.build_embed(channels, voice, join_role),
+            view=self,
+        )
+
     async def _refresh(self, interaction: discord.Interaction) -> None:
         self._build_items()
         channels, voice, join_role = await self._load_state()
@@ -390,6 +399,7 @@ class AdminPanelView(discord.ui.View):
                 )
                 return
             await cog.remove_join_role(interaction)
+            await self._sync_panel()
             return
         await self._refresh(interaction)
 
@@ -413,6 +423,7 @@ class AdminPanelView(discord.ui.View):
                 await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
                 return
             await cog.set_join_role(interaction, role)
+            await self._sync_panel()
             return
         if self.selected_member is not None:
             await self._apply_give(interaction)
@@ -443,6 +454,7 @@ class AdminPanelView(discord.ui.View):
             await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
             return
         await cog.give_role(interaction, self.selected_member, self.selected_role)
+        await self._sync_panel()
 
 
 class VoiceLimitModal(discord.ui.Modal, title="Лимит временной комнаты"):

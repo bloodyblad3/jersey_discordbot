@@ -1295,8 +1295,7 @@ class PollSetupView(discord.ui.View):
             embed=self.build_embed(preview=True), view=PollPreviewView(self)
         )
 
-    @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary, row=3)
-    async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+    async def _publish(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         channel = (
             guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
@@ -1317,6 +1316,10 @@ class PollSetupView(discord.ui.View):
             self.duration_hours,
             self.allow_multiple,
         )
+
+    @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary, row=3)
+    async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await self._publish(interaction)
 
 
 class PollPreviewView(discord.ui.View):
@@ -1340,7 +1343,7 @@ class PollPreviewView(discord.ui.View):
 
     @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary)
     async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await self.setup_view.publish(interaction, button)
+        await self.setup_view._publish(interaction)
 
 
 class PollCreationModal(discord.ui.Modal, title="Новое голосование"):

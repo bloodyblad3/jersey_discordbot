@@ -58,6 +58,12 @@ def _file_size_with_wal(path: Path | None) -> int | None:
     return sum(candidate.stat().st_size for candidate in candidates if candidate.is_file())
 
 
+def _loop_is_running(cog: commands.Cog | None, loop_name: str) -> bool:
+    loop = getattr(cog, loop_name, None)
+    is_running = getattr(loop, "is_running", None)
+    return bool(is_running()) if callable(is_running) else False
+
+
 class OwnerCommandsCog(commands.Cog):
     owner_group = app_commands.Group(name="bot", description="Команды владельца бота")
 
@@ -193,10 +199,8 @@ class OwnerCommandsCog(commands.Cog):
         except Exception:
             log.exception("Could not collect Jersey database diagnostics")
 
-        reddit_cog = self.bot.get_cog("RedditCog")
-        news_cog = self.bot.get_cog("GameNewsCog")
-        reddit_running = bool(reddit_cog and reddit_cog.check_feeds.is_running())
-        news_running = bool(news_cog and news_cog.scheduler.is_running())
+        reddit_running = _loop_is_running(self.bot.get_cog("RedditCog"), "check_feeds")
+        news_running = _loop_is_running(self.bot.get_cog("GameNewsCog"), "scheduler")
 
         backup_sets = (
             sorted(

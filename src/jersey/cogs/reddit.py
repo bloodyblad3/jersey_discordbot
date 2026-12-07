@@ -88,11 +88,13 @@ class RedditCog(commands.Cog):
                             )
                             WHERE row_number > 500
                         )
+                        RETURNING id
                         """
                     )
                 )
+                removed_count = len(result.fetchall())
                 await session.commit()
-                log.info("Reddit delivery ledger cleanup: removed=%d", result.rowcount or 0)
+                log.info("Reddit delivery ledger cleanup: removed=%d", removed_count)
         except asyncio.CancelledError:
             raise
         except Exception:

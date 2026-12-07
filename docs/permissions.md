@@ -18,13 +18,10 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/bot status` | Guild Owner | Current guild-scoped status; does not disclose other guilds' counts |
 | `/bot restart` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
 | `/bot shutdown` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
-| `/voice setup` | Guild Owner or Guild Administrator | Configures the guild lobby/category |
 | `/voice panel` | Any guild member | Personal room controls; callbacks validate the room owner |
 | `/reddit add/list/remove/status` | Guild Owner or Guild Administrator | Only the current guild's feeds |
 | `/create embed` | Guild Owner or Guild Administrator | Creates and publishes an Embed |
 | `/roles game add/remove` | Guild Owner or Guild Administrator | Current guild role configuration |
-| `/roles join set/clear` | Guild Owner or Guild Administrator | Current guild join-role configuration |
-| `/roles give` | Guild Owner or Guild Administrator | Subject to Discord role hierarchy and bot permissions |
 | `/poll` | Any guild member | Opens the private poll panel; server management controls are enabled only for administrators |
 | `/remind` | Any guild member | Opens the private planner for personal notes, timers, reminders and events |
 
@@ -34,6 +31,7 @@ No prefix-command or context-menu administration surface is registered in the cu
 
 | Surface | Enforcement |
 |---|---|
+| Admin panel controls | View `interaction_check` validates the invoking Guild Owner/Administrator and applies Voice/Roles policy checks before administrative actions |
 | Temporary voice home/settings buttons | View `interaction_check` validates the room owner |
 | Temporary voice user-select menu | Its own view check and callback validate the same owner |
 | Rename/limit modals | `on_submit` validates the room owner again |

@@ -29,7 +29,7 @@ class OwnerCommandsCog(commands.Cog):
         is_owner = is_guild_owner(interaction)
         is_admin = is_guild_admin(interaction)
         embed = create_embed(
-            title="Jersey — справка",
+            title="Jersey · Справка",
             description="Команды, доступные тебе на этом сервере.",
             guild=guild,
             bot=self.bot,
@@ -72,7 +72,7 @@ class OwnerCommandsCog(commands.Cog):
                 value="`/bot restart`, `/bot shutdown` · глобальное управление процессом",
                 inline=False,
             )
-        embed.set_footer(text="Jersey • Systems  ·  Доступность команд зависит от твоих прав")
+        embed.set_footer(text="Jersey • Systems")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @owner_group.command(name="ping", description="Проверить задержку Discord")

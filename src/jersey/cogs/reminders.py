@@ -297,8 +297,10 @@ def _parse_duration_seconds(value: str) -> int | None:
 
 def parse_planner_repeat(value: str) -> tuple[str, int | None]:
     raw = value.strip().casefold()
-    if raw in {"", "none", "нет", "никогда", "без повтора"}:
+    if raw in {"", "none", "нет", "никогда", "без повтора", "один раз"}:
         return "none", None
+    if raw in {"timer", "auto", "автоперезапуск", "перезапускать таймер"}:
+        return "timer", None
     frequencies = {
         "daily": "daily",
         "ежедневно": "daily",
@@ -343,8 +345,12 @@ def parse_planner_schedule(
         return None, None
     if kind not in {"reminder", "timer", "event"}:
         raise ValueError("Неизвестный тип записи.")
-    if recurrence not in {"none", "daily", "weekly", "monthly", "yearly", "interval"}:
-        raise ValueError("Неизвестное правило повтора.")
+    allowed_recurrences = (
+        {"none", "timer"} if kind == "timer"
+        else {"none", "daily", "weekly", "monthly", "yearly", "interval"}
+    )
+    if recurrence not in allowed_recurrences:
+        raise ValueError("Для таймера доступен только автоперезапуск; для напоминаний — календарный повтор.")
     raw = value.strip()
     seconds = _parse_duration_seconds(raw)
     if seconds is not None:
@@ -598,7 +604,11 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
                     .strftime("%d.%m.%Y %H:%M")
                 )
         repeat_value = (
-            _format_interval(item.interval_seconds)
+            "timer"
+            if item.kind == "timer" and item.recurrence == "timer"
+            else "none"
+            if item.kind == "timer"
+            else _format_interval(item.interval_seconds)
             if item.recurrence == "interval"
             else item.recurrence
         )
@@ -642,6 +652,8 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
             due, local = parse_planner_schedule(
                 str(self.schedule.value), self.timezone_name, self.item_kind, recurrence
             )
+            if self.item_kind == "timer":
+                interval_seconds = _parse_duration_seconds(str(self.schedule.value))
         except (ValueError, ZoneInfoNotFoundError) as exc:
             await send_embed(interaction, self.cog.bot, f"❌ {exc}")
             return
@@ -714,8 +726,28 @@ def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> 
     ]
     if item.scheduled_at is not None:
         timestamp = _planner_timestamp(item.scheduled_at)
-        lines.append(f"**Когда:** <t:{timestamp}:F> · <t:{timestamp}:R>")
-    if item.recurrence == "interval":
+        if item.kind == "timer":
+            remaining = max(
+                0,
+                int(
+                    (
+                        (item.scheduled_at.replace(tzinfo=UTC)
+                         if item.scheduled_at.tzinfo is None
+                         else item.scheduled_at.astimezone(UTC))
+                        - datetime.now(UTC)
+                    ).total_seconds()
+                ),
+            )
+            lines.append(f"**Осталось:** <t:{timestamp}:R>")
+            if item.status == "active":
+                lines.append(f"**Отсчёт:** {remaining // 3600:02d}:{(remaining % 3600) // 60:02d}:{remaining % 60:02d}")
+            if item.interval_seconds:
+                lines.append(f"**Длительность:** {_format_interval(item.interval_seconds)}")
+        else:
+            lines.append(f"**Когда:** <t:{timestamp}:F> · <t:{timestamp}:R>")
+    if item.kind == "timer" and item.recurrence == "timer":
+        lines.append("**После сигнала:** автоперезапуск")
+    elif item.recurrence == "interval":
         lines.append(f"**Повтор:** каждые {_format_interval(item.interval_seconds)}")
     elif item.recurrence != "none":
         lines.append(f"**Повтор:** {item.recurrence}")
@@ -938,9 +970,10 @@ class RemindersCog(commands.Cog):
             title="🗓️  Планировщик Jersey",
             description=(
                 "Создавай заметки, таймеры и напоминания / события. "
-                "Укажи интервал вроде 3h, 20m или «завтра 18:00», выбери повтор "
-                "(например, ещё каждые 3h) и часовой пояс в меню.\n\n"
-                "Повтор можно включать и отключать, а запись — редактировать без пересоздания."
+                "Таймер отсчитывает заданную длительность (например, 10m), отправляет сигнал "
+                "по завершении и по умолчанию запускается один раз. При желании включи "
+                "автоперезапуск после каждого сигнала.\n\n"
+                "Напоминания задаются датой или временем и могут повторяться по расписанию."
             ),
         )
         embed.set_footer(text="Jersey • Systems  ·  Твои записи видны только тебе")
@@ -1456,6 +1489,31 @@ class RemindersCog(commands.Cog):
             log.exception("Could not deliver planner item %s", item_id)
             await self._retry_planner_item(item_id, token)
             return
+        if kind == "timer" and recurrence == "timer":
+            if interval_seconds is None or interval_seconds <= 0:
+                await self._finish_planner_item(item_id, token, "failed")
+                return
+            next_due = datetime.now(UTC) + timedelta(seconds=interval_seconds)
+            next_local = next_due.astimezone(ZoneInfo(timezone_name)).replace(tzinfo=None)
+            async with get_session() as session:
+                item = (
+                    await session.exec(
+                        select(PlannerItem).where(
+                            PlannerItem.id == item_id, PlannerItem.delivery_lease_token == token
+                        )
+                    )
+                ).first()
+                if item is not None:
+                    item.scheduled_at = next_due
+                    item.local_datetime = next_local.isoformat(timespec="seconds")
+                    item.delivery_lease_token = None
+                    item.delivery_lease_until = None
+                    item.next_attempt_at = None
+                    item.delivery_attempts = 0
+                    item.completed_at = None
+                    session.add(item)
+                    await session.commit()
+            return
         if recurrence != "none" and local_text:
             try:
                 if recurrence == "interval":
@@ -1640,11 +1698,16 @@ class PlannerSetupView(discord.ui.View):
         self.timezone_select.row = 1
         if kind == "reminder":
             self.add_item(self.timezone_select)
-        self.repeat_select = discord.ui.Select(
-            placeholder="Повтор",
-            min_values=1,
-            max_values=1,
-            options=[
+        repeat_options = (
+            [
+                discord.SelectOption(label="Один отсчёт", value="none", default=True),
+                discord.SelectOption(
+                    label="Автоматически перезапускать после сигнала",
+                    value="timer",
+                ),
+            ]
+            if kind == "timer"
+            else [
                 discord.SelectOption(label="Один раз", value="none", default=True),
                 discord.SelectOption(label="Каждые 30 минут", value="30m"),
                 discord.SelectOption(label="Каждый час", value="1h"),
@@ -1654,7 +1717,13 @@ class PlannerSetupView(discord.ui.View):
                 discord.SelectOption(label="Ежедневно", value="daily"),
                 discord.SelectOption(label="Еженедельно", value="weekly"),
                 discord.SelectOption(label="Ежемесячно", value="monthly"),
-            ],
+            ]
+        )
+        self.repeat_select = discord.ui.Select(
+            placeholder="После завершения",
+            min_values=1,
+            max_values=1,
+            options=repeat_options,
             row=2,
         )
         self.repeat_select.callback = self._repeat_changed
@@ -1706,8 +1775,12 @@ class PlannerSetupView(discord.ui.View):
             due, _ = parse_planner_schedule(
                 self.schedule_text, self.selected_timezone, self.kind, recurrence
             )
-            due_text = f"<t:{_planner_timestamp(due)}:F>" if due else "Без даты"
-            if interval:
+            due_text = f"<t:{_planner_timestamp(due)}:F> · <t:{_planner_timestamp(due)}:R>" if due else "Без даты"
+            if self.kind == "timer":
+                duration = _parse_duration_seconds(self.schedule_text)
+                due_text = f"{_format_interval(duration)} · завершение <t:{_planner_timestamp(due)}:R>" if duration and due else due_text
+                repeat_text = "автоперезапуск после сигнала" if recurrence == "timer" else "один отсчёт"
+            elif interval:
                 repeat_text = f"каждые {_format_interval(interval)}"
             elif recurrence == "none":
                 repeat_text = "один раз"
@@ -1723,11 +1796,13 @@ class PlannerSetupView(discord.ui.View):
             "event": "Событие",
             "note": "Заметка",
         }.get(self.kind, "Запись")
-        description_lines = [f"**Когда:** {due_text}"]
+        description_lines = [
+            f"**{'Длительность' if self.kind == 'timer' else 'Когда'}:** {due_text}"
+        ]
         if self.kind == "reminder":
             description_lines.append(f"**Часовой пояс:** {self.selected_timezone}")
         if self.kind in {"reminder", "timer"}:
-            description_lines.append(f"**Повтор:** {repeat_text}")
+            description_lines.append(f"**{'После завершения' if self.kind == 'timer' else 'Повтор'}:** {repeat_text}")
         description_lines.append(f"**Доставка:** {channel_text}")
         description = "\n".join(description_lines)
         if self.body:
@@ -1788,7 +1863,11 @@ class PlannerSetupView(discord.ui.View):
             timezone=self.selected_timezone,
             local_datetime=local.isoformat(timespec="minutes") if local else None,
             recurrence=recurrence,
-            interval_seconds=interval_seconds,
+            interval_seconds=(
+                _parse_duration_seconds(self.schedule_text)
+                if self.kind == "timer"
+                else interval_seconds
+            ),
             recurrence_anchor_day=_planner_anchor_day(self.schedule_text, local),
         )
         await interaction.response.defer(ephemeral=True, thinking=True)

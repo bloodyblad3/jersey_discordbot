@@ -132,11 +132,7 @@ def build_poll_embed(
             else:
                 result = f"🤝 **Ничья:** {' / '.join(winners)} · {highest}"
         embed.add_field(name="🏆 Итог", value=result, inline=False)
-    embed.set_footer(
-        text="Jersey • Systems  ·  Итоги голосования"
-        if closed
-        else "Jersey • Systems  ·  Выбери вариант ниже, чтобы проголосовать"
-    )
+    embed.set_footer(text="Jersey • Systems")
     return embed
 
 
@@ -328,9 +324,7 @@ class PollBrowserView(discord.ui.View):
             title="📊  Голосования сервера",
             description="\n\n".join(lines) or "Здесь пока нет голосований.",
         )
-        embed.set_footer(
-            text=f"Jersey • Systems  ·  Страница {self.page + 1}/{max(1, (len(self.polls) + 4) // 5)}  ·  Всего: {len(self.polls)}"
-        )
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     @discord.ui.button(label="Назад", style=discord.ButtonStyle.secondary)
@@ -477,7 +471,7 @@ class PollAdminView(discord.ui.View):
             title=f"🛠️  #{poll.id} · {discord.utils.escape_markdown(poll.title)}",
             description="\n".join(lines),
         )
-        embed.set_footer(text="Jersey • Systems  ·  Панель администратора")
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -696,7 +690,7 @@ class PollPanelView(discord.ui.View):
                 f"{status} · <#{poll.channel_id}>{when}"
             )
         embed = create_embed(title="📊  Твои голосования", description="\n\n".join(lines))
-        embed.set_footer(text="Jersey • Systems  ·  Последние 10 голосований")
+        embed.set_footer(text="Jersey • Systems")
         await interaction.response.edit_message(embed=embed, view=self)
 
     @discord.ui.button(label="🛠️ Управление сервером", style=discord.ButtonStyle.secondary, row=1)
@@ -1340,7 +1334,7 @@ class PollSetupView(discord.ui.View):
                 f"**Режим:** {mode}"
             ),
         )
-        embed.set_footer(text="Jersey • Systems  ·  Участники увидят опрос только после публикации")
+        embed.set_footer(text="Jersey • Systems")
         return embed
 
     @discord.ui.button(label="← Назад к панели", style=discord.ButtonStyle.secondary, row=4)

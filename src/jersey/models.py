@@ -189,6 +189,7 @@ class PlannerItem(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     guild_id: int = Field(index=True)
     channel_id: int
+    delivery_mode: str = Field(default="dm")
     user_id: int = Field(index=True)
     kind: str = Field(default="reminder", index=True)
     title: str

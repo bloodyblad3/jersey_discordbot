@@ -462,7 +462,8 @@ def next_planner_occurrence(
 
 
 def _is_reminders_channel_name(name: str) -> bool:
-    return re.sub(r"[\W_]+", "", name.casefold()) == "напоминания"
+    normalized = re.sub(r"[^а-яё]+", "", name.casefold())
+    return name.casefold().endswith("напоминания") and normalized == "напоминания"
 
 
 def is_reminders_channel(channel: object) -> bool:

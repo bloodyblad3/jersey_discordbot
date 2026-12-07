@@ -461,6 +461,14 @@ def next_planner_occurrence(
     return due, local
 
 
+def is_reminders_channel(channel: object) -> bool:
+    """Only allow the planner in the dedicated reminders text channel."""
+    if not isinstance(channel, discord.TextChannel):
+        return False
+    normalized_name = re.sub(r"[\\W_]+", "", channel.name.casefold())
+    return normalized_name == "напоминания"
+
+
 PLANNER_TIMEZONES: tuple[tuple[str, str], ...] = (
     ("Europe/Moscow", "Москва"),
     ("UTC", "UTC"),
@@ -1116,6 +1124,13 @@ class RemindersCog(commands.Cog):
     @app_commands.command(name="remind", description="Открыть планировщик напоминаний")
     @app_commands.guild_only()
     async def planner_panel(self, interaction: discord.Interaction) -> None:
+        if not is_reminders_channel(interaction.channel):
+            await send_embed(
+                interaction,
+                self.bot,
+                "⛔ Планировщик доступен только в выделенном канале **#напоминания**.",
+            )
+            return
         embed = create_embed(
             title="🗓️  Планировщик Jersey",
             description=(
@@ -1965,14 +1980,6 @@ class PlannerSetupView(discord.ui.View):
         self.recurrence_value = "none"
         self.advance_notice_seconds = 0
         self.preview_mode = False
-        self.channel_select = discord.ui.ChannelSelect(
-            channel_types=[discord.ChannelType.text],
-            placeholder="Выбрать канал доставки",
-            min_values=0,
-            max_values=1,
-            row=3,
-        )
-        self.channel_select.callback = self._channel_changed
         self.delivery_select = PlannerDeliverySelect(self)
         self.delivery_select.row = 2
         self.add_item(self.delivery_select)
@@ -2035,29 +2042,6 @@ class PlannerSetupView(discord.ui.View):
         await send_embed(interaction, self.cog.bot, "Эта настройка принадлежит другому участнику.")
         return False
 
-    async def _channel_changed(self, interaction: discord.Interaction) -> None:
-        raw_values = interaction.data.get("values") if interaction.data else None
-        guild = interaction.guild
-        channel = None
-        if isinstance(raw_values, list) and raw_values and guild is not None:
-            try:
-                selected_id = int(raw_values[0])
-            except (TypeError, ValueError):
-                selected_id = 0
-            channel = guild.get_channel_or_thread(selected_id) if selected_id else None
-            if channel is None and selected_id:
-                try:
-                    channel = await interaction.client.fetch_channel(selected_id)
-                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                    channel = None
-        self.channel_id = (
-            channel.id
-            if isinstance(channel, (discord.TextChannel, discord.Thread))
-            and channel.guild.id == interaction.guild_id
-            else None
-        )
-        await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
-
     async def _advance_changed(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values") if interaction.data else None
         if not isinstance(values, list):
@@ -2110,7 +2094,7 @@ class PlannerSetupView(discord.ui.View):
         except (ValueError, ZoneInfoNotFoundError) as exc:
             due_text = f"⚠️ {exc}"
             repeat_text = self.recurrence_value
-        channel_text = f"<#{self.channel_id}>" if self.channel_id else "не выбран"
+        channel_text = f"<#{self.channel_id}>" if self.channel_id else "#напоминания"
         delivery_text = {
             "dm": "💬 Личные сообщения",
             "channel": f"📢 Канал сервера · {channel_text}",
@@ -2184,13 +2168,15 @@ class PlannerSetupView(discord.ui.View):
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                     channel = None
             if (
-                not isinstance(channel, (discord.TextChannel, discord.Thread))
+                not isinstance(channel, discord.TextChannel)
                 or channel.guild.id != guild.id
+                or not is_reminders_channel(channel)
             ):
                 await send_embed(
                     interaction,
                     self.cog.bot,
-                    "Для доставки в канал выбери текстовый канал сервера.",
+                    "Не удалось определить выделенный канал **#напоминания**. "
+                    "Создавай записи через команду в этом канале.",
                 )
                 return
         try:
@@ -2203,7 +2189,7 @@ class PlannerSetupView(discord.ui.View):
             return
         item = PlannerItem(
             guild_id=interaction.guild_id,
-            channel_id=channel.id if channel is not None else interaction.channel_id or 0,
+            channel_id=self.channel_id or interaction.channel_id or 0,
             delivery_mode=self.delivery_mode,
             user_id=interaction.user.id,
             kind=self.kind,
@@ -2448,9 +2434,11 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
             return
         guild = interaction.guild
         context_channel = interaction.channel
-        if guild is None or not isinstance(context_channel, (discord.TextChannel, discord.Thread)):
+        if guild is None or not is_reminders_channel(context_channel):
             await send_embed(
-                interaction, self.cog.bot, "Планировщик доступен в текстовом канале сервера."
+                interaction,
+                self.cog.bot,
+                "Планировщик доступен только в выделенном канале **#напоминания**.",
             )
             return
         schedule_text = str(self.schedule.value).strip() if self.kind != "note" else ""

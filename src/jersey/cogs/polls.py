@@ -779,7 +779,12 @@ class PollsCog(commands.Cog):
         async with get_session() as session:
             config = await session.get(GuildChannelConfig, guild.id)
         if config is None or config.polls_channel_id != channel.id:
-            await send_embed(interaction, self.bot, "Публикация разрешена только в канале голосований, который настроен через `/admin` → Polls.")
+            await send_embed(
+                interaction,
+                self.bot,
+                "Публикация разрешена только в канале голосований, "
+                "который настроен через `/admin` → Polls.",
+            )
             return
         clean_title = title.strip()
         if not clean_title or len(clean_title) > 200:

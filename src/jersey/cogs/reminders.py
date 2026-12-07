@@ -471,7 +471,7 @@ class PlannerTimezoneSelect(discord.ui.Select):
         await interaction.response.edit_message(view=self.view)
 
 
-class PlannerItemModal(discord.ui.Modal, title="Новая запись"):
+class LegacyPlannerItemModal(discord.ui.Modal, title="Новая запись"):
     title_input = discord.ui.TextInput(label="Название", max_length=180)
     schedule = discord.ui.TextInput(
         label="Когда? Например: 3h, завтра 18:00 или дата",
@@ -533,7 +533,6 @@ class PlannerItemModal(discord.ui.Modal, title="Новая запись"):
         async with get_session() as session:
             session.add(item)
             await session.commit()
-            item_id = item.id
         due_text = f"\nСрок: <t:{_planner_timestamp(due)}:F>" if due else ""
         repeat_text = (
             f"\nПовтор: {_format_interval(interval_seconds) if interval_seconds else recurrence}"
@@ -848,7 +847,7 @@ class PlannerManagerView(discord.ui.View):
         )
 
 
-class PlannerPanelView(discord.ui.View):
+class LegacyPlannerPanelView(discord.ui.View):
     def __init__(self, cog: RemindersCog, owner_id: int) -> None:
         super().__init__(timeout=300)
         self.cog = cog

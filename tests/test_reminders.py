@@ -479,7 +479,7 @@ def test_custom_planner_interval_skips_missed_notifications_without_drift() -> N
 
 
 def test_timer_supports_recurring_intervals() -> None:
-    from jersey.cogs.reminders import parse_planner_schedule, parse_planner_repeat
+    from jersey.cogs.reminders import parse_planner_repeat, parse_planner_schedule
 
     recurrence, seconds = parse_planner_repeat("3h")
     due, local = parse_planner_schedule("20m", "UTC", "timer", recurrence)

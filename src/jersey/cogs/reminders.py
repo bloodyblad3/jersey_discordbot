@@ -1975,11 +1975,11 @@ class PlannerSetupView(discord.ui.View):
         )
         return embed
 
-    @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=3)
+    @discord.ui.button(label="✏️ Текст / дата", style=discord.ButtonStyle.secondary, row=4)
     async def edit_text(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(PlannerScheduleEditModal(self))
 
-    @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=3)
+    @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=4)
     async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.edit_message(
             embed=self.build_embed(preview=True), view=PlannerPreviewView(self)
@@ -2052,7 +2052,7 @@ class PlannerSetupView(discord.ui.View):
         await interaction.edit_original_response(embed=success_embed, view=None)
         self.stop()
 
-    @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=3)
+    @discord.ui.button(label="📅 Запланировать", style=discord.ButtonStyle.primary, row=4)
     async def schedule(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self._schedule(interaction)
 

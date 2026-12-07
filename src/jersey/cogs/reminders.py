@@ -739,8 +739,9 @@ def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> 
     lines = [
         f"**Тип:** {item.kind}",
         f"**Статус:** {item.status}",
-        f"**Часовой пояс:** {zone_name}",
     ]
+    if item.kind == "reminder":
+        lines.append(f"**Часовой пояс:** {zone_name}")
     if item.scheduled_at is not None:
         timestamp = _planner_timestamp(item.scheduled_at)
         if item.kind == "timer":
@@ -1934,7 +1935,7 @@ class PlannerSetupView(discord.ui.View):
             session.add(item)
             await session.commit()
         success_embed = create_embed(
-            title="✅  Запись запланирована",
+            title="⏱️  Таймер запущен" if self.kind == "timer" else "✅  Запись запланирована",
             description=f"**{discord.utils.escape_markdown(self.title)}**\n"
             f"Доставка: {channel.mention}\n"
             + (f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>" if due else "Сохранено"),
@@ -2182,7 +2183,7 @@ class PlannerPanelView(discord.ui.View):
             PlannerItemModal(self.cog, self.selected_kind, self.selected_timezone)
         )
 
-    @discord.ui.button(label="Мои напоминания", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary, row=2)
     async def list_items(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")

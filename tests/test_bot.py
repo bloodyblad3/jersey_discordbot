@@ -209,3 +209,17 @@ def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None
         isinstance(item, discord.ui.Button) and "Сохранить" in (item.label or "")
         for item in view.children
     )
+
+def test_admin_voice_category_selection_edits_its_component_message() -> None:
+    import inspect
+
+    from jersey.cogs.admin import AdminPanelView
+    from jersey.cogs.temporary_voice import TemporaryVoiceCog
+
+    callback_source = inspect.getsource(AdminPanelView._voice_category_selected)
+    setup_source = inspect.getsource(TemporaryVoiceCog.setup_voice)
+    assert "interaction.response.edit_message(" in callback_source
+    assert "interaction.message.edit(" not in callback_source
+    assert "respond: bool = True" in setup_source
+    assert "if respond:" in setup_source
+

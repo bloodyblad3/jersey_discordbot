@@ -10,16 +10,37 @@ import discord
 if TYPE_CHECKING:
     from discord.ext.commands import Bot
 
-JERSEY_RED = 0xB30000
+JERSEY_RED = 0xC41E3A
+JERSEY_WARNING = 0xD97706
+JERSEY_ERROR = 0xDC2626
+JERSEY_INFO = 0x1F2937
 NEWS_FOOTER = "Jersey • News"
 SYSTEMS_FOOTER = "Jersey • Systems"
+
+
+def _resolve_embed_color(
+    title: str | None,
+    description: str | None,
+    color: int | None,
+) -> int:
+    """Choose a Phoenix Signal status color unless a caller explicitly overrides it."""
+    if color is not None:
+        return color
+    text = f"{title or ''} {description or ''}".casefold()
+    if any(marker in text for marker in ("❌", "⛔", "ошибка", "не удалось", "отказано", "недостаточно прав", "доступ запрещён")):
+        return JERSEY_ERROR
+    if any(marker in text for marker in ("⚠️", "предупреждение", "требуется внимание", "проверьте", "некоррект")):
+        return JERSEY_WARNING
+    if any(marker in text for marker in ("ℹ️", "информация", "статус", "диагностика")):
+        return JERSEY_INFO
+    return JERSEY_RED
 
 
 def create_embed(
     title: str | None,
     description: str | None = None,
     guild: discord.Guild | None = None,
-    color: int = JERSEY_RED,
+    color: int | None = None,
     url: str | None = None,
     *,
     bot: Bot | None = None,
@@ -28,7 +49,7 @@ def create_embed(
     include_bot_thumbnail: bool = False,
 ) -> discord.Embed:
     """Create a consistently branded Jersey embed using live Discord assets."""
-    embed = discord.Embed(title=title, description=description, color=color, url=url)
+    embed = discord.Embed(\n        title=title,\n        description=description,\n        color=_resolve_embed_color(title, description, color),\n        url=url,\n    )
     guild_icon = guild.icon.url if guild and guild.icon else None
     if guild is not None:
         embed.set_author(name=guild.name, icon_url=guild_icon)
@@ -52,14 +73,19 @@ async def send_embed(
     """Send textual slash-command output as a branded Jersey embed."""
     clean_description = description[:4096]
     if title is None:
-        if clean_description.startswith("❌"):
+        lowered = clean_description.casefold()
+        if clean_description.startswith(("❌", "⛔")) or any(
+            marker in lowered for marker in ("ошибка", "не удалось", "отказано", "недостаточно прав")
+        ):
             title = "Операция не выполнена"
-        elif clean_description.startswith("⚠️"):
+        elif clean_description.startswith("⚠️") or any(
+            marker in lowered for marker in ("требуется внимание", "некоррект", "проверьте")
+        ):
             title = "Требуется внимание"
-        elif "Отказано" in clean_description or "недостаточно прав" in clean_description.casefold():
-            title = "Доступ запрещён"
+        elif clean_description.startswith("✅"):
+            title = "Готово"
         else:
-            title = None
+            title = "Информация"
     embed = create_embed(
         title=title,
         description=clean_description,

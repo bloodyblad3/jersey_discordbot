@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sqlite3
 import tempfile
@@ -40,6 +41,102 @@ def _copy_database(source: Path, destination: Path) -> None:
     os.chmod(destination, 0o600)
 
 
+def _ensure_database(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+
+
+def backup_databases(
+    main_database: Path,
+    reddit_database: Path,
+    directory: Path,
+    *,
+    retention_count: int = 14,
+    max_size_bytes: int = 64 * 1024 * 1024,
+) -> Path:
+    """Create a verified, atomic backup set for both SQLite databases."""
+    if retention_count < 1 or max_size_bytes < 1:
+        raise ValueError("Backup retention count and size limit must be positive")
+    sources = {
+        "jersey.db": main_database.expanduser().resolve(),
+        "reddit_state.sqlite3": reddit_database.expanduser().resolve(),
+    }
+    for source in sources.values():
+        _ensure_database(source)
+
+    directory = directory.expanduser().resolve()
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(directory, 0o700)
+    except OSError:
+        pass
+
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".jersey-backup-set-", suffix=".tmp", dir=directory
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    temporary.unlink()
+    temporary.mkdir(mode=0o700)
+    destination = directory / f"jersey-{timestamp}"
+    try:
+        manifest: dict[str, object] = {
+            "created_at": datetime.now(UTC).isoformat(),
+            "databases": {},
+        }
+        database_manifest = manifest["databases"]
+        assert isinstance(database_manifest, dict)
+        for filename, source in sources.items():
+            target = temporary / filename
+            _copy_database(source, target)
+            database_manifest[filename] = {
+                "size_bytes": target.stat().st_size,
+                "integrity": "ok",
+            }
+        manifest_path = temporary / "manifest.json"
+        manifest_path.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(manifest_path, 0o600)
+        snapshot_size = sum(item.stat().st_size for item in temporary.iterdir())
+        if snapshot_size > max_size_bytes:
+            raise OSError(
+                f"New backup set ({snapshot_size} bytes) exceeds the "
+                f"configured backup limit ({max_size_bytes} bytes)."
+            )
+        os.replace(temporary, destination)
+        os.chmod(destination, 0o700)
+    finally:
+        if temporary.exists():
+            for item in temporary.iterdir():
+                item.unlink(missing_ok=True)
+            temporary.rmdir()
+
+    # Prune only complete verified sets, and never remove the newest set.
+    snapshots = sorted(
+        (item for item in directory.glob("jersey-*") if item.is_dir()),
+        key=lambda item: item.name,
+        reverse=True,
+    )
+    retained: list[Path] = []
+    retained_size = 0
+    for snapshot in snapshots:
+        size = sum(item.stat().st_size for item in snapshot.iterdir() if item.is_file())
+        if len(retained) < retention_count and retained_size + size <= max_size_bytes:
+            retained.append(snapshot)
+            retained_size += size
+        else:
+            for item in snapshot.iterdir():
+                if item.is_file():
+                    item.unlink(missing_ok=True)
+            snapshot.rmdir()
+    return destination
+
+
 def backup_database(
     source: Path,
     directory: Path,
@@ -74,8 +171,6 @@ def backup_database(
     finally:
         temporary.unlink(missing_ok=True)
 
-    # Retention runs only after the new backup has been atomically installed
-    # and passed SQLite's integrity_check.
     cutoff = datetime.now(UTC) - timedelta(days=retention_days)
     for old_backup in directory.glob("jersey-*.sqlite3"):
         if old_backup == destination:
@@ -85,7 +180,6 @@ def backup_database(
             if modified < cutoff:
                 old_backup.unlink()
         except OSError:
-            # A retention cleanup failure must not invalidate the verified backup.
             continue
     return destination
 
@@ -96,7 +190,7 @@ def restore_database(
     *,
     pre_restore_directory: Path,
 ) -> Path | None:
-    """Restore a verified backup atomically; preserve the pre-restore database."""
+    """Restore a verified SQLite backup atomically; preserve the pre-restore database."""
     backup = backup.expanduser().resolve()
     target = target.expanduser().resolve()
     if not backup.is_file():
@@ -120,8 +214,6 @@ def restore_database(
     try:
         _copy_database(backup, temporary)
         if target.exists():
-            # The bot must be stopped. Checkpoint the old WAL before replacing
-            # the main file so stale sidecars cannot be replayed onto the restore.
             with closing(sqlite3.connect(target, timeout=30)) as current:
                 checkpoint = current.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                 if checkpoint is not None and int(checkpoint[0]) != 0:
@@ -145,6 +237,11 @@ def main() -> None:
     backup_parser.add_argument("--directory", type=Path, default=Path("./backups"))
     backup_parser.add_argument("--retention-days", type=int, default=14)
 
+    all_parser = subparsers.add_parser("backup-all")
+    all_parser.add_argument("--directory", type=Path, default=settings.backup_directory)
+    all_parser.add_argument("--retention-count", type=int, default=settings.backup_retention_count)
+    all_parser.add_argument("--max-size-mb", type=int, default=settings.backup_max_size_mb)
+
     restore_parser = subparsers.add_parser("restore")
     restore_parser.add_argument("backup", type=Path)
     restore_parser.add_argument(
@@ -160,6 +257,16 @@ def main() -> None:
     args = parser.parse_args()
     if args.action == "backup":
         print(backup_database(args.source, args.directory, retention_days=args.retention_days))
+        return
+    if args.action == "backup-all":
+        result = backup_databases(
+            _database_path(settings.database_url),
+            settings.reddit_state_db,
+            args.directory,
+            retention_count=args.retention_count,
+            max_size_bytes=args.max_size_mb * 1024 * 1024,
+        )
+        print(result)
         return
     if not args.offline_confirmed:
         parser.error("restore requires --offline-confirmed; stop the bot before restoring")

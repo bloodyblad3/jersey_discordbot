@@ -41,6 +41,13 @@ def _copy_database(source: Path, destination: Path) -> None:
     os.chmod(destination, 0o600)
 
 
+def _database_size_estimate(path: Path) -> int:
+    with closing(_connect_readonly(path)) as connection:
+        page_count = int(connection.execute("PRAGMA page_count").fetchone()[0])
+        page_size = int(connection.execute("PRAGMA page_size").fetchone()[0])
+    return page_count * page_size
+
+
 def _ensure_database(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
@@ -65,6 +72,12 @@ def backup_databases(
     }
     for source in sources.values():
         _ensure_database(source)
+    estimated_size = sum(_database_size_estimate(source) for source in sources.values())
+    if estimated_size > max_size_bytes:
+        raise OSError(
+            f"Estimated backup size ({estimated_size} bytes) exceeds the "
+            f"configured backup limit ({max_size_bytes} bytes)."
+        )
 
     directory = directory.expanduser().resolve()
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)

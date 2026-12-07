@@ -533,6 +533,7 @@ class LegacyPlannerItemModal(discord.ui.Modal, title="Новая запись"):
         async with get_session() as session:
             session.add(item)
             await session.commit()
+            item_id = item.id
         due_text = f"\nСрок: <t:{_planner_timestamp(due)}:F>" if due else ""
         repeat_text = (
             f"\nПовтор: {_format_interval(interval_seconds) if interval_seconds else recurrence}"
@@ -1744,7 +1745,6 @@ class PlannerSetupView(discord.ui.View):
         async with get_session() as session:
             session.add(item)
             await session.commit()
-            item_id = item.id
         await interaction.followup.send(
             embed=create_embed(
                 title="✅  Запись запланирована",

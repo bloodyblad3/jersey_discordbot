@@ -1044,7 +1044,7 @@ class LegacyPlannerPanelView(discord.ui.View):
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await interaction.response.send_modal(
-            PlannerItemModal(self.cog, self.selected_kind, self.selected_timezone)
+            PlannerItemModal(self.cog, self.selected_kind, self.selected_timezone, self)
         )
 
     @discord.ui.button(label="Мои записи", style=discord.ButtonStyle.secondary, row=2)
@@ -1067,7 +1067,9 @@ class LegacyPlannerPanelView(discord.ui.View):
         if not items:
             await send_embed(interaction, self.cog.bot, "У тебя пока нет записей планировщика.")
             return
-        view = PlannerManagerView(self.cog, interaction.user.id, list(items))
+        view = PlannerManagerView(
+            self.cog, interaction.user.id, list(items), back_view=self
+        )
         await interaction.response.edit_message(
             embed=_planner_item_embed(items[0]),
             view=view,
@@ -2253,7 +2255,13 @@ class NoteSetupView(discord.ui.View):
 
 
 class PlannerItemModal(discord.ui.Modal, title="Новое напоминание"):
-    def __init__(self, cog: RemindersCog, kind: str, timezone_name: str) -> None:
+    def __init__(
+        self,
+        cog: RemindersCog,
+        kind: str,
+        timezone_name: str,
+        back_view: PlannerPanelView | None = None,
+    ) -> None:
         modal_titles = {
             "reminder": "Новое напоминание / событие",
             "timer": "Новый таймер",
@@ -2263,6 +2271,7 @@ class PlannerItemModal(discord.ui.Modal, title="Новое напоминани�
         self.cog = cog
         self.kind = kind
         self.timezone_name = timezone_name
+        self.back_view = back_view
         title_labels = {
             "reminder": "Название напоминания / события",
             "timer": "Название таймера",

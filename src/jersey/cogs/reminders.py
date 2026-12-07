@@ -1611,9 +1611,7 @@ class RemindersCog(commands.Cog):
         for item_id in item_ids:
             await self._dispatch_planner_item(item_id, token)
 
-    async def _mark_planner_delivery(
-        self, item_id: int, token: str, target: str
-    ) -> bool:
+    async def _mark_planner_delivery(self, item_id: int, token: str, target: str) -> bool:
         """Persist one successful delivery before attempting another target."""
         if target not in {"channel", "dm"}:
             raise ValueError("Unknown planner delivery target")

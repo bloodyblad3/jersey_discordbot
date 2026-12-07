@@ -79,3 +79,10 @@ def test_role_selection_reads_multiple_values_from_interaction_payload() -> None
     assert community._selected_role_ids({"values": ["123", "456"]}) == [123, 456]
     assert community._selected_role_ids({"values": []}) == []
     assert community._selected_role_ids({"values": ["123", "bad"]}) is None
+
+
+def test_role_selection_toggles_only_roles_selected_by_the_member() -> None:
+    current = {123}
+    assert community._role_toggle_should_add(123, current) is False
+    assert community._role_toggle_should_add(456, current) is True
+    assert current == {123}

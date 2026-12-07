@@ -106,6 +106,21 @@ def test_reminder_accepts_iso_date_only_with_nine_am_default() -> None:
     assert due == datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
 
 
+def test_planner_delivery_defaults_to_dm_and_supports_channel_choices() -> None:
+    from jersey.cogs.reminders import PlannerDeliverySelect, PlannerSetupView
+
+    view = PlannerSetupView(
+        None, 100, "reminder", "Test", "20m", "", "UTC", None
+    )  # type: ignore[arg-type]
+    assert view.delivery_mode == "dm"
+    delivery = next(
+        child for child in view.children if isinstance(child, PlannerDeliverySelect)
+    )
+    assert [option.value for option in delivery.options] == ["dm", "channel", "both"]
+    assert view.channel_select.disabled is True
+    assert view.channel_select.min_values == 0
+
+
 def test_reminder_design_uses_jersey_systems_branding() -> None:
     from pathlib import Path
 

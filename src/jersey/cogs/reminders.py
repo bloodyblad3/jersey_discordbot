@@ -165,6 +165,68 @@ async def _claim_due_reminder_ids(
     return claimed_ids
 
 
+
+async def _claim_due_planner_ids(
+    session: AsyncSession,
+    *,
+    now: datetime,
+    lease_token: str,
+    lease_until: datetime,
+    batch_size: int = 50,
+) -> list[int]:
+    """Atomically lease due planner rows; expired leases can be reclaimed after restart."""
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    await session.exec(
+        update(PlannerItem)
+        .where(
+            col(PlannerItem.status) == "active",
+            col(PlannerItem.delivery_attempts) >= 8,
+            (col(PlannerItem.delivery_lease_until).is_(None))
+            | (col(PlannerItem.delivery_lease_until) <= now),
+        )
+        .values(
+            status="failed",
+            delivery_lease_token=None,
+            delivery_lease_until=None,
+            next_attempt_at=None,
+        )
+    )
+    due_ids = (
+        select(col(PlannerItem.id))
+        .where(
+            col(PlannerItem.status) == "active",
+            col(PlannerItem.scheduled_at).is_not(None),
+            col(PlannerItem.scheduled_at) <= now,
+            (col(PlannerItem.next_attempt_at).is_(None))
+            | (col(PlannerItem.next_attempt_at) <= now),
+            (col(PlannerItem.delivery_lease_until).is_(None))
+            | (col(PlannerItem.delivery_lease_until) <= now),
+            col(PlannerItem.delivery_attempts) < 8,
+        )
+        .order_by(col(PlannerItem.scheduled_at))
+        .limit(min(batch_size, 100))
+    )
+    result = await session.exec(
+        update(PlannerItem)
+        .where(
+            col(PlannerItem.id).in_(due_ids),
+            col(PlannerItem.status) == "active",
+            (col(PlannerItem.delivery_lease_until).is_(None))
+            | (col(PlannerItem.delivery_lease_until) <= now),
+        )
+        .values(
+            delivery_lease_token=lease_token,
+            delivery_lease_until=lease_until,
+            delivery_attempts=col(PlannerItem.delivery_attempts) + 1,
+        )
+        .returning(col(PlannerItem.id))
+    )
+    claimed = [int(item_id) for item_id in result.scalars().all()]
+    await session.commit()
+    return claimed
+
+
 def _planner_timestamp(value: datetime) -> int:
     """Format SQLite's naive datetime values as UTC timestamps."""
     aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

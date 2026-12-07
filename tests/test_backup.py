@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from jersey.backup import backup_database, restore_database
+from jersey.backup import backup_database, backup_databases, restore_database
 
 
 def create_database(path: Path, value: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as connection:
         connection.execute("CREATE TABLE IF NOT EXISTS records (value TEXT NOT NULL)")
         connection.execute("INSERT INTO records(value) VALUES (?)", (value,))
@@ -33,6 +34,56 @@ def test_backup_api_captures_committed_wal_data_and_verifies_integrity(tmp_path)
         assert backup.stat().st_mode & 0o077 == 0
     finally:
         writer.close()
+
+
+def test_backup_set_contains_both_verified_databases(tmp_path) -> None:
+    main = tmp_path / "data" / "jersey.db"
+    reddit = tmp_path / "data" / "reddit_state.sqlite3"
+    create_database(main, "main database")
+    create_database(reddit, "reddit state")
+
+    backup_set = backup_databases(main, reddit, tmp_path / "backups")
+    assert (backup_set / "jersey.db").is_file()
+    assert (backup_set / "reddit_state.sqlite3").is_file()
+    assert (backup_set / "manifest.json").is_file()
+    for filename, expected in (
+        ("jersey.db", "main database"),
+        ("reddit_state.sqlite3", "reddit state"),
+    ):
+        with sqlite3.connect(backup_set / filename) as connection:
+            assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            assert connection.execute("SELECT value FROM records").fetchone()[0] == expected
+
+
+def test_backup_set_enforces_count_retention(tmp_path) -> None:
+    main = tmp_path / "jersey.db"
+    reddit = tmp_path / "reddit.db"
+    create_database(main, "main")
+    create_database(reddit, "reddit")
+    directory = tmp_path / "backups"
+
+    first = backup_databases(main, reddit, directory, retention_count=2)
+    second = backup_databases(main, reddit, directory, retention_count=2)
+    third = backup_databases(main, reddit, directory, retention_count=2)
+
+    assert not first.exists()
+    assert second.exists()
+    assert third.exists()
+    assert len(list(directory.glob("jersey-*"))) == 2
+
+
+def test_backup_set_size_limit_does_not_delete_existing_sets(tmp_path) -> None:
+    main = tmp_path / "jersey.db"
+    reddit = tmp_path / "reddit.db"
+    create_database(main, "main")
+    create_database(reddit, "reddit")
+    directory = tmp_path / "backups"
+    existing = backup_databases(main, reddit, directory)
+
+    with pytest.raises(OSError, match="exceeds the configured backup limit"):
+        backup_databases(main, reddit, directory, max_size_bytes=1)
+
+    assert existing.exists()
 
 
 def test_restore_preserves_pre_restore_database_and_replaces_target(tmp_path) -> None:

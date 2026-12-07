@@ -2061,7 +2061,9 @@ class PlannerSetupView(discord.ui.View):
     async def _advance_changed(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values") if interaction.data else None
         if not isinstance(values, list):
-            await send_embed(interaction, self.cog.bot, "Не удалось прочитать предварительное напоминание.")
+            await send_embed(
+                interaction, self.cog.bot, "Не удалось прочитать предварительное напоминание."
+            )
             return
         self.advance_notice_seconds = int(values[0]) if values else 0
         for option in self.advance_select.options:

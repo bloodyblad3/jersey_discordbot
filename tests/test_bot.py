@@ -46,6 +46,7 @@ def test_expected_extensions_are_registered() -> None:
         "jersey.cogs.commands.reddit",
         "jersey.cogs.commands.roles",
         "jersey.cogs.commands.owner",
+        "jersey.cogs.admin",
         "jersey.cogs.polls",
         "jersey.cogs.reminders",
         "jersey.cogs.temporary_voice",

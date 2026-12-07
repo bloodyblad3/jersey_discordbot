@@ -1711,7 +1711,7 @@ class PlannerSetupView(discord.ui.View):
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
         channel = self.channel
-        if channel is None or channel.guild.id != interaction.guild_id:
+        if channel is None or channel.guild is None or channel.guild.id != interaction.guild_id:
             await send_embed(interaction, self.cog.bot, "Сначала выбери канал доставки.")
             return
         try:

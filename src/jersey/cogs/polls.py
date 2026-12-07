@@ -851,6 +851,9 @@ class PollsCog(commands.Cog):
     @app_commands.command(name="poll", description="Открыть панель голосований")
     @app_commands.guild_only()
     async def poll_panel(self, interaction: discord.Interaction) -> None:
+        if interaction.guild_id is None:
+            await send_embed(interaction, self.bot, "Голосования доступны только на сервере.")
+            return
         async with get_session() as session:
             config = await session.get(GuildChannelConfig, interaction.guild_id)
         if config is None or config.polls_channel_id != interaction.channel_id:

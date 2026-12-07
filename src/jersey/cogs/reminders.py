@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import calendar
 import logging
-import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -15,7 +14,7 @@ from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from jersey.database import get_session
-from jersey.models import PlannerItem, Reminder
+from jersey.models import GuildChannelConfig, PlannerItem, Reminder
 from jersey.permissions import is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
@@ -461,14 +460,13 @@ def next_planner_occurrence(
     return due, local
 
 
-def _is_reminders_channel_name(name: str) -> bool:
-    normalized = re.sub(r"[^а-яё]+", "", name.casefold())
-    return name.casefold().endswith("напоминания") and normalized == "напоминания"
-
-
-def is_reminders_channel(channel: object) -> bool:
-    """Only allow the planner in the dedicated reminders text channel."""
-    return isinstance(channel, discord.TextChannel) and _is_reminders_channel_name(channel.name)
+async def is_reminders_channel(guild_id: int | None, channel_id: int | None) -> bool:
+    """Check the dedicated reminders channel using its persisted Discord ID."""
+    if guild_id is None or channel_id is None:
+        return False
+    async with get_session() as session:
+        config = await session.get(GuildChannelConfig, guild_id)
+        return config is not None and config.reminders_channel_id == channel_id
 
 
 PLANNER_TIMEZONES: tuple[tuple[str, str], ...] = (
@@ -1126,11 +1124,11 @@ class RemindersCog(commands.Cog):
     @app_commands.command(name="remind", description="Открыть планировщик напоминаний")
     @app_commands.guild_only()
     async def planner_panel(self, interaction: discord.Interaction) -> None:
-        if not is_reminders_channel(interaction.channel):
+        if not await is_reminders_channel(interaction.guild_id, interaction.channel_id):
             await send_embed(
                 interaction,
                 self.bot,
-                "⛔ Планировщик доступен только в выделенном канале **#напоминания**.",
+                "⛔ Канал планировщика не настроен. Администратор может выбрать его в `/admin` → Reminders.",
             )
             return
         embed = create_embed(

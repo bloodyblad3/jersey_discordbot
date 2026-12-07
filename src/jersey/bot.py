@@ -22,6 +22,7 @@ EXTENSIONS = (
     "jersey.cogs.commands.reddit",
     "jersey.cogs.commands.roles",
     "jersey.cogs.commands.owner",
+    "jersey.cogs.admin",
     "jersey.cogs.polls",
     "jersey.cogs.reminders",
     "jersey.cogs.temporary_voice",

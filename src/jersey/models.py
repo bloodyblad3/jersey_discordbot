@@ -209,3 +209,11 @@ class PlannerItem(SQLModel, table=True):
     delivery_attempts: int = Field(default=0)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = Field(default=None)
+
+
+class GuildChannelConfig(SQLModel, table=True):
+    """Per-guild destinations for reminders and polls."""
+    __tablename__: ClassVar[str] = "guild_channel_configs"
+    guild_id: int = Field(primary_key=True)
+    reminders_channel_id: int | None = Field(default=None)
+    polls_channel_id: int | None = Field(default=None)

@@ -13,7 +13,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import col, select, update
 
 from jersey.database import get_session
-from jersey.models import Poll, PollVote
+from jersey.models import GuildChannelConfig, Poll, PollVote
 from jersey.permissions import is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_int_list, load_json_string_list
@@ -846,6 +846,11 @@ class PollsCog(commands.Cog):
     @app_commands.command(name="poll", description="Открыть панель голосований")
     @app_commands.guild_only()
     async def poll_panel(self, interaction: discord.Interaction) -> None:
+        async with get_session() as session:
+            config = await session.get(GuildChannelConfig, interaction.guild_id)
+        if config is None or config.polls_channel_id != interaction.channel_id:
+            await send_embed(interaction, self.bot, "⛔ Канал голосований не настроен или команда вызвана не в нём. Администратор может выбрать канал в `/admin` → Polls.")
+            return
         admin = isinstance(interaction.user, discord.Member) and is_guild_admin(interaction)
         view = PollPanelView(self, interaction.user.id, admin)
         await interaction.response.send_message(

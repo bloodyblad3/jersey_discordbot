@@ -25,7 +25,7 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/poll` | Any guild member | Opens the private poll panel; server management controls are enabled only for administrators |
 | `/remind` | Any guild member | Opens the private planner for personal notes, timers, reminders and events |
 
-No prefix-command or context-menu administration surface is registered in the current command tree. The slash-command tree exposes only the root `/poll` and `/remind` commands; poll and planner management actions are available inside their respective private panels. Legacy reminder records remain separate from `planner_items`. User-facing poll voting and role-panel selections remain available to ordinary members by design; the role dropdown toggles only values selected in the current interaction and leaves every other configured role unchanged.
+No prefix-command or context-menu administration surface is registered in the current command tree. The slash-command tree exposes `/admin`, `/poll` and `/remind` as panel entry points; poll and planner management actions are available inside their respective private panels. Voice setup and join-role/manual role assignment are available only through `/admin`. Legacy reminder records remain separate from `planner_items`. User-facing poll voting and role-panel selections remain available to ordinary members by design; the role dropdown toggles only values selected in the current interaction and leaves every other configured role unchanged.
 
 ## Interactive component policy
 

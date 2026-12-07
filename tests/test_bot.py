@@ -165,7 +165,7 @@ def test_poll_panel_admin_controls_use_explicit_guild_policy() -> None:
     admin_control = next(
         child
         for child in admin_view.children
-        if getattr(child, "label", "") == "🛠️ Управление сервером"
+        if isinstance(child, discord.ui.Button) and child.label == "🛠️ Управление сервером"
     )
     assert member_control.disabled
     assert not admin_control.disabled

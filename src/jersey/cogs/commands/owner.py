@@ -53,8 +53,7 @@ class OwnerCommandsCog(commands.Cog):
                     "`/reddit add`, `/reddit list`, `/reddit remove`, `/reddit status` · Reddit-ленты\n"
                     "`/news add/list/edit/toggle/remove/force` · официальные новости игр\n"
                     "`/roles game add`, `/roles game remove` · игровые роли\n"
-                    "`/roles join set/clear` · роль новичка\n"
-                    "`/roles give` · выдать роль участнику\n"
+                    "`/admin` · настройки Reminders, Polls, Voice и Roles\n"
                     "`/create embed` · опубликовать Embed-сообщение"
                 ),
                 inline=False,
@@ -63,7 +62,6 @@ class OwnerCommandsCog(commands.Cog):
             embed.add_field(
                 name="Владелец сервера",
                 value=(
-                    "`/voice setup` · выбрать категорию временных комнат\n"
                     "`/bot ping`, `/bot status` · состояние бота на этом сервере"
                 ),
                 inline=False,

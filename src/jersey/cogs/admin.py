@@ -43,6 +43,7 @@ class AdminPanelView(discord.ui.View):
         self.selected_role: discord.Role | None = None
         self.default_limit = 0
         self.voice_category_id: int | None = None
+        self.message: discord.Message | None = None
         self._build_items()
 
     def _build_items(self) -> None:
@@ -97,27 +98,13 @@ class AdminPanelView(discord.ui.View):
             )
             category_select.callback = self._voice_category_selected
             self.add_item(category_select)
-            limit_select = discord.ui.Select(
-                placeholder="Лимит участников для новых комнат",
-                min_values=1,
-                max_values=1,
+            limit_button = discord.ui.Button(
+                label=f"Лимит: {self.default_limit or 'без лимита'}",
+                style=discord.ButtonStyle.secondary,
                 row=2,
-                options=[
-                    discord.SelectOption(
-                        label="Без лимита", value="0", default=self.default_limit == 0
-                    ),
-                    *[
-                        discord.SelectOption(
-                            label=str(value),
-                            value=str(value),
-                            default=value == self.default_limit,
-                        )
-                        for value in (2, 5, 10, 25, 50, 99)
-                    ],
-                ],
             )
-            limit_select.callback = self._voice_limit_selected
-            self.add_item(limit_select)
+            limit_button.callback = self._open_voice_limit_modal
+            self.add_item(limit_button)
             save_voice = discord.ui.Button(
                 label="Сохранить настройки Voice",
                 style=discord.ButtonStyle.success,
@@ -335,14 +322,8 @@ class AdminPanelView(discord.ui.View):
                 await session.commit()
         await interaction.response.edit_message(embed=self.build_embed(config), view=self)
 
-    async def _voice_limit_selected(self, interaction: discord.Interaction) -> None:
-        values = interaction.data.get("values", []) if interaction.data else []
-        if values:
-            self.default_limit = int(values[0])
-        await interaction.response.edit_message(
-            embed=self.build_embed(),
-            view=self,
-        )
+    async def _open_voice_limit_modal(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(VoiceLimitModal(self))
 
     async def _save_voice_settings(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
@@ -458,6 +439,46 @@ class AdminPanelView(discord.ui.View):
         await cog.give_role(interaction, self.selected_member, self.selected_role)
 
 
+class VoiceLimitModal(discord.ui.Modal, title="Лимит временной комнаты"):
+    limit = discord.ui.TextInput(
+        label="Количество участников (0 — без лимита)",
+        min_length=1,
+        max_length=2,
+        default="0",
+    )
+
+    def __init__(self, view: AdminPanelView) -> None:
+        super().__init__()
+        self.admin_view = view
+        self.limit.default = str(view.default_limit)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            limit = int(str(self.limit))
+        except ValueError:
+            await interaction.response.send_message(
+                "Укажи целое число от 0 до 99.",
+                ephemeral=True,
+            )
+            return
+        if not 0 <= limit <= 99:
+            await interaction.response.send_message(
+                "Укажи целое число от 0 до 99.",
+                ephemeral=True,
+            )
+            return
+        self.admin_view.default_limit = limit
+        await interaction.response.send_message(
+            f"Лимит новых комнат: **{limit or 'без лимита'}**. Нажми «Сохранить настройки Voice».",
+            ephemeral=True,
+        )
+        if self.admin_view.message is not None:
+            await self.admin_view.message.edit(
+                embed=self.admin_view.build_embed(),
+                view=self.admin_view,
+            )
+
+
 class AdminCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
@@ -478,6 +499,7 @@ class AdminCog(commands.Cog):
             view=view,
             ephemeral=True,
         )
+        view.message = await interaction.original_response()
 
 
 async def setup(bot: commands.Bot) -> None:

@@ -1798,7 +1798,7 @@ class PlannerSetupView(discord.ui.View):
             ]
         )
         self.repeat_select = discord.ui.Select(
-            placeholder="После завершения",
+            placeholder="После завершения" if kind == "timer" else "Повтор",
             min_values=1,
             max_values=1,
             options=repeat_options,

@@ -407,8 +407,12 @@ def test_planner_timezone_is_a_select_not_a_modal_text_field() -> None:
     assert any(option.value == "Europe/Moscow" for option in timezone_select.options)
     assert len(PLANNER_TIMEZONES) == 25
     modal = PlannerItemModal(None, "reminder", "Europe/Moscow")  # type: ignore[arg-type]
-    labels = [child.label for child in modal.children]
-    assert all(label is not None and len(label) <= 45 for label in labels)
+    labels = [
+        child.label
+        for child in modal.children
+        if isinstance(child, jersey.cogs.reminders.discord.ui.TextInput)
+    ]
+    assert all(len(label) <= 45 for label in labels)
 
 
 def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:

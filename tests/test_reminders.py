@@ -125,14 +125,39 @@ def test_planner_delivery_defaults_to_dm_and_uses_fixed_channel() -> None:
     assert "#напоминания" in (view.build_embed(preview=False).description or "")
 
 
-def test_planner_channel_name_accepts_server_styling_but_not_other_channels() -> None:
-    from jersey.cogs.reminders import _is_reminders_channel_name
+@pytest.mark.asyncio
+async def test_planner_channel_uses_persisted_discord_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contextlib import asynccontextmanager
 
-    assert _is_reminders_channel_name("напоминания")
-    assert _is_reminders_channel_name("🔔ㆍнапоминания")
-    assert _is_reminders_channel_name("📌・напоминания")
-    assert not _is_reminders_channel_name("общий-чат")
-    assert not _is_reminders_channel_name("напоминания-архив")
+    from jersey.cogs.reminders import is_reminders_channel
+    from jersey.models import GuildChannelConfig
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    async with engine.begin() as connection:
+        await connection.run_sync(GuildChannelConfig.__table__.create)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    async with factory() as session:
+        session.add(
+            GuildChannelConfig(
+                guild_id=100,
+                reminders_channel_id=200,
+                polls_channel_id=300,
+            )
+        )
+        await session.commit()
+
+    @asynccontextmanager
+    async def session_scope():
+        async with factory() as session:
+            yield session
+
+    monkeypatch.setattr(jersey.cogs.reminders, "get_session", session_scope)
+    assert await is_reminders_channel(100, 200)
+    assert not await is_reminders_channel(100, 201)
+    assert not await is_reminders_channel(101, 200)
+    assert not await is_reminders_channel(None, 200)
+    await engine.dispose()
 
 
 def test_reminder_design_uses_jersey_systems_branding() -> None:

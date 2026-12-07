@@ -168,6 +168,9 @@ class GameNewsDelivery(SQLModel, table=True):
     source_id: int = Field(foreign_key="game_news_sources.id", ondelete="CASCADE")
     article_id: str
     message_id: int
+    delivery_status: str = Field(default="published")
+    pinned: bool = Field(default=True)
+    role_notified: bool = Field(default=True)
     delivered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

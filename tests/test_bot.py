@@ -175,6 +175,7 @@ def test_poll_close_and_reminder_cancel_use_centralized_admin_policy() -> None:
     assert "is_guild_admin(interaction)" in inspect.getsource(PollsCog.close_poll)
     assert "is_guild_admin(interaction)" in inspect.getsource(RemindersCog.planner_cancel)
 
+
 def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> None:
     from jersey.cogs.temporary_voice import TemporaryVoiceCog
 

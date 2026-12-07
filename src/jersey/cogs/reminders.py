@@ -379,6 +379,23 @@ def _planner_anchor_day(value: str, local: datetime | None) -> int | None:
     return local.day if local is not None else None
 
 
+def next_timer_countdown(
+    duration_seconds: int,
+    timezone_name: str,
+    *,
+    now: datetime | None = None,
+) -> tuple[datetime, datetime]:
+    """Start a fresh countdown from now; never catch up missed timer cycles."""
+    if duration_seconds <= 0:
+        raise ValueError("duration_seconds must be positive")
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    due = current.astimezone(UTC) + timedelta(seconds=duration_seconds)
+    local = due.astimezone(ZoneInfo(timezone_name)).replace(tzinfo=None)
+    return due, local
+
+
 def next_planner_interval_occurrence(
     scheduled_at: datetime,
     interval_seconds: int,
@@ -727,20 +744,7 @@ def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> 
     if item.scheduled_at is not None:
         timestamp = _planner_timestamp(item.scheduled_at)
         if item.kind == "timer":
-            remaining = max(
-                0,
-                int(
-                    (
-                        (item.scheduled_at.replace(tzinfo=UTC)
-                         if item.scheduled_at.tzinfo is None
-                         else item.scheduled_at.astimezone(UTC))
-                        - datetime.now(UTC)
-                    ).total_seconds()
-                ),
-            )
             lines.append(f"**Осталось:** <t:{timestamp}:R>")
-            if item.status == "active":
-                lines.append(f"**Отсчёт:** {remaining // 3600:02d}:{(remaining % 3600) // 60:02d}:{remaining % 60:02d}")
             if item.interval_seconds:
                 lines.append(f"**Длительность:** {_format_interval(item.interval_seconds)}")
         else:
@@ -878,6 +882,57 @@ class PlannerManagerView(discord.ui.View):
         await interaction.response.edit_message(
             embed=_planner_item_embed(item, self.selected_timezone),
             view=self,
+        )
+
+    @discord.ui.button(label="⏹️ Остановить таймер", style=discord.ButtonStyle.danger, row=4)
+    async def stop_timer(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        item = await self._selected_item(interaction)
+        if item is None:
+            return
+        if item.kind != "timer" or item.status != "active":
+            await send_embed(interaction, self.cog.bot, "Нет активного таймера для остановки.")
+            return
+        item.status = "cancelled"
+        item.delivery_lease_token = None
+        item.delivery_lease_until = None
+        item.next_attempt_at = None
+        async with get_session() as session:
+            session.add(item)
+            await session.commit()
+        await interaction.response.edit_message(
+            embed=_planner_item_embed(item, self.selected_timezone), view=self
+        )
+
+    @discord.ui.button(label="🔄 Перезапустить таймер", style=discord.ButtonStyle.success, row=4)
+    async def restart_timer(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        item = await self._selected_item(interaction)
+        if item is None:
+            return
+        if item.kind != "timer" or not item.interval_seconds:
+            await send_embed(interaction, self.cog.bot, "У этой записи нет сохранённой длительности таймера.")
+            return
+        try:
+            due, local = next_timer_countdown(item.interval_seconds, item.timezone)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            await send_embed(interaction, self.cog.bot, f"Не удалось запустить таймер: {exc}")
+            return
+        item.scheduled_at = due
+        item.local_datetime = local.isoformat(timespec="seconds")
+        item.status = "active"
+        item.completed_at = None
+        item.delivery_attempts = 0
+        item.next_attempt_at = None
+        item.delivery_lease_token = None
+        item.delivery_lease_until = None
+        async with get_session() as session:
+            session.add(item)
+            await session.commit()
+        await interaction.response.edit_message(
+            embed=_planner_item_embed(item, self.selected_timezone), view=self
         )
 
     @discord.ui.button(label="🗑️ Удалить", style=discord.ButtonStyle.danger, row=4)
@@ -1493,8 +1548,12 @@ class RemindersCog(commands.Cog):
             if interval_seconds is None or interval_seconds <= 0:
                 await self._finish_planner_item(item_id, token, "failed")
                 return
-            next_due = datetime.now(UTC) + timedelta(seconds=interval_seconds)
-            next_local = next_due.astimezone(ZoneInfo(timezone_name)).replace(tzinfo=None)
+            try:
+                next_due, next_local = next_timer_countdown(interval_seconds, timezone_name)
+            except (ValueError, ZoneInfoNotFoundError):
+                log.exception("Could not restart timer %s", item_id)
+                await self._finish_planner_item(item_id, token, "failed")
+                return
             async with get_session() as session:
                 item = (
                     await session.exec(

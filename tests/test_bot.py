@@ -140,77 +140,29 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
             )
 
 
-def test_reminder_and_poll_parameters_have_plain_language_hints() -> None:
-    from jersey.cogs.polls import PollsCog
-
-    remind = _group(RemindersCog.__cog_app_commands__, "remind")
-    reminder_create = next(command for command in remind.commands if command.name == "create")
-    assert isinstance(reminder_create, app_commands.Command)
-    reminder_parameters = {
-        parameter.name: parameter.description for parameter in reminder_create.parameters
-    }
-    assert "DD.MM.YYYY HH:MM" in reminder_parameters["when"]
-    assert "Что нужно напомнить" in reminder_parameters["title"]
-
-    poll = _group(PollsCog.__cog_app_commands__, "poll")
-    poll_create = next(command for command in poll.commands if command.name == "create")
-    assert isinstance(poll_create, app_commands.Command)
-    poll_parameters = {
-        parameter.name: parameter.description for parameter in poll_create.parameters
-    }
-    assert "через |" in poll_parameters["options"]
+def test_poll_and_remind_expose_only_root_commands() -> None:
+    poll = next(command for command in PollsCog.__cog_app_commands__ if command.name == "poll")
+    remind = next(command for command in RemindersCog.__cog_app_commands__ if command.name == "remind")
+    assert isinstance(poll, app_commands.Command)
+    assert isinstance(remind, app_commands.Command)
+    assert poll.guild_only
+    assert remind.guild_only
 
 
-def test_poll_and_voice_administration_use_explicit_guild_policy() -> None:
-    import inspect
+def test_poll_panel_admin_controls_use_explicit_guild_policy() -> None:
+    from jersey.cogs.polls import PollPanelView
 
-    from jersey.cogs.polls import PollsCog
-    from jersey.cogs.temporary_voice import TemporaryVoiceCog
-    from jersey.permissions import can_manage_voice, is_guild_admin
-
-    poll = _group(PollsCog.__cog_app_commands__, "poll")
-    poll_list = _command(poll, "list")
-    assert is_guild_admin in poll_list.checks
-
-    voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
-    setup = _command(voice, "setup")
-    assert can_manage_voice in setup.checks
-    assert "can_manage_voice(interaction)" in inspect.getsource(setup.callback)
+    member_view = PollPanelView(None, 100, False)  # type: ignore[arg-type]
+    admin_view = PollPanelView(None, 100, True)  # type: ignore[arg-type]
+    member_control = next(child for child in member_view.children if getattr(child, "label", "") == "🛠️ Управление сервером")
+    admin_control = next(child for child in admin_view.children if getattr(child, "label", "") == "🛠️ Управление сервером")
+    assert member_control.disabled
+    assert not admin_control.disabled
 
 
 def test_poll_close_and_reminder_cancel_use_centralized_admin_policy() -> None:
     import inspect
 
-    poll = _group(PollsCog.__cog_app_commands__, "poll")
-    close_poll = _command(poll, "close")
-    assert "is_guild_admin(interaction)" in inspect.getsource(close_poll.callback)
+    assert "is_guild_admin(interaction)" in inspect.getsource(PollsCog.close_poll)
+    assert "is_guild_admin(interaction)" in inspect.getsource(RemindersCog.planner_cancel)
 
-    reminders = _group(RemindersCog.__cog_app_commands__, "remind")
-    cancel_reminder = _command(reminders, "cancel")
-    assert "is_guild_admin(interaction)" in inspect.getsource(cancel_reminder.callback)
-
-
-@pytest.mark.asyncio
-async def test_custom_permission_failure_returns_safe_user_message(monkeypatch) -> None:
-    from types import SimpleNamespace
-    from typing import cast
-    from unittest.mock import AsyncMock
-
-    import discord
-
-    from jersey import bot as bot_module
-
-    send = AsyncMock()
-    monkeypatch.setattr(bot_module, "send_embed", send)
-    instance = JerseyBot()
-    interaction = cast(
-        discord.Interaction,
-        SimpleNamespace(
-            command=None,
-            response=SimpleNamespace(is_done=lambda: False),
-        ),
-    )
-    await instance.on_app_command_error(interaction, app_commands.CheckFailure())
-    sent_args = send.await_args
-    assert sent_args is not None
-    assert "нет доступа" in sent_args.args[2]

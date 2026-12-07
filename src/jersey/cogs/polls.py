@@ -687,7 +687,7 @@ class PollPanelView(discord.ui.View):
         if not polls:
             await send_embed(interaction, self.cog.bot, "На сервере пока нет голосований.")
             return
-        view = PollAdminView(self.cog, interaction.user.id, interaction.guild_id, polls)
+        view = PollAdminView(self.cog, interaction.user.id, interaction.guild_id, list(polls))
         selected = view.polls.get(view.selected_poll_id) if view.selected_poll_id else None
         await interaction.response.send_message(
             embed=view.build_embed(selected) if selected else create_embed(title="Голосования"),

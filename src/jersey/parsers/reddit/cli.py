@@ -60,6 +60,8 @@ async def _dispatch(operation: str, payload: dict[str, Any], database_path: str)
         updated = store.acknowledge(items)
     elif operation == "release":
         updated = store.release(items)
+    elif operation == "maintenance":
+        return {"ok": True, "cleanup": store.cleanup()}
     else:
         raise ValueError(f"Unsupported operation: {operation}")
     return {"ok": True, "updated": updated}

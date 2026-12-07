@@ -564,8 +564,8 @@ class LegacyPlannerItemModal(discord.ui.Modal, title="Новая запись"):
             return
         item = PlannerItem(
             guild_id=guild.id,
-            channel_id=channel.id if channel is not None else interaction.channel_id or 0,
-            delivery_mode=self.delivery_mode,
+            channel_id=channel.id,
+            delivery_mode="dm",
             user_id=interaction.user.id,
             kind=self.kind,
             title=title,
@@ -1567,7 +1567,7 @@ class RemindersCog(commands.Cog):
                 except (discord.Forbidden, discord.HTTPException):
                     await self._retry_planner_item(item_id, token)
                     return
-            if getattr(channel, "send", None) is None:
+            if not isinstance(channel, (discord.TextChannel, discord.Thread)):
                 await self._finish_planner_item(item_id, token, "cancelled")
                 return
         embed = create_embed(
@@ -2021,7 +2021,8 @@ class PlannerSetupView(discord.ui.View):
             return
         item = PlannerItem(
             guild_id=interaction.guild_id,
-            channel_id=channel.id,
+            channel_id=channel.id if channel is not None else interaction.channel_id or 0,
+            delivery_mode=self.delivery_mode,
             user_id=interaction.user.id,
             kind=self.kind,
             title=self.title,

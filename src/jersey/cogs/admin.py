@@ -51,9 +51,7 @@ class AdminPanelView(discord.ui.View):
         self.clear_items()
         section_select = discord.ui.Select(
             placeholder=(
-                "Раздел настроек"
-                if self.section == "home"
-                else "Перейти в другой раздел"
+                "Раздел настроек" if self.section == "home" else "Перейти в другой раздел"
             ),
             min_values=1,
             max_values=1,
@@ -120,9 +118,7 @@ class AdminPanelView(discord.ui.View):
                     discord.SelectOption(
                         label="Убрать роль новичка", value="join_remove", emoji="🗑️"
                     ),
-                    discord.SelectOption(
-                        label="Выдать роль участнику", value="give", emoji="➕"
-                    ),
+                    discord.SelectOption(label="Выдать роль участнику", value="give", emoji="➕"),
                 ],
             )
             action_select.callback = self._role_action_selected
@@ -155,9 +151,7 @@ class AdminPanelView(discord.ui.View):
             )
             return False
         if self.section == "voice" and not can_manage_voice(interaction):
-            await send_embed(
-                interaction, self.bot, "Настройка Voice доступна владельцу сервера."
-            )
+            await send_embed(interaction, self.bot, "Настройка Voice доступна владельцу сервера.")
             return False
         if self.section == "roles" and not can_manage_roles(interaction):
             await send_embed(
@@ -289,9 +283,7 @@ class AdminPanelView(discord.ui.View):
         self.selected_role = None
         if self.section == "voice" and not can_manage_voice(interaction):
             self.section = "home"
-            await send_embed(
-                interaction, self.bot, "Настройка Voice доступна владельцу сервера."
-            )
+            await send_embed(interaction, self.bot, "Настройка Voice доступна владельцу сервера.")
             return
         await self._refresh(interaction)
 
@@ -307,9 +299,7 @@ class AdminPanelView(discord.ui.View):
             return
         channel = guild.get_channel(channel_id)
         if not isinstance(channel, discord.TextChannel):
-            await send_embed(
-                interaction, self.bot, "Выбери обычный текстовый канал этого сервера."
-            )
+            await send_embed(interaction, self.bot, "Выбери обычный текстовый канал этого сервера.")
             return
         bot_member = guild.me
         if bot_member is None:
@@ -320,11 +310,7 @@ class AdminPanelView(discord.ui.View):
             )
             return
         permissions = channel.permissions_for(bot_member)
-        if not (
-            permissions.view_channel
-            and permissions.send_messages
-            and permissions.embed_links
-        ):
+        if not (permissions.view_channel and permissions.send_messages and permissions.embed_links):
             await send_embed(
                 interaction,
                 self.bot,
@@ -367,20 +353,14 @@ class AdminPanelView(discord.ui.View):
         guild = interaction.guild
         category = guild.get_channel(int(values[0])) if guild is not None and values else None
         if not isinstance(category, discord.CategoryChannel):
-            await send_embed(
-                interaction, self.bot, "Выбери категорию этого сервера."
-            )
+            await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
             return
         self.voice_category_id = category.id
         cog = cast(Any, self.bot.get_cog("TemporaryVoiceCog"))
         if cog is None:
-            await send_embed(
-                interaction, self.bot, "Модуль временных комнат сейчас недоступен."
-            )
+            await send_embed(interaction, self.bot, "Модуль временных комнат сейчас недоступен.")
             return
-        await cog.setup_voice(
-            interaction, category, self.default_limit, respond=False
-        )
+        await cog.setup_voice(interaction, category, self.default_limit, respond=False)
         channels, voice, join_role = await self._load_state()
         await interaction.response.edit_message(
             embed=self.build_embed(channels, voice, join_role),
@@ -395,9 +375,7 @@ class AdminPanelView(discord.ui.View):
         if self.role_action == "join_remove":
             cog = cast(Any, self.bot.get_cog("RolesCommandsCog"))
             if cog is None:
-                await send_embed(
-                    interaction, self.bot, "Модуль ролей сейчас недоступен."
-                )
+                await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
                 return
             await cog.remove_join_role(interaction)
             await self._sync_panel()
@@ -413,9 +391,7 @@ class AdminPanelView(discord.ui.View):
         role_id = int(raw_values[0])
         role = interaction.guild.get_role(role_id) if interaction.guild else None
         if role is None:
-            await send_embed(
-                interaction, self.bot, "Роль не найдена на этом сервере."
-            )
+            await send_embed(interaction, self.bot, "Роль не найдена на этом сервере.")
             return
         self.selected_role = role
         if self.role_action == "join_set":
@@ -437,9 +413,7 @@ class AdminPanelView(discord.ui.View):
         member_id = int(raw_values[0]) if raw_values else 0
         member = interaction.guild.get_member(member_id) if interaction.guild else None
         if member is None:
-            await send_embed(
-                interaction, self.bot, "Участник не найден на этом сервере."
-            )
+            await send_embed(interaction, self.bot, "Участник не найден на этом сервере.")
             return
         self.selected_member = member
         if self.selected_role is not None:

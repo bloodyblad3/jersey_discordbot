@@ -477,7 +477,10 @@ class VoiceLimitModal(discord.ui.Modal, title="Лимит временной к�
             return
         if not 0 <= limit <= 99:
             await interaction.response.send_message(
-                "Укажи целое число от 0 до 99.",
+                embed=create_embed(
+                    title="Некорректный лимит",
+                    description="Укажи целое число от 0 до 99.",
+                ),
                 ephemeral=True,
             )
             return

@@ -663,7 +663,7 @@ class PlannerEditModal(discord.ui.Modal, title="Изменить запись"):
 
 
 class PlannerKindSelect(discord.ui.Select):
-    def __init__(self, view: PlannerPanelView) -> None:
+    def __init__(self, view: discord.ui.View) -> None:
         self.planner_view = view
         super().__init__(
             placeholder="Что нужно создать?",
@@ -680,7 +680,7 @@ class PlannerKindSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        self.planner_view.selected_kind = self.values[0]
+        setattr(self.planner_view, "selected_kind", self.values[0])
         for option in self.options:
             option.default = option.value == self.values[0]
         await interaction.response.edit_message(view=self.view)
@@ -1710,7 +1710,8 @@ class PlannerSetupView(discord.ui.View):
         if interaction.guild_id is None:
             await send_embed(interaction, self.cog.bot, "Планировщик доступен только на сервере.")
             return
-        if self.channel is None or self.channel.guild.id != interaction.guild_id:
+        channel = self.channel
+        if channel is None or channel.guild.id != interaction.guild_id:
             await send_embed(interaction, self.cog.bot, "Сначала выбери канал доставки.")
             return
         try:
@@ -1723,7 +1724,7 @@ class PlannerSetupView(discord.ui.View):
             return
         item = PlannerItem(
             guild_id=interaction.guild_id,
-            channel_id=self.channel.id,
+            channel_id=channel.id,
             user_id=interaction.user.id,
             kind=self.kind,
             title=self.title,
@@ -1743,7 +1744,7 @@ class PlannerSetupView(discord.ui.View):
             embed=create_embed(
                 title="✅  Запись запланирована",
                 description=f"**{discord.utils.escape_markdown(self.title)}**\n"
-                f"Доставка: {self.channel.mention}\n"
+                f"Доставка: {channel.mention}\n"
                 + (
                     f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>"
                     if due

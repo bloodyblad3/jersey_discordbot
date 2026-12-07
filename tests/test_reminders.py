@@ -67,6 +67,7 @@ def test_reminder_group_exposes_create_list_and_cancel() -> None:
         "panel",
         "planner_cancel",
         "planner_edit",
+        "planner_toggle",
         "planner_delete",
     }
 
@@ -313,8 +314,8 @@ async def test_planner_due_claims_are_atomic_and_retryable(tmp_path) -> None:
 def test_planner_modal_respects_discord_five_component_limit() -> None:
     from jersey.cogs.reminders import PlannerItemModal
 
-    modal = PlannerItemModal(None, "reminder")  # type: ignore[arg-type]
-    assert len(modal.children) == 5
+    modal = PlannerItemModal(None, "reminder", "Europe/Moscow")  # type: ignore[arg-type]
+    assert len(modal.children) == 4
 
 
 def test_monthly_planner_recurrence_preserves_original_day_after_short_month() -> None:
@@ -352,7 +353,7 @@ def test_planner_anchor_day_preserves_a_past_leap_day_input() -> None:
 def test_planner_panel_has_kind_selector_and_two_actions() -> None:
     from jersey.cogs.reminders import PlannerPanelView
 
-    view = PlannerPanelView(None)  # type: ignore[arg-type]
+    view = PlannerPanelView(None, 100)  # type: ignore[arg-type]
     assert view.timeout == 300
     assert len(view.children) == 3
     selector = next(
@@ -366,3 +367,73 @@ def test_planner_panel_has_kind_selector_and_two_actions() -> None:
         "reminder",
         "event",
     }
+
+
+
+def test_planner_accepts_quick_durations_and_russian_relative_words() -> None:
+    from jersey.cogs.reminders import parse_planner_schedule
+
+    due_hours, local_hours = parse_planner_schedule(
+        "через 3 часа", "Europe/Moscow", "reminder", "interval"
+    )
+    due_minutes, local_minutes = parse_planner_schedule(
+        "in 20m", "Europe/Moscow", "timer", "none"
+    )
+    assert due_hours is not None and local_hours is not None
+    assert due_minutes is not None and local_minutes is not None
+    assert abs((due_hours - datetime.now(UTC)).total_seconds() - 10800) < 3
+    assert abs((due_minutes - datetime.now(UTC)).total_seconds() - 1200) < 3
+
+
+def test_planner_repeat_parser_supports_custom_intervals_and_calendar_repeats() -> None:
+    from jersey.cogs.reminders import parse_planner_repeat
+
+    assert parse_planner_repeat("3h") == ("interval", 10800)
+    assert parse_planner_repeat("через 20 минут") == ("interval", 1200)
+    assert parse_planner_repeat("daily") == ("daily", None)
+    assert parse_planner_repeat("none") == ("none", None)
+    with pytest.raises(ValueError):
+        parse_planner_repeat("whenever")
+
+
+def test_planner_timezone_is_a_select_not_a_modal_text_field() -> None:
+    from jersey.cogs.reminders import PLANNER_TIMEZONES, PlannerItemModal, PlannerPanelView
+
+    panel = PlannerPanelView(None, 100)  # type: ignore[arg-type]
+    timezone_select = next(
+        child
+        for child in panel.children
+        if isinstance(child, jersey.cogs.reminders.discord.ui.Select)
+        and child.placeholder == "Часовой пояс"
+    )
+    assert len(timezone_select.options) == 25
+    assert any(option.value == "Europe/Moscow" for option in timezone_select.options)
+    assert len(PLANNER_TIMEZONES) == 25
+    modal = PlannerItemModal(None, "reminder", "Europe/Moscow")  # type: ignore[arg-type]
+    labels = [child.label for child in modal.children]
+    assert all(label is not None and len(label) <= 45 for label in labels)
+
+
+def test_planner_manager_exposes_edit_toggle_and_delete_actions() -> None:
+    from jersey.cogs.reminders import PlannerManagerView
+    from jersey.models import PlannerItem
+
+    item = PlannerItem(
+        id=7,
+        guild_id=1,
+        channel_id=2,
+        user_id=100,
+        kind="reminder",
+        title="Game reset",
+        scheduled_at=datetime.now(UTC) + timedelta(hours=3),
+        timezone="Europe/Moscow",
+        recurrence="interval",
+        interval_seconds=10800,
+    )
+    view = PlannerManagerView(None, 100, [item])  # type: ignore[arg-type]
+    labels = {
+        child.label
+        for child in view.children
+        if isinstance(child, jersey.cogs.reminders.discord.ui.Button)
+    }
+    assert {"✏️ Изменить", "⏯️ Включить / выключить", "🗑️ Удалить"} <= labels

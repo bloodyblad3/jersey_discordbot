@@ -1180,7 +1180,7 @@ class PollSetupView(discord.ui.View):
             max_values=1,
             options=[
                 discord.SelectOption(label="1 час", value="1"),
-                discord.SelectOption(label="24 часа", value="24"),
+                discord.SelectOption(label="24 часа", value="24", default=True),
                 discord.SelectOption(label="3 дня", value="72"),
                 discord.SelectOption(label="7 дней", value="168"),
                 discord.SelectOption(label="Без срока", value="0"),
@@ -1209,9 +1209,26 @@ class PollSetupView(discord.ui.View):
         return False
 
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
-        selected = self.channel_select.values
-        channel = selected[0] if selected else None
-        self.channel_id = channel.id if isinstance(channel, discord.TextChannel) else None
+        raw_values = interaction.data.get("values") if interaction.data else None
+        guild = interaction.guild
+        channel = None
+        if isinstance(raw_values, list) and raw_values and guild is not None:
+            try:
+                selected_id = int(raw_values[0])
+            except (TypeError, ValueError):
+                selected_id = 0
+            channel = guild.get_channel_or_thread(selected_id) if selected_id else None
+            if channel is None and selected_id:
+                try:
+                    channel = await interaction.client.fetch_channel(selected_id)
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    channel = None
+        self.channel_id = (
+            channel.id
+            if isinstance(channel, (discord.TextChannel, discord.Thread))
+            and channel.guild.id == interaction.guild_id
+            else None
+        )
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _duration_changed(self, interaction: discord.Interaction) -> None:
@@ -1229,7 +1246,7 @@ class PollSetupView(discord.ui.View):
             "168": "7 дней",
         }.get(selected_value, "Длительность голосования")
         for option in self.duration_select.options:
-            option.default = False
+            option.default = option.value == selected_value
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _mode_changed(self, interaction: discord.Interaction) -> None:
@@ -1309,7 +1326,8 @@ class PollCreationModal(discord.ui.Modal, title="Новое голосовани
             await send_embed(interaction, self.cog.bot, "Вопрос не может быть пустым.")
             return
         try:
-            options = parse_poll_options("|".join(str(self.options.value).splitlines()))
+            raw_options = str(self.options.value).replace("\\n", "\n")
+            options = parse_poll_options("|".join(raw_options.splitlines()))
         except ValueError as exc:
             await send_embed(interaction, self.cog.bot, str(exc))
             return

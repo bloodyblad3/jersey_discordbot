@@ -64,7 +64,8 @@ class RedditStateStore:
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     last_attempt_at TEXT,
                     last_success_at TEXT,
-                    last_error TEXT
+                    last_error TEXT,
+                    status_changed_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS reddit_post_queue (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -109,11 +110,17 @@ class RedditStateStore:
                 ("attempts", "INTEGER NOT NULL DEFAULT 0"),
                 ("available_at", "TEXT"),
                 ("last_error", "TEXT"),
+                ("status_changed_at", "TEXT"),
             ):
                 if name not in columns:
                     connection.execute(
                         f"ALTER TABLE reddit_post_queue ADD COLUMN {name} {definition}"
                     )
+            connection.execute(
+                "UPDATE reddit_post_queue SET status_changed_at = "
+                "COALESCE(delivered_at, CURRENT_TIMESTAMP) "
+                "WHERE status IN ('sent', 'failed') AND status_changed_at IS NULL"
+            )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS ix_reddit_queue_available "
                 "ON reddit_post_queue(status, available_at, lease_until, sequence)"
@@ -397,6 +404,7 @@ class RedditStateStore:
                 """
                 UPDATE reddit_post_queue
                 SET status = 'failed', claim_token = NULL, lease_until = NULL,
+                    status_changed_at = ?,
                     last_error = COALESCE(last_error, 'Maximum delivery attempts exceeded')
                 WHERE attempts >= ? AND (
                     status = 'pending'
@@ -404,7 +412,7 @@ class RedditStateStore:
                 )
                 AND (? IS NULL OR feed_key IN (SELECT value FROM json_each(?)))
                 """,
-                (max_attempts, cutoff, feed_json, feed_json),
+                (max_attempts, cutoff, cutoff, feed_json, feed_json),
             )
             rows = connection.execute(
                 """
@@ -446,10 +454,12 @@ class RedditStateStore:
                 cursor = connection.execute(
                     """
                     UPDATE reddit_post_queue
-                    SET status = 'sent', delivered_at = ?, claim_token = NULL, lease_until = NULL
+                    SET status = 'sent', delivered_at = ?, status_changed_at = ?,
+                        claim_token = NULL, lease_until = NULL
                     WHERE feed_key = ? AND post_id = ? AND claim_token = ? AND status = 'leased'
                     """,
                     (
+                        delivered_at,
                         delivered_at,
                         str(item["feed_key"]),
                         str(item["post_id"]),
@@ -493,12 +503,13 @@ class RedditStateStore:
                     """
                     UPDATE reddit_post_queue
                     SET status = ?, claim_token = NULL, lease_until = NULL,
-                        available_at = ?, last_error = ?
+                        available_at = ?, status_changed_at = ?, last_error = ?
                     WHERE feed_key = ? AND post_id = ? AND claim_token = ? AND status = 'leased'
                     """,
                     (
                         "failed" if exhausted else "pending",
                         available_at,
+                        now.isoformat() if exhausted else None,
                         (error or "Delivery failed; scheduled for retry")[:500],
                         str(item["feed_key"]),
                         str(item["post_id"]),
@@ -507,3 +518,33 @@ class RedditStateStore:
                 )
                 updated += cursor.rowcount
         return updated
+
+    def cleanup(
+        self,
+        *,
+        sent_retention_days: int = 14,
+        failed_retention_days: int = 30,
+        usage_retention_months: int = 12,
+        now: datetime | None = None,
+    ) -> dict[str, int]:
+        """Prune terminal queue records and obsolete monthly usage counters."""
+        if min(sent_retention_days, failed_retention_days, usage_retention_months) < 1:
+            raise ValueError("Retention periods must be at least one")
+        current = (now or datetime.now(UTC)).astimezone(UTC)
+        sent_cutoff = (current - timedelta(days=sent_retention_days)).isoformat()
+        failed_cutoff = (current - timedelta(days=failed_retention_days)).isoformat()
+        usage_cutoff = current.replace(day=1) - timedelta(days=usage_retention_months * 31)
+        with self._connect() as connection:
+            sent = connection.execute(
+                "DELETE FROM reddit_post_queue WHERE status = 'sent' AND status_changed_at < ?",
+                (sent_cutoff,),
+            ).rowcount
+            failed = connection.execute(
+                "DELETE FROM reddit_post_queue WHERE status = 'failed' AND status_changed_at < ?",
+                (failed_cutoff,),
+            ).rowcount
+            usage = connection.execute(
+                "DELETE FROM reddit_monthly_usage WHERE month < ?",
+                (usage_cutoff.strftime("%Y-%m"),),
+            ).rowcount
+        return {"sent_queue": sent, "failed_queue": failed, "monthly_usage": usage}

@@ -100,7 +100,7 @@ class AdminPanelView(discord.ui.View):
             category_select.callback = self._voice_category_selected
             self.add_item(category_select)
             limit_button = discord.ui.Button(
-                label=f"Лимит: {self.default_limit or 'без лимита'}",
+                label=f"Лимит: {self.default_limit or 'не установлен'}",
                 style=discord.ButtonStyle.secondary,
                 row=2,
             )

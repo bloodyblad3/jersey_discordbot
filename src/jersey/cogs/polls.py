@@ -1209,20 +1209,27 @@ class PollSetupView(discord.ui.View):
         return False
 
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
-        values = _interaction_values(interaction.data)
-        guild = interaction.guild
-        channel = guild.get_channel_or_thread(int(values[0])) if values and guild else None
+        selected = self.channel_select.values
+        channel = selected[0] if selected else None
         self.channel_id = channel.id if isinstance(channel, discord.TextChannel) else None
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _duration_changed(self, interaction: discord.Interaction) -> None:
-        values = _interaction_values(interaction.data)
-        if not values:
+        selected = self.duration_select.values
+        if not selected:
             await send_embed(interaction, self.cog.bot, "Не удалось прочитать выбранный срок.")
             return
-        self.duration_hours = int(values[0])
+        selected_value = str(selected[0])
+        self.duration_hours = int(selected_value)
+        self.duration_select.placeholder = {
+            "0": "Без срока",
+            "1": "1 час",
+            "24": "24 часа",
+            "72": "3 дня",
+            "168": "7 дней",
+        }.get(selected_value, "Длительность голосования")
         for option in self.duration_select.options:
-            option.default = option.value == values[0]
+            option.default = option.value == selected_value
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _mode_changed(self, interaction: discord.Interaction) -> None:
@@ -1239,7 +1246,7 @@ class PollSetupView(discord.ui.View):
         duration = f"{self.duration_hours} ч." if self.duration_hours else "без срока"
         channel_text = f"<#{self.channel_id}>" if self.channel_id else "не выбран"
         mode = "несколько вариантов" if self.allow_multiple else "один вариант"
-        options_text = "\\n".join(
+        options_text = "\n".join(
             f"{index}. {discord.utils.escape_markdown(option)}"
             for index, option in enumerate(self.options, 1)
         )

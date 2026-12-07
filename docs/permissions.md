@@ -25,20 +25,10 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/roles game add/remove` | Guild Owner or Guild Administrator | Current guild role configuration |
 | `/roles join set/clear` | Guild Owner or Guild Administrator | Current guild join-role configuration |
 | `/roles give` | Guild Owner or Guild Administrator | Subject to Discord role hierarchy and bot permissions |
-| `/poll panel`, `/poll create` | Any guild member | Creates a poll; personal panel includes an admin button only for admins |
-| `/poll results` | Any guild member | Read results for a poll in the current guild |
-| `/poll list` | Guild Owner or Guild Administrator | Browse current guild polls |
-| `/poll close` | Poll creator or Guild Administrator | Guild Owner also qualifies through Administrator |
-| Admin controls in `/poll panel` | Guild Owner or Guild Administrator | Select any current-guild poll, inspect results, close early; the button is disabled for other users |
-| `/remind panel` | Any guild member | Private planner for own notes, timers, reminders and events |
-| `/remind planner_edit` | Entry owner or Guild Administrator | Edit title, schedule, recurrence or details |
-| `/remind planner_toggle` | Entry owner or Guild Administrator | Pause or resume an active recurring entry |
-| `/remind planner_cancel` | Entry owner or Guild Administrator | Cancel an active planner entry |
-| `/remind planner_delete` | Entry owner or Guild Administrator | Permanently delete a planner entry |
-| `/remind create/list` | Any guild member | Legacy reminder workflow; timezone is selected from choices |
-| `/remind cancel` | Reminder owner or Guild Administrator | Guild Owner also qualifies through Administrator |
+| `/poll` | Any guild member | Opens the private poll panel; server management controls are enabled only for administrators |
+| `/remind` | Any guild member | Opens the private planner for personal notes, timers, reminders and events |
 
-No prefix-command or context-menu administration surface is registered in the current command tree. Legacy `/remind create` entries remain separate from the new `planner_items` records; the planner commands operate only on planner entries. User-facing poll voting and role-panel selections remain available to ordinary members by design; the role dropdown toggles only values selected in the current interaction and leaves every other configured role unchanged.
+No prefix-command or context-menu administration surface is registered in the current command tree. The slash-command tree exposes only the root `/poll` and `/remind` commands; poll and planner management actions are available inside their respective private panels. Legacy reminder records remain separate from `planner_items`. User-facing poll voting and role-panel selections remain available to ordinary members by design; the role dropdown toggles only values selected in the current interaction and leaves every other configured role unchanged.
 
 ## Interactive component policy
 

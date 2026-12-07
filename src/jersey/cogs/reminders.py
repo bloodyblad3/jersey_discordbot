@@ -1961,8 +1961,7 @@ class PlannerSetupView(discord.ui.View):
         self.add_item(self.delivery_select)
         self.timezone_select = PlannerTimezoneSelect(self, timezone_name)
         self.timezone_select.row = 2
-        if kind == "reminder":
-            self.add_item(self.timezone_select)
+        # The timezone is selected on the planner home panel.
         repeat_options = (
             [
                 discord.SelectOption(label="Один отсчёт", value="none", default=True),
@@ -2008,7 +2007,7 @@ class PlannerSetupView(discord.ui.View):
                     discord.SelectOption(label="За 1 день", value="86400"),
                     discord.SelectOption(label="За 1 неделю", value="604800"),
                 ],
-                row=4,
+                row=2,
             )
             self.advance_select.callback = self._advance_changed
             self.add_item(self.advance_select)

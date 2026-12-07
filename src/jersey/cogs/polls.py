@@ -640,7 +640,6 @@ class PollPanelView(discord.ui.View):
         self.is_admin = is_admin
         self.is_home = True
         self.admin_tools.disabled = not is_admin
-        self.back.disabled = True
 
     def build_home_embed(self) -> discord.Embed:
         embed = create_embed(
@@ -683,8 +682,6 @@ class PollPanelView(discord.ui.View):
                 )
             ).all()
         if not polls:
-            self.is_home = False
-            self.back.disabled = False
             await interaction.response.edit_message(
                 embed=create_embed(
                     title="📊  Мои голосования", description="У тебя пока нет голосований."
@@ -702,15 +699,7 @@ class PollPanelView(discord.ui.View):
             )
         embed = create_embed(title="📊  Твои голосования", description="\n\n".join(lines))
         embed.set_footer(text="Jersey • Systems  ·  Последние 10 голосований")
-        self.is_home = False
-        self.back.disabled = False
         await interaction.response.edit_message(embed=embed, view=self)
-
-    @discord.ui.button(label="← Назад", style=discord.ButtonStyle.secondary, row=1)
-    async def back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self.is_home = True
-        self.back.disabled = True
-        await interaction.response.edit_message(embed=self.build_home_embed(), view=self)
 
     @discord.ui.button(label="🛠️ Управление сервером", style=discord.ButtonStyle.secondary, row=1)
     async def admin_tools(

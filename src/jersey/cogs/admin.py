@@ -248,7 +248,7 @@ class AdminPanelView(discord.ui.View):
         if cog is None:
             await send_embed(interaction, self.bot, "Модуль временных комнат сейчас недоступен.")
             return
-        await cog.setup_voice(interaction, category, self.default_limit)
+        await cog.setup_voice.callback(cog, interaction, category, self.default_limit)
 
     async def _role_action_selected(self, interaction: discord.Interaction) -> None:
         values = interaction.data.get("values", []) if interaction.data else []
@@ -260,7 +260,7 @@ class AdminPanelView(discord.ui.View):
             if cog is None:
                 await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
                 return
-            await cog.remove_join_role(interaction)
+            await cog.remove_join_role.callback(cog, interaction)
             return
         await self._refresh(interaction)
 
@@ -281,7 +281,7 @@ class AdminPanelView(discord.ui.View):
             if cog is None:
                 await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
                 return
-            await cog.set_join_role(interaction, role)
+            await cog.set_join_role.callback(cog, interaction, role)
             return
         if self.selected_member is not None:
             await self._apply_give(interaction)
@@ -309,7 +309,7 @@ class AdminPanelView(discord.ui.View):
         if cog is None:
             await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
             return
-        await cog.give_role(interaction, self.selected_member, self.selected_role)
+        await cog.give_role.callback(cog, interaction, self.selected_member, self.selected_role)
 
 
 class AdminCog(commands.Cog):

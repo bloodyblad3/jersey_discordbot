@@ -1163,7 +1163,7 @@ class PollSetupView(discord.ui.View):
         self.owner_id = owner_id
         self.title = title
         self.options = options
-        self.channel: discord.TextChannel | None = default_channel
+        self.channel_id: int | None = default_channel.id if default_channel else None
         self.duration_hours = 24
         self.allow_multiple = False
         self.channel_select = discord.ui.ChannelSelect(
@@ -1210,21 +1210,35 @@ class PollSetupView(discord.ui.View):
         return False
 
     async def _channel_changed(self, interaction: discord.Interaction) -> None:
-        selected = self.channel_select.values[0]
-        self.channel = selected if isinstance(selected, discord.TextChannel) else None
+        values = _interaction_values(interaction.data)
+        guild = interaction.guild
+        channel = guild.get_channel_or_thread(int(values[0])) if values and guild else None
+        self.channel_id = channel.id if isinstance(channel, discord.TextChannel) else None
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _duration_changed(self, interaction: discord.Interaction) -> None:
-        self.duration_hours = int(self.duration_select.values[0])
+        values = _interaction_values(interaction.data)
+        if not values:
+            await send_embed(interaction, self.cog.bot, "Не удалось прочитать выбранный срок.")
+            return
+        self.duration_hours = int(values[0])
+        for option in self.duration_select.options:
+            option.default = option.value == values[0]
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     async def _mode_changed(self, interaction: discord.Interaction) -> None:
-        self.allow_multiple = self.mode_select.values[0] == "multiple"
+        values = _interaction_values(interaction.data)
+        if not values:
+            await send_embed(interaction, self.cog.bot, "Не удалось прочитать выбранный режим.")
+            return
+        self.allow_multiple = values[0] == "multiple"
+        for option in self.mode_select.options:
+            option.default = option.value == values[0]
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     def build_embed(self, *, preview: bool) -> discord.Embed:
         duration = f"{self.duration_hours} ч." if self.duration_hours else "без срока"
-        channel_text = self.channel.mention if self.channel else "не выбран"
+        channel_text = f"<#{self.channel_id}>" if self.channel_id else "не выбран"
         mode = "несколько вариантов" if self.allow_multiple else "один вариант"
         options_text = "\\n".join(
             f"{index}. {discord.utils.escape_markdown(option)}"
@@ -1253,12 +1267,14 @@ class PollSetupView(discord.ui.View):
 
     @discord.ui.button(label="🚀 Опубликовать", style=discord.ButtonStyle.primary, row=3)
     async def publish(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if self.channel is None or self.channel.guild.id != interaction.guild_id:
+        guild = interaction.guild
+        channel = guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
+        if not isinstance(channel, discord.TextChannel):
             await send_embed(interaction, self.cog.bot, "Сначала выбери текстовый канал.")
             return
         await self.cog.publish_poll(
             interaction,
-            self.channel,
+            channel,
             self.title,
             self.options,
             self.duration_hours,

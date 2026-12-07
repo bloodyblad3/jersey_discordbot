@@ -1729,8 +1729,13 @@ class PlannerSetupView(discord.ui.View):
         channel = (
             guild.get_channel_or_thread(self.channel_id) if guild and self.channel_id else None
         )
-        if not isinstance(channel, discord.TextChannel):
-            await send_embed(interaction, self.cog.bot, "Сначала выбери канал доставки.")
+        if channel is None and self.channel_id:
+            try:
+                channel = await interaction.client.fetch_channel(self.channel_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
+        if not isinstance(channel, (discord.TextChannel, discord.Thread)) or channel.guild.id != guild.id:
+            await send_embed(interaction, self.cog.bot, "Сначала выбери текстовый канал доставки.")
             return
         try:
             recurrence, interval_seconds = parse_planner_repeat(self.recurrence_value)
@@ -1758,19 +1763,18 @@ class PlannerSetupView(discord.ui.View):
         async with get_session() as session:
             session.add(item)
             await session.commit()
-        await interaction.followup.send(
-            embed=create_embed(
-                title="✅  Запись запланирована",
-                description=f"**{discord.utils.escape_markdown(self.title)}**\n"
-                f"Доставка: {channel.mention}\n"
-                + (
-                    f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>"
-                    if due
-                    else "Сохранено"
-                ),
+        success_embed = create_embed(
+            title="✅  Запись запланирована",
+            description=f"**{discord.utils.escape_markdown(self.title)}**\n"
+            f"Доставка: {channel.mention}\n"
+            + (
+                f"Следующее срабатывание: <t:{_planner_timestamp(due)}:F>"
+                if due
+                else "Сохранено"
             ),
-            ephemeral=True,
         )
+        success_embed.set_footer(text="Jersey • Systems")
+        await interaction.edit_original_response(embed=success_embed, view=None)
         self.stop()
 
 
@@ -1827,7 +1831,7 @@ class NoteSetupView(discord.ui.View):
     def build_embed(self, *, preview: bool = False) -> discord.Embed:
         description = f"**{discord.utils.escape_markdown(self.title)}**"
         if self.body:
-            description += f"\\n\\n{discord.utils.escape_markdown(self.body)[:1000]}"
+            description += f"\n\n{discord.utils.escape_markdown(self.body)[:1000]}"
         embed = create_embed(
             title="👁️ Предпросмотр заметки" if preview else "📝 Новая заметка",
             description=description,

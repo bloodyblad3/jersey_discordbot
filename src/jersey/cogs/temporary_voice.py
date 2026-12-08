@@ -980,18 +980,20 @@ class TemporaryVoiceCog(commands.Cog):
         default_limit: app_commands.Range[int, 0, 99] = 0,
         *,
         respond: bool = True,
-    ) -> None:
+    ) -> bool:
         guild = interaction.guild
         if guild is None or not can_manage_voice(interaction):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Настраивать категорию временных комнат может только владелец сервера.",
-            )
-            return
+            if respond:
+                await send_embed(
+                    interaction,
+                    self.bot,
+                    "Настраивать категорию временных комнат может владелец сервера или администратор.",
+                )
+            return False
         if category.guild.id != guild.id:
-            await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
-            return
+            if respond:
+                await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
+            return False
         async with get_session() as session:
             config = (
                 await session.exec(
@@ -1015,6 +1017,7 @@ class TemporaryVoiceCog(commands.Cog):
                 self.bot,
                 f"✅ Временные комнаты настроены в категории {category.name}. Теперь участники могут использовать /voice.",
             )
+        return True
 
     @commands.Cog.listener()
     async def on_voice_state_update(

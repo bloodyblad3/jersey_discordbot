@@ -13,6 +13,16 @@ from jersey.permissions import can_manage_roles, can_manage_voice, is_guild_admi
 from jersey.utils.embeds import create_embed, send_embed
 
 
+def _selected_component_id(data: dict[str, Any] | None) -> int | None:
+    values = data.get("values", []) if data is not None else []
+    if not isinstance(values, list) or not values:
+        return None
+    try:
+        return int(values[0])
+    except (TypeError, ValueError):
+        return None
+
+
 class AdminPanelView(discord.ui.View):
     SECTIONS = {
         "reminders": (
@@ -151,7 +161,9 @@ class AdminPanelView(discord.ui.View):
             )
             return False
         if self.section == "voice" and not can_manage_voice(interaction):
-            await send_embed(interaction, self.bot, "Настройка Voice доступна владельцу сервера.")
+            await send_embed(
+                interaction, self.bot, "Настройка Voice доступна владельцу сервера и администраторам."
+            )
             return False
         if self.section == "roles" and not can_manage_roles(interaction):
             await send_embed(
@@ -283,21 +295,19 @@ class AdminPanelView(discord.ui.View):
         self.selected_role = None
         if self.section == "voice" and not can_manage_voice(interaction):
             self.section = "home"
-            await send_embed(interaction, self.bot, "Настройка Voice доступна владельцу сервера.")
+            await send_embed(
+                interaction, self.bot, "Настройка Voice доступна владельцу сервера и администраторам."
+            )
             return
         await self._refresh(interaction)
 
     async def _channel_selected(self, interaction: discord.Interaction) -> None:
-        values = interaction.data.get("values", []) if interaction.data else []
-        try:
-            channel_id = int(values[0]) if values else 0
-        except (TypeError, ValueError):
-            channel_id = 0
+        channel_id = _selected_component_id(interaction.data)
         guild = interaction.guild
         if guild is None:
             await send_embed(interaction, self.bot, "Эта настройка доступна только на сервере.")
             return
-        channel = guild.get_channel(channel_id)
+        channel = guild.get_channel(channel_id) if channel_id is not None else None
         if not isinstance(channel, discord.TextChannel):
             await send_embed(interaction, self.bot, "Выбери обычный текстовый канал этого сервера.")
             return
@@ -349,9 +359,13 @@ class AdminPanelView(discord.ui.View):
         await interaction.response.send_modal(VoiceLimitModal(self))
 
     async def _voice_category_selected(self, interaction: discord.Interaction) -> None:
-        values = interaction.data.get("values", []) if interaction.data else []
         guild = interaction.guild
-        category = guild.get_channel(int(values[0])) if guild is not None and values else None
+        category_id = _selected_component_id(interaction.data)
+        category = (
+            guild.get_channel(category_id)
+            if guild is not None and category_id is not None
+            else None
+        )
         if not isinstance(category, discord.CategoryChannel):
             await send_embed(interaction, self.bot, "Выбери категорию этого сервера.")
             return
@@ -360,7 +374,14 @@ class AdminPanelView(discord.ui.View):
         if cog is None:
             await send_embed(interaction, self.bot, "Модуль временных комнат сейчас недоступен.")
             return
-        await cog.setup_voice(interaction, category, self.default_limit, respond=False)
+        configured = await cog.setup_voice(
+            interaction, category, self.default_limit, respond=False
+        )
+        if not configured:
+            await send_embed(
+                interaction, self.bot, "Не удалось сохранить настройки Voice. Проверь права и повтори."
+            )
+            return
         channels, voice, join_role = await self._load_state()
         await interaction.response.edit_message(
             embed=self.build_embed(channels, voice, join_role),
@@ -383,12 +404,10 @@ class AdminPanelView(discord.ui.View):
         await self._refresh(interaction)
 
     async def _role_selected(self, interaction: discord.Interaction) -> None:
-        values = getattr(interaction, "data", None) or {}
-        raw_values = values.get("values", [])
-        if not raw_values:
+        role_id = _selected_component_id(interaction.data)
+        if role_id is None:
             await send_embed(interaction, self.bot, "Выбери роль.")
             return
-        role_id = int(raw_values[0])
         role = interaction.guild.get_role(role_id) if interaction.guild else None
         if role is None:
             await send_embed(interaction, self.bot, "Роль не найдена на этом сервере.")
@@ -408,10 +427,12 @@ class AdminPanelView(discord.ui.View):
             await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
     async def _member_selected(self, interaction: discord.Interaction) -> None:
-        values = getattr(interaction, "data", None) or {}
-        raw_values = values.get("values", [])
-        member_id = int(raw_values[0]) if raw_values else 0
-        member = interaction.guild.get_member(member_id) if interaction.guild else None
+        member_id = _selected_component_id(interaction.data)
+        member = (
+            interaction.guild.get_member(member_id)
+            if interaction.guild is not None and member_id is not None
+            else None
+        )
         if member is None:
             await send_embed(interaction, self.bot, "Участник не найден на этом сервере.")
             return

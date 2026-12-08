@@ -56,16 +56,160 @@ class RolesCommandsCog(commands.Cog):
                 )
             ).first()
 
-    @create.command(name="embed", description="Создать и опубликовать Embed-сообщение")
+    @create.command(name="embed", description="Создать и опубликовать настраиваемый Embed")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(can_manage_roles)
     @app_commands.describe(
-        channel="Канал, в котором нужно опубликовать Embed",
-        title="Короткий заголовок сообщения",
-        description="Текст сообщения; поддерживается обычный текст Discord",
+        channel="Канал публикации",
+        title="Заголовок (до 256 символов)",
+        description="Описание (до 4096 символов)",
+        url="Ссылка заголовка",
+        color="HEX-цвет, например #5865F2",
+        author="Подпись автора",
+        footer="Текст нижней подписи",
+        image_url="URL основного изображения",
+        thumbnail_url="URL миниатюры",
+        fields_json="JSON-массив полей Embed",
+        content="Текст вне Embed (до 2000 символов)",
+        timestamp="Добавить текущую временную отметку",
     )
-    async def create_role_panel(
+    async def create_embed_message(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel,
+        title: str,
+        description: str,
+        url: str = "",
+        color: str = "#5865F2",
+        author: str = "",
+        footer: str = "",
+        image_url: str = "",
+        thumbnail_url: str = "",
+        fields_json: str = "",
+        content: str = "",
+        timestamp: bool = False,
+    ) -> None:
+        guild = interaction.guild
+        if guild is None or channel.guild.id != guild.id:
+            await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
+            return
+        title, description, content = title.strip(), description.strip(), content.strip()
+        if not title or len(title) > 256 or len(description) > 4096 or len(content) > 2000:
+            await send_embed(interaction, self.bot, "Заголовок: 1–256, описание: до 4096, текст: до 2000 символов.")
+            return
+        hex_color = color.strip().removeprefix("#")
+        if len(hex_color) not in {3, 6} or any(c not in "0123456789abcdefABCDEF" for c in hex_color):
+            await send_embed(interaction, self.bot, "Цвет должен быть HEX, например #5865F2.")
+            return
+        if len(hex_color) == 3:
+            hex_color = "".join(c * 2 for c in hex_color)
+        embed = discord.Embed(
+            title=title,
+            description=description,
+            url=url.strip() or None,
+            color=discord.Color(int(hex_color, 16)),
+            timestamp=discord.utils.utcnow() if timestamp else None,
+        )
+        if author.strip():
+            embed.set_author(name=author.strip()[:256])
+        if footer.strip():
+            embed.set_footer(text=footer.strip()[:2048])
+        if image_url.strip():
+            embed.set_image(url=image_url.strip())
+        if thumbnail_url.strip():
+            embed.set_thumbnail(url=thumbnail_url.strip())
+        if fields_json.strip():
+            try:
+                fields = json.loads(fields_json)
+            except json.JSONDecodeError:
+                await send_embed(interaction, self.bot, "Поля должны быть корректным JSON-массивом.")
+                return
+            if not isinstance(fields, list) or not 1 <= len(fields) <= 25:
+                await send_embed(interaction, self.bot, "Можно добавить от 1 до 25 полей.")
+                return
+            for field in fields:
+                if not isinstance(field, dict):
+                    await send_embed(interaction, self.bot, "Каждое поле должно быть объектом.")
+                    return
+                name, value, inline = field.get("name"), field.get("value"), field.get("inline", False)
+                if (
+                    not isinstance(name, str) or not isinstance(value, str)
+                    or not name.strip() or not value.strip()
+                    or len(name) > 256 or len(value) > 1024
+                    or not isinstance(inline, bool)
+                ):
+                    await send_embed(interaction, self.bot, "Имя поля: 1–256, значение: 1–1024 символа; inline — true/false.")
+                    return
+                embed.add_field(name=name, value=value, inline=inline)
+        if len(embed) > 6000:
+            await send_embed(interaction, self.bot, "Суммарный текст Embed не должен превышать 6000 символов.")
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            message = await channel.send(
+                content=content or None, embed=embed,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.Forbidden:
+            await send_embed(interaction, self.bot, "У бота нет прав публиковать Embed в этом канале.")
+            return
+        except discord.HTTPException:
+            log.exception("Could not publish custom embed to channel %s", channel.id)
+            await send_embed(interaction, self.bot, "Discord не принял Embed. Проверь ссылки и лимиты.")
+            return
+        await send_embed(interaction, self.bot, f"✅ Embed опубликован: {message.jump_url}")
+
+    @create.command(name="image", description="Опубликовать изображение от лица бота без Embed")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_roles)
+    @app_commands.describe(
+        channel="Канал публикации", image="Файл изображения", content="Подпись до 2000 символов"
+    )
+    async def create_image(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel,
+        image: discord.Attachment,
+        content: str = "",
+    ) -> None:
+        guild = interaction.guild
+        if guild is None or channel.guild.id != guild.id:
+            await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
+            return
+        if not image.content_type or not image.content_type.startswith("image/"):
+            await send_embed(interaction, self.bot, "Прикрепи файл изображения.")
+            return
+        if len(content) > 2000:
+            await send_embed(interaction, self.bot, "Подпись не должна превышать 2000 символов.")
+            return
+        permissions = channel.permissions_for(guild.me) if guild.me else None
+        if permissions is None or not (
+            permissions.view_channel and permissions.send_messages and permissions.attach_files
+        ):
+            await send_embed(interaction, self.bot, "Боту нужны права просмотра, отправки и прикрепления файлов.")
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            message = await channel.send(
+                content=content.strip() or None, file=await image.to_file(),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.Forbidden:
+            await send_embed(interaction, self.bot, "Discord запретил отправку изображения.")
+            return
+        except discord.HTTPException:
+            log.exception("Could not publish image to channel %s", channel.id)
+            await send_embed(interaction, self.bot, "Не удалось отправить изображение через Discord API.")
+            return
+        await send_embed(interaction, self.bot, f"✅ Изображение опубликовано: {message.jump_url}")
+
+    @game.command(name="panel", description="Создать постоянную панель выбора игровых ролей")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_roles)
+    async def create_game_role_panel(
         self,
         interaction: discord.Interaction,
         channel: discord.TextChannel,
@@ -76,32 +220,25 @@ class RolesCommandsCog(commands.Cog):
         if guild is None or channel.guild.id != guild.id:
             await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
             return
-        title, description = title.strip(), description.strip()
-        if not title or len(title) > 256 or len(description) > 4000:
-            await send_embed(interaction, self.bot, "Заголовок: 1–256 символов, описание: до 4000.")
+        if not title.strip() or len(title) > 256 or len(description) > 4096:
+            await send_embed(interaction, self.bot, "Заголовок: 1–256 символов, описание: до 4096.")
             return
-        await interaction.response.defer(ephemeral=True)
-        embed = create_embed(title=title, description=description, guild=guild, bot=self.bot)
-        message = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        embed = create_embed(
+            title=title.strip(), description=description.strip(), guild=guild, bot=self.bot
+        )
         try:
+            message = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             async with get_session() as session:
-                session.add(
-                    GameRolePanel(
-                        guild_id=guild.id,
-                        channel_id=channel.id,
-                        message_id=message.id,
-                        roles_json="[]",
-                    )
-                )
+                session.add(GameRolePanel(
+                    guild_id=guild.id, channel_id=channel.id, message_id=message.id, roles_json="[]"
+                ))
                 await session.commit()
         except Exception:
-            await message.delete()
-            raise
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Embed опубликован: {message.jump_url}\nMessage ID: `{message.id}`",
-        )
+            log.exception("Could not create persistent game-role panel")
+            await send_embed(interaction, self.bot, "Не удалось создать панель ролей. Проверь права и БД.")
+            return
+        await send_embed(interaction, self.bot, f"Панель ролей создана: {message.jump_url}")
 
     @game.command(
         name="add",
@@ -313,80 +450,61 @@ class RolesCommandsCog(commands.Cog):
         await send_embed(interaction, self.bot, "Автоматическая роль отключена.")
 
     async def give_role(
+        self, interaction: discord.Interaction, member: discord.Member, role: discord.Role
+    ) -> None:
+        await self.give_roles(interaction, member, [role])
+
+    async def give_roles(
         self,
         interaction: discord.Interaction,
         member: discord.Member,
-        role: discord.Role,
+        roles: list[discord.Role],
     ) -> None:
-        if (
-            interaction.guild is None
-            or member.guild.id != interaction.guild.id
-            or role.guild.id != interaction.guild.id
-        ):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Укажите участника и роль этого сервера.",
-            )
-            return
         guild = interaction.guild
-        bot_member = guild.me if guild else None
+        if guild is None or member.guild.id != guild.id or not roles:
+            await send_embed(interaction, self.bot, "Укажите участника и хотя бы одну роль этого сервера.")
+            return
+        if any(role.guild.id != guild.id for role in roles) or len({role.id for role in roles}) != len(roles):
+            await send_embed(interaction, self.bot, "Роли должны принадлежать этому серверу и не повторяться.")
+            return
+        bot_member = guild.me
         actor = interaction.user if isinstance(interaction.user, discord.Member) else None
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Боту нужно право Manage Roles.",
-            )
-            return
-        if role.is_default() or role.managed or role >= bot_member.top_role:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Бот не может управлять этой ролью из-за её типа или иерархии.",
-            )
-            return
-        if (
-            actor is not None
-            and guild is not None
-            and actor.id != guild.owner_id
-            and role >= actor.top_role
-        ):
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Вы не можете выдавать роль, которая выше или равна вашей.",
-            )
+            await send_embed(interaction, self.bot, "❌ Боту нужно право Manage Roles.")
             return
         if member.id == (self.bot.user.id if self.bot.user else None):
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Нельзя назначить роль самому боту.",
-            )
+            await send_embed(interaction, self.bot, "❌ Нельзя назначить роль самому боту.")
             return
-        try:
-            await member.add_roles(role, reason=f"Выдано {interaction.user}")
-        except discord.Forbidden:
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Недостаточно прав.",
-            )
-            return
-        except discord.HTTPException:
-            log.exception("Could not assign role %s to member %s", role.id, member.id)
-            await send_embed(
-                interaction,
-                self.bot,
-                "❌ Discord не принял изменение роли.",
-            )
-            return
-        await send_embed(
-            interaction,
-            self.bot,
-            f"✅ Роль {role.mention} выдана {member.mention}.",
-        )
+        granted: list[str] = []
+        unchanged: list[str] = []
+        failed: list[str] = []
+        for role in roles:
+            if role.is_default() or role.managed or role >= bot_member.top_role:
+                failed.append(f"{role.mention} — выше роли бота или недоступна")
+                continue
+            if actor is not None and actor.id != guild.owner_id and role >= actor.top_role:
+                failed.append(f"{role.mention} — выше вашей роли")
+                continue
+            if role in member.roles:
+                unchanged.append(role.mention)
+                continue
+            try:
+                await member.add_roles(role, reason=f"Выдано {interaction.user}")
+                granted.append(role.mention)
+            except discord.Forbidden:
+                failed.append(f"{role.mention} — недостаточно прав")
+            except discord.HTTPException:
+                log.exception("Could not assign role %s to member %s", role.id, member.id)
+                failed.append(f"{role.mention} — ошибка Discord API")
+        parts: list[str] = []
+        if granted:
+            parts.append("**Выданы:** " + ", ".join(granted))
+        if unchanged:
+            parts.append("**Уже были:** " + ", ".join(unchanged))
+        if failed:
+            parts.append("**Не удалось выдать:** " + "; ".join(failed))
+        await send_embed(interaction, self.bot, "\n".join(parts) or "Изменения не выполнены.")
+
 
 
 async def setup(bot: commands.Bot) -> None:

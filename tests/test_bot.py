@@ -73,8 +73,8 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
     }
     assert set(role_groups) == {"game"}
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
-    assert {command.name for command in create.commands} == {"embed"}
-    assert {command.name for command in role_groups["game"].commands} == {"add", "remove"}
+    assert {command.name for command in create.commands} == {"embed", "image"}
+    assert {command.name for command in role_groups["game"].commands} == {"add", "remove", "panel"}
     assert {command.name for command in owner.commands} == {
         "ping",
         "status",

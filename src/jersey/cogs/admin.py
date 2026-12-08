@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any, cast
 
 import discord
@@ -12,17 +13,29 @@ from jersey.models import GuildChannelConfig, GuildJoinRole, GuildVoiceConfig
 from jersey.permissions import can_manage_roles, can_manage_voice, is_guild_admin
 from jersey.utils.embeds import create_embed, send_embed
 
+log = logging.getLogger(__name__)
+
+
+def _selected_component_ids(data: object) -> list[int]:
+    if not isinstance(data, dict):
+        return []
+    values = data.get("values", [])
+    if not isinstance(values, list):
+        return []
+    result: list[int] = []
+    for value in values:
+        try:
+            item = int(value)
+        except (TypeError, ValueError):
+            continue
+        if item > 0 and item not in result:
+            result.append(item)
+    return result
+
 
 def _selected_component_id(data: object) -> int | None:
-    if not isinstance(data, dict):
-        return None
-    values = data.get("values", [])
-    if not isinstance(values, list) or not values:
-        return None
-    try:
-        return int(values[0])
-    except (TypeError, ValueError):
-        return None
+    values = _selected_component_ids(data)
+    return values[0] if values else None
 
 
 class AdminPanelView(discord.ui.View):
@@ -54,6 +67,7 @@ class AdminPanelView(discord.ui.View):
         self.role_action = ""
         self.selected_member: discord.Member | None = None
         self.selected_role: discord.Role | None = None
+        self.selected_roles: list[discord.Role] = []
         self.default_limit = 0
         self.voice_category_id: int | None = None
         self.panel_message: discord.Message | None = None
@@ -139,7 +153,7 @@ class AdminPanelView(discord.ui.View):
                 role_select = discord.ui.RoleSelect(
                     placeholder="Выбрать роль",
                     min_values=1,
-                    max_values=1,
+                    max_values=25 if self.role_action == "give" else 1,
                     row=2,
                 )
                 role_select.callback = self._role_selected
@@ -297,6 +311,7 @@ class AdminPanelView(discord.ui.View):
         self.role_action = ""
         self.selected_member = None
         self.selected_role = None
+        self.selected_roles = []
         if self.section == "voice" and not can_manage_voice(interaction):
             self.section = "home"
             await send_embed(
@@ -399,6 +414,7 @@ class AdminPanelView(discord.ui.View):
         self.role_action = str(values[0]) if values else ""
         self.selected_member = None
         self.selected_role = None
+        self.selected_roles = []
         if self.role_action == "join_remove":
             cog = cast(Any, self.bot.get_cog("RolesCommandsCog"))
             if cog is None:
@@ -410,23 +426,22 @@ class AdminPanelView(discord.ui.View):
         await self._refresh(interaction)
 
     async def _role_selected(self, interaction: discord.Interaction) -> None:
-        role_id = _selected_component_id(interaction.data)
-        if role_id is None:
-            await send_embed(interaction, self.bot, "Выбери роль.")
+        guild = interaction.guild
+        role_ids = _selected_component_ids(interaction.data)
+        selected = [guild.get_role(role_id) for role_id in role_ids] if guild else []
+        roles = [role for role in selected if role is not None]
+        if not roles or len(roles) != len(role_ids):
+            await send_embed(interaction, self.bot, "Не удалось найти все выбранные роли.")
             return
-        role = interaction.guild.get_role(role_id) if interaction.guild else None
-        if role is None:
-            await send_embed(interaction, self.bot, "Роль не найдена на этом сервере.")
-            return
-        self.selected_role = role
         if self.role_action == "join_set":
             cog = cast(Any, self.bot.get_cog("RolesCommandsCog"))
             if cog is None:
                 await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
                 return
-            await cog.set_join_role(interaction, role)
+            await cog.set_join_role(interaction, roles[0])
             await self._sync_panel()
             return
+        self.selected_roles = roles
         if self.selected_member is not None:
             await self._apply_give(interaction)
         else:
@@ -443,19 +458,19 @@ class AdminPanelView(discord.ui.View):
             await send_embed(interaction, self.bot, "Участник не найден на этом сервере.")
             return
         self.selected_member = member
-        if self.selected_role is not None:
+        if self.selected_roles:
             await self._apply_give(interaction)
         else:
             await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
     async def _apply_give(self, interaction: discord.Interaction) -> None:
-        if self.selected_member is None or self.selected_role is None:
+        if self.selected_member is None or not self.selected_roles:
             return
         cog = cast(Any, self.bot.get_cog("RolesCommandsCog"))
         if cog is None:
             await send_embed(interaction, self.bot, "Модуль ролей сейчас недоступен.")
             return
-        await cog.give_role(interaction, self.selected_member, self.selected_role)
+        await cog.give_roles(interaction, self.selected_member, self.selected_roles)
         await self._sync_panel()
 
 
@@ -539,24 +554,69 @@ class AdminCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    @app_commands.command(name="admin", description="Панель настроек сервера")
+    admin = app_commands.Group(name="admin", description="Административные настройки сервера")
+
+    @admin.command(name="panel", description="Открыть панель настроек сервера")
     @app_commands.guild_only()
     async def admin_panel(self, interaction: discord.Interaction) -> None:
         if not is_guild_admin(interaction):
-            await send_embed(
-                interaction,
-                self.bot,
-                "Панель доступна владельцу сервера и администраторам.",
-            )
+            await send_embed(interaction, self.bot, "Панель доступна владельцу сервера и администраторам.")
             return
         view = AdminPanelView(self.bot, interaction.user.id, interaction.guild_id or 0)
         channels, voice, join_role = await view._load_state()
         await interaction.response.send_message(
-            embed=view.build_embed(channels, voice, join_role),
-            view=view,
-            ephemeral=True,
+            embed=view.build_embed(channels, voice, join_role), view=view, ephemeral=True
         )
         view.panel_message = await interaction.original_response()
+
+    @admin.command(name="clear", description="Удалить последние сообщения в канале")
+    @app_commands.guild_only()
+    @app_commands.describe(
+        amount="Количество сообщений для проверки (1–100)",
+        channel="Канал; по умолчанию текущий",
+    )
+    async def clear_messages(
+        self,
+        interaction: discord.Interaction,
+        amount: app_commands.Range[int, 1, 100],
+        channel: discord.TextChannel | None = None,
+    ) -> None:
+        guild = interaction.guild
+        actor = interaction.user
+        target = channel or interaction.channel
+        if guild is None or not isinstance(actor, discord.Member):
+            await send_embed(interaction, self.bot, "Команда доступна только на сервере.")
+            return
+        if not isinstance(target, discord.TextChannel) or target.guild.id != guild.id:
+            await send_embed(interaction, self.bot, "Выбери текстовый канал этого сервера.")
+            return
+        if not target.permissions_for(actor).manage_messages:
+            await send_embed(interaction, self.bot, "Нужно право «Управление сообщениями» в канале.")
+            return
+        bot_member = guild.me
+        if bot_member is None:
+            await send_embed(interaction, self.bot, "Не удалось проверить права бота.")
+            return
+        permissions = target.permissions_for(bot_member)
+        if not (permissions.view_channel and permissions.read_message_history and permissions.manage_messages):
+            await send_embed(interaction, self.bot, "Боту нужны права просмотра, истории сообщений и управления сообщениями.")
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            deleted = await target.purge(
+                limit=amount, bulk=True, reason=f"/admin clear by {actor.id}"
+            )
+        except discord.Forbidden:
+            await send_embed(interaction, self.bot, "Discord запретил удаление. Проверь права бота.")
+            return
+        except discord.HTTPException:
+            log.exception("Discord API failed while clearing channel %s", target.id)
+            await send_embed(interaction, self.bot, "Discord API не выполнил очистку. Попробуй позже.")
+            return
+        await send_embed(
+            interaction, self.bot,
+            f"Удалено сообщений: **{len(deleted)}** из проверенных **{amount}**.",
+        )
 
 
 async def setup(bot: commands.Bot) -> None:

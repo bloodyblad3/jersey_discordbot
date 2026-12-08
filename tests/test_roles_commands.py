@@ -9,9 +9,9 @@ import jersey.cogs.commands.roles as roles
 
 def test_role_panel_create_is_generic_embed_without_reaction_mode() -> None:
     assert not hasattr(roles.RolesCommandsCog, "reaction")
-    source = inspect.getsource(roles.RolesCommandsCog.create_role_panel.callback)
+    source = inspect.getsource(roles.RolesCommandsCog.create_embed_message.callback)
     assert "panel_type" not in source
-    assert "GameRolePanel" in source
+    assert "GameRolePanel" not in source
     assert "ReactionRoleMessage" not in source
 
 
@@ -25,7 +25,7 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
         if command.name == "create"
     )
     assert isinstance(create_group, discord.app_commands.Group)
-    assert {command.name for command in create_group.commands} == {"embed"}
+    assert {command.name for command in create_group.commands} == {"embed", "image"}
     group = next(
         command
         for command in roles.RolesCommandsCog.__cog_app_commands__
@@ -33,3 +33,41 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
     )
     assert isinstance(group, discord.app_commands.Group)
     assert {command.name for command in group.commands} == {"game"}
+
+
+def test_game_role_panel_has_a_separate_persistent_creation_command() -> None:
+    group = next(
+        command for command in roles.RolesCommandsCog.__cog_app_commands__ if command.name == "roles"
+    )
+    game = next(command for command in group.commands if command.name == "game")
+    panel = next(command for command in game.commands if command.name == "panel")
+    source = inspect.getsource(panel.callback)
+    assert "GameRolePanel" in source
+    assert "message_id=message.id" in source
+
+
+def test_regular_embed_publication_does_not_use_database_or_message_id() -> None:
+    create = next(
+        command for command in roles.RolesCommandsCog.__cog_app_commands__ if command.name == "create"
+    )
+    embed = next(command for command in create.commands if command.name == "embed")
+    source = inspect.getsource(embed.callback)
+    assert "get_session" not in source
+    assert "GameRolePanel" not in source
+    assert "message.id" not in source
+
+
+def test_multiple_role_assignment_checks_hierarchy_and_reports_partial_results() -> None:
+    source = inspect.getsource(roles.RolesCommandsCog.give_roles)
+    assert "role >= bot_member.top_role" in source
+    assert "role >= actor.top_role" in source
+    assert "discord.Forbidden" in source
+    assert "discord.HTTPException" in source
+    assert "**Не удалось выдать:**" in source
+
+
+def test_image_publication_is_attachment_based_and_database_independent() -> None:
+    source = inspect.getsource(roles.RolesCommandsCog.create_image)
+    assert "discord.Attachment" in source
+    assert "attach_files" in source
+    assert "get_session" not in source

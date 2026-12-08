@@ -25,27 +25,21 @@ def test_selected_component_ids_preserve_multiple_unique_role_ids() -> None:
     assert _selected_component_ids({"values": ["12", "34", "12", "bad", "-1"]}) == [12, 34]
 
 
-def test_admin_is_a_group_with_panel_and_clear_subcommands() -> None:
-    group = next(command for command in AdminCog.__cog_app_commands__ if command.name == "admin")
-    assert isinstance(group, discord.app_commands.Group)
-    assert {command.name for command in group.commands} == {"panel", "clear"}
-    clear = next(command for command in group.commands if command.name == "clear")
-    assert isinstance(clear, discord.app_commands.Command)
-    assert clear.guild_only
+def test_admin_is_a_single_guild_slash_command() -> None:
+    command = next(command for command in AdminCog.__cog_app_commands__ if command.name == "admin")
+    assert isinstance(command, discord.app_commands.Command)
+    assert command.guild_only
 
 
-def test_clear_checks_permissions_and_uses_discord_purge_limits() -> None:
+def test_message_cleanup_is_part_of_the_admin_panel() -> None:
     import inspect
 
-    from jersey.cogs.admin import AdminCog
+    from jersey.cogs.admin import AdminPanelView, ClearMessagesModal
 
-    group = next(command for command in AdminCog.__cog_app_commands__ if command.name == "admin")
-    assert isinstance(group, discord.app_commands.Group)
-    clear = next(command for command in group.commands if command.name == "clear")
-    assert isinstance(clear, discord.app_commands.Command)
-    source = inspect.getsource(clear.callback)
-    assert "app_commands.Range[int, 1, 100]" in source
+    assert "clear" in AdminPanelView.SECTIONS
+    source = inspect.getsource(ClearMessagesModal.on_submit)
     assert "manage_messages" in source
     assert "read_message_history" in source
     assert "purge(" in source
     assert "bulk=True" in source
+    assert "1 <= amount <= 100" in source

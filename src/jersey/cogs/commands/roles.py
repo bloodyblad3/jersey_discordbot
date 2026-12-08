@@ -492,9 +492,15 @@ class RolesCommandsCog(commands.Cog):
                 return
             except discord.HTTPException:
                 log.exception("Could not fetch message %s for role panel registration", message_id)
-                await send_embed(interaction, self.bot, "Не удалось получить сообщение через Discord API.")
+                await send_embed(
+                    interaction, self.bot, "Не удалось получить сообщение через Discord API."
+                )
                 return
-            if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
+            if (
+                self.bot.user is None
+                or message.author.id != self.bot.user.id
+                or len(message.embeds) != 1
+            ):
                 await send_embed(
                     interaction,
                     self.bot,
@@ -510,7 +516,9 @@ class RolesCommandsCog(commands.Cog):
             roles: list[dict[str, str | int]] = []
         else:
             if panel.channel_id != channel.id:
-                await send_embed(interaction, self.bot, "Message ID не принадлежит выбранному каналу.")
+                await send_embed(
+                    interaction, self.bot, "Message ID не принадлежит выбранному каналу."
+                )
                 return
             roles = _role_options(panel.roles_json)
         if any(int(item["id"]) == role.id for item in roles):

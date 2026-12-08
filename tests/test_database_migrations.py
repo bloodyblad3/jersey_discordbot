@@ -325,6 +325,7 @@ def test_unknown_legacy_index_is_not_accepted_as_initial_schema() -> None:
     finally:
         engine.dispose()
 
+
 def test_full_migration_chain_can_downgrade_and_upgrade_again() -> None:
     engine = create_engine("sqlite://")
     try:

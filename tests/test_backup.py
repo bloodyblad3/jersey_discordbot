@@ -122,3 +122,17 @@ def test_backup_failure_does_not_prune_existing_backups(tmp_path, monkeypatch) -
     with pytest.raises(sqlite3.DatabaseError):
         backup_database(source, directory, retention_days=1)
     assert old_backup.exists()
+
+
+def test_backup_set_refuses_to_create_a_missing_database(tmp_path) -> None:
+    main = tmp_path / "data" / "jersey.db"
+    reddit = tmp_path / "data" / "reddit_state.sqlite3"
+    directory = tmp_path / "backups"
+    create_database(main, "main database")
+
+    with pytest.raises(FileNotFoundError, match="reddit_state.sqlite3"):
+        backup_databases(main, reddit, directory)
+
+    assert main.is_file()
+    assert not reddit.exists()
+    assert not directory.exists()

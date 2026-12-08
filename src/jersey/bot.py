@@ -12,6 +12,7 @@ from jersey.backup import _database_path, backup_databases
 from jersey.config import settings
 from jersey.database import close_db, get_session, init_db
 from jersey.models import RedditFeed
+from jersey.parsers.reddit.state import RedditStateStore
 from jersey.utils.embeds import send_embed
 from jersey.utils.subreddit import normalize_subreddit
 
@@ -54,7 +55,8 @@ class JerseyBot(commands.Bot):
     async def setup_hook(self) -> None:
         log.info("[04] Инициализация базы данных")
         await init_db()
-        log.info("[05] База данных готова")
+        await asyncio.to_thread(RedditStateStore, settings.reddit_state_db)
+        log.info("[05] Основная БД и состояние Reddit готовы")
         log.info("[06] Загрузка Reddit-лент из конфигурации")
         await self._seed_configured_feeds()
         log.info("[07] Загрузка расширений и команд")

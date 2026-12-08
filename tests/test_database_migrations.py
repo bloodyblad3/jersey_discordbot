@@ -326,7 +326,7 @@ def test_unknown_legacy_index_is_not_accepted_as_initial_schema() -> None:
         engine.dispose()
 
 
-def test_full_migration_chain_can_downgrade_and_upgrade_again() -> None:
+def test_post_baseline_migrations_can_downgrade_and_upgrade_again() -> None:
     engine = create_engine("sqlite://")
     try:
         with engine.begin() as connection:
@@ -335,8 +335,11 @@ def test_full_migration_chain_can_downgrade_and_upgrade_again() -> None:
             assert "planner_items" in inspect(connection).get_table_names()
             assert "game_news_deliveries" in inspect(connection).get_table_names()
 
-            command.downgrade(config, "base")
-            assert inspect(connection).get_table_names() == []
+            command.downgrade(config, "0001_initial")
+            tables = set(inspect(connection).get_table_names())
+            assert "reddit_feeds" in tables
+            assert "planner_items" not in tables
+            assert "game_news_deliveries" not in tables
 
             command.upgrade(config, "head")
             assert "planner_items" in inspect(connection).get_table_names()

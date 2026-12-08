@@ -48,11 +48,9 @@ def _database_size_estimate(path: Path) -> int:
     return page_count * page_size
 
 
-def _ensure_database(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        with closing(sqlite3.connect(path)) as connection:
-            connection.execute("PRAGMA journal_mode=WAL")
+def _require_database(path: Path) -> None:
+    if not path.is_file():
+        raise FileNotFoundError(f"SQLite database does not exist: {path}")
 
 
 def backup_databases(
@@ -71,7 +69,7 @@ def backup_databases(
         "reddit_state.sqlite3": reddit_database.expanduser().resolve(),
     }
     for source in sources.values():
-        _ensure_database(source)
+        _require_database(source)
     estimated_size = sum(_database_size_estimate(source) for source in sources.values())
     if estimated_size > max_size_bytes:
         raise OSError(

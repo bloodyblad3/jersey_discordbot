@@ -17,6 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from jersey.database import get_session
 from jersey.models import GuildChannelConfig, PlannerItem, Reminder
 from jersey.permissions import is_guild_admin
+from jersey.services.tasks import cancel_loop
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
@@ -1123,8 +1124,8 @@ class RemindersCog(commands.Cog):
         self.dispatch_due_planner_items.start()
 
     async def cog_unload(self) -> None:
-        self.dispatch_due_reminders.cancel()
-        self.dispatch_due_planner_items.cancel()
+        await cancel_loop(self.dispatch_due_reminders)
+        await cancel_loop(self.dispatch_due_planner_items)
 
     @app_commands.command(name="remind", description="Открыть планировщик напоминаний")
     @app_commands.guild_only()

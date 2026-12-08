@@ -16,6 +16,7 @@ from sqlmodel import select
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom, VoicePreferences
 from jersey.permissions import can_manage_voice
+from jersey.services.tasks import cancel_loop
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_bool_map
 
@@ -916,7 +917,7 @@ class TemporaryVoiceCog(commands.Cog):
         self.cleanup_rooms.start()
 
     async def cog_unload(self) -> None:
-        self.cleanup_rooms.cancel()
+        await cancel_loop(self.cleanup_rooms)
 
     @voice.command(name="panel", description="Открыть панель своей временной комнаты")
     @app_commands.guild_only()

@@ -15,6 +15,7 @@ from sqlmodel import col, select, update
 from jersey.database import get_session
 from jersey.models import GuildChannelConfig, Poll, PollVote
 from jersey.permissions import is_guild_admin
+from jersey.services.tasks import cancel_loop
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_int_list, load_json_string_list
 
@@ -755,7 +756,7 @@ class PollsCog(commands.Cog):
         self.expire_due_polls.start()
 
     async def cog_unload(self) -> None:
-        self.expire_due_polls.cancel()
+        await cancel_loop(self.expire_due_polls)
 
     async def publish_poll(
         self,

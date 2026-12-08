@@ -154,14 +154,21 @@ def backup_database(
     directory: Path,
     *,
     retention_days: int = 14,
+    max_size_bytes: int = 64 * 1024 * 1024,
 ) -> Path:
     """Create and verify a consistent SQLite backup before pruning old copies."""
     source = source.expanduser().resolve()
     directory = directory.expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(f"SQLite database does not exist: {source}")
-    if retention_days < 1:
-        raise ValueError("retention_days must be at least 1")
+    if retention_days < 1 or max_size_bytes < 1:
+        raise ValueError("Backup retention days and size limit must be positive")
+    estimated_size = _database_size_estimate(source)
+    if estimated_size > max_size_bytes:
+        raise OSError(
+            f"Estimated backup size ({estimated_size} bytes) exceeds the "
+            f"configured backup limit ({max_size_bytes} bytes)."
+        )
 
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
@@ -178,18 +185,34 @@ def backup_database(
     destination = directory / f"jersey-{timestamp}.sqlite3"
     try:
         _copy_database(source, temporary)
+        snapshot_size = temporary.stat().st_size
+        if snapshot_size > max_size_bytes:
+            raise OSError(
+                f"New backup ({snapshot_size} bytes) exceeds the configured "
+                f"backup limit ({max_size_bytes} bytes)."
+            )
         os.replace(temporary, destination)
         os.chmod(destination, 0o600)
     finally:
         temporary.unlink(missing_ok=True)
 
     cutoff = datetime.now(UTC) - timedelta(days=retention_days)
-    for old_backup in directory.glob("jersey-*.sqlite3"):
-        if old_backup == destination:
-            continue
+    backups = sorted(
+        directory.glob("jersey-*.sqlite3"),
+        key=lambda item: item.stat().st_mtime,
+        reverse=True,
+    )
+    retained_size = 0
+    for old_backup in backups:
         try:
+            size = old_backup.stat().st_size
+            if old_backup == destination:
+                retained_size += size
+                continue
             modified = datetime.fromtimestamp(old_backup.stat().st_mtime, UTC)
-            if modified < cutoff:
+            if modified >= cutoff and retained_size + size <= max_size_bytes:
+                retained_size += size
+            else:
                 old_backup.unlink()
         except OSError:
             continue
@@ -201,6 +224,7 @@ def restore_database(
     target: Path,
     *,
     pre_restore_directory: Path,
+    pre_restore_max_size_bytes: int = 64 * 1024 * 1024,
 ) -> Path | None:
     """Restore a verified SQLite backup atomically; preserve the pre-restore database."""
     backup = backup.expanduser().resolve()
@@ -216,7 +240,11 @@ def restore_database(
     target.parent.mkdir(parents=True, exist_ok=True)
     pre_restore = None
     if target.exists():
-        pre_restore = backup_database(target, pre_restore_directory)
+        pre_restore = backup_database(
+            target,
+            pre_restore_directory,
+            max_size_bytes=pre_restore_max_size_bytes,
+        )
 
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{target.name}.restore-", suffix=".tmp", dir=target.parent
@@ -248,6 +276,7 @@ def main() -> None:
     backup_parser.add_argument("--source", type=Path, default=_database_path(settings.database_url))
     backup_parser.add_argument("--directory", type=Path, default=Path("./backups"))
     backup_parser.add_argument("--retention-days", type=int, default=14)
+    backup_parser.add_argument("--max-size-mb", type=int, default=settings.backup_max_size_mb)
 
     all_parser = subparsers.add_parser("backup-all")
     all_parser.add_argument("--directory", type=Path, default=settings.backup_directory)
@@ -268,7 +297,14 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.action == "backup":
-        print(backup_database(args.source, args.directory, retention_days=args.retention_days))
+        print(
+            backup_database(
+                args.source,
+                args.directory,
+                retention_days=args.retention_days,
+                max_size_bytes=args.max_size_mb * 1024 * 1024,
+            )
+        )
         return
     if args.action == "backup-all":
         result = backup_databases(
@@ -286,6 +322,7 @@ def main() -> None:
         args.backup,
         args.target,
         pre_restore_directory=args.pre_restore_directory,
+        pre_restore_max_size_bytes=settings.backup_max_size_mb * 1024 * 1024,
     )
     if pre_restore:
         print(f"Pre-restore backup: {pre_restore}")

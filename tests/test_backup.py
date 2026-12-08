@@ -136,3 +136,16 @@ def test_backup_set_refuses_to_create_a_missing_database(tmp_path) -> None:
     assert main.is_file()
     assert not reddit.exists()
     assert not directory.exists()
+
+
+def test_single_backup_enforces_size_limit_and_preserves_existing_backup(tmp_path) -> None:
+    source = tmp_path / "source.sqlite3"
+    create_database(source, "safe data")
+    directory = tmp_path / "backups"
+    existing = backup_database(source, directory)
+
+    with pytest.raises(OSError, match="exceeds the configured backup limit"):
+        backup_database(source, directory, max_size_bytes=1)
+
+    assert existing.exists()
+    assert len(list(directory.glob("jersey-*.sqlite3"))) == 1

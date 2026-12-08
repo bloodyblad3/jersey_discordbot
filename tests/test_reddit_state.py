@@ -207,7 +207,6 @@ def test_cleanup_removes_only_expired_terminal_queue_items(tmp_path) -> None:
     assert remaining == {"pending-new"}
 
 
-
 def test_pending_queue_count_includes_leases_and_scopes_feed_keys(tmp_path) -> None:
     store = RedditStateStore(tmp_path / "reddit.sqlite3")
     assert store.enqueue("42:example", post("one"))

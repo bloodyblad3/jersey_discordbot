@@ -271,9 +271,7 @@ async def test_queue_threshold_pauses_rss_fetch_and_drains_existing_posts(
     fetch_mock = AsyncMock()
     monkeypatch.setattr(client, "fetch_feed", fetch_mock)
 
-    posts = await client.fetch_reddit_posts(
-        [FEED], "test-key", store, max_pending_queue_items=1
-    )
+    posts = await client.fetch_reddit_posts([FEED], "test-key", store, max_pending_queue_items=1)
 
     assert [post["post_id"] for post in posts] == ["queued-post"]
     fetch_mock.assert_not_awaited()
@@ -281,7 +279,9 @@ async def test_queue_threshold_pauses_rss_fetch_and_drains_existing_posts(
 
 
 @pytest.mark.asyncio
-async def test_queued_posts_are_delivered_without_redlisten_credentials(tmp_path, monkeypatch) -> None:
+async def test_queued_posts_are_delivered_without_redlisten_credentials(
+    tmp_path, monkeypatch
+) -> None:
     store = RedditStateStore(tmp_path / "queue-without-key.sqlite3")
     queued = {
         "post_id": "queued-post",

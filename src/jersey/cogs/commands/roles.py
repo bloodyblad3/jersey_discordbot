@@ -479,6 +479,7 @@ class RolesCommandsCog(commands.Cog):
             return
 
         await interaction.response.defer(ephemeral=True)
+        message: discord.Message | None = None
         panel = await self._get_panel(interaction, message_id)
         if panel is None:
             try:
@@ -525,7 +526,7 @@ class RolesCommandsCog(commands.Cog):
 
         roles.append({"id": role.id, "label": (label.strip() or role.name)[:100]})
         try:
-            if panel.message_id != message.id if "message" in locals() else True:
+            if message is None:
                 message = await channel.fetch_message(panel.message_id)
             view = GameRoleView(self.bot, roles)
             await message.edit(view=view)

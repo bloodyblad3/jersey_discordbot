@@ -738,7 +738,7 @@ class PollsCog(commands.Cog):
         try:
             async with get_session() as session:
                 polls = (
-                    await session.exec(select(Poll).where(Poll.message_id.in_(message_ids)))
+                    await session.exec(select(Poll).where(col(Poll.message_id).in_(message_ids)))
                 ).all()
                 for poll in polls:
                     poll.message_id = None

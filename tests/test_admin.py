@@ -41,7 +41,9 @@ def test_clear_checks_permissions_and_uses_discord_purge_limits() -> None:
     from jersey.cogs.admin import AdminCog
 
     group = next(command for command in AdminCog.__cog_app_commands__ if command.name == "admin")
+    assert isinstance(group, discord.app_commands.Group)
     clear = next(command for command in group.commands if command.name == "clear")
+    assert isinstance(clear, discord.app_commands.Command)
     source = inspect.getsource(clear.callback)
     assert "app_commands.Range[int, 1, 100]" in source
     assert "manage_messages" in source

@@ -41,8 +41,11 @@ def test_game_role_panel_has_a_separate_persistent_creation_command() -> None:
         for command in roles.RolesCommandsCog.__cog_app_commands__
         if command.name == "roles"
     )
+    assert isinstance(group, discord.app_commands.Group)
     game = next(command for command in group.commands if command.name == "game")
+    assert isinstance(game, discord.app_commands.Group)
     panel = next(command for command in game.commands if command.name == "panel")
+    assert isinstance(panel, discord.app_commands.Command)
     source = inspect.getsource(panel.callback)
     assert "GameRolePanel" in source
     assert "message_id=message.id" in source
@@ -54,7 +57,9 @@ def test_regular_embed_publication_does_not_use_database_or_message_id() -> None
         for command in roles.RolesCommandsCog.__cog_app_commands__
         if command.name == "create"
     )
+    assert isinstance(create, discord.app_commands.Group)
     embed = next(command for command in create.commands if command.name == "embed")
+    assert isinstance(embed, discord.app_commands.Command)
     source = inspect.getsource(embed.callback)
     assert "get_session" not in source
     assert "GameRolePanel" not in source
@@ -71,7 +76,7 @@ def test_multiple_role_assignment_checks_hierarchy_and_reports_partial_results()
 
 
 def test_image_publication_is_attachment_based_and_database_independent() -> None:
-    source = inspect.getsource(roles.RolesCommandsCog.create_image)
+    source = inspect.getsource(roles.RolesCommandsCog.create_image.callback)
     assert "discord.Attachment" in source
     assert "attach_files" in source
     assert "get_session" not in source

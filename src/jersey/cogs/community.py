@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 import discord
 from discord.ext import commands
-from sqlmodel import select
+from sqlmodel import col, select
 
 from jersey.database import get_session
 from jersey.models import GameRolePanel, GuildJoinRole
@@ -224,7 +224,7 @@ class CommunityCog(commands.Cog):
             async with get_session() as session:
                 panels = (
                     await session.exec(
-                        select(GameRolePanel).where(GameRolePanel.message_id.in_(message_ids))
+                        select(GameRolePanel).where(col(GameRolePanel.message_id).in_(message_ids))
                     )
                 ).all()
                 for panel in panels:

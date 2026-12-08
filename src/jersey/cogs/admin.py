@@ -56,6 +56,10 @@ class AdminPanelView(discord.ui.View):
             "🎭 Roles",
             "Автоматическая роль новых участников и ручная выдача ролей.",
         ),
+        "clear": (
+            "🧹 Очистка сообщений",
+            "Удаление последних сообщений в выбранном текстовом канале.",
+        ),
     }
 
     def __init__(self, bot: commands.Bot, owner_id: int, guild_id: int) -> None:
@@ -70,6 +74,7 @@ class AdminPanelView(discord.ui.View):
         self.selected_roles: list[discord.Role] = []
         self.default_limit = 0
         self.voice_category_id: int | None = None
+        self.clear_channel_id: int | None = None
         self.panel_message: discord.Message | None = None
         self._build_items()
 
@@ -112,6 +117,25 @@ class AdminPanelView(discord.ui.View):
             )
             clear.callback = self._clear_channel
             self.add_item(clear)
+
+        elif self.section == "clear":
+            channel_select = discord.ui.ChannelSelect(
+                channel_types=[discord.ChannelType.text],
+                placeholder="Канал для очистки сообщений",
+                min_values=1,
+                max_values=1,
+                row=1,
+            )
+            channel_select.callback = self._clear_channel_selected
+            self.add_item(channel_select)
+            clear_button = discord.ui.Button(
+                label="Настроить количество и очистить",
+                style=discord.ButtonStyle.danger,
+                row=2,
+                disabled=self.clear_channel_id is None,
+            )
+            clear_button.callback = self._open_clear_modal
+            self.add_item(clear_button)
 
         elif self.section == "voice":
             category_select = discord.ui.ChannelSelect(
@@ -263,6 +287,13 @@ class AdminPanelView(discord.ui.View):
                     )
                 current_channel = f"<#{channel_id}>" if channel_id else "не настроен"
                 description += f"\n\n**Текущий канал:** {current_channel}"
+            elif self.section == "clear":
+                channel = (
+                    f"<#{self.clear_channel_id}>"
+                    if self.clear_channel_id is not None
+                    else "не выбран"
+                )
+                description += f"\n\n**Канал:** {channel}\nВыбери канал, затем укажи количество сообщений."
             elif self.section == "voice":
                 current_category = (
                     f"<#{self.voice_category_id}>"
@@ -375,6 +406,22 @@ class AdminPanelView(discord.ui.View):
                 session.add(config)
                 await session.commit()
         await interaction.response.edit_message(embed=self.build_embed(config), view=self)
+
+    async def _clear_channel_selected(self, interaction: discord.Interaction) -> None:
+        channel_id = _selected_component_id(interaction.data)
+        guild = interaction.guild
+        channel = guild.get_channel(channel_id) if guild and channel_id else None
+        if not isinstance(channel, discord.TextChannel):
+            await send_embed(interaction, self.bot, "Выбери текстовый канал этого сервера.")
+            return
+        self.clear_channel_id = channel.id
+        await self._refresh(interaction)
+
+    async def _open_clear_modal(self, interaction: discord.Interaction) -> None:
+        if self.clear_channel_id is None:
+            await send_embed(interaction, self.bot, "Сначала выбери канал для очистки.")
+            return
+        await interaction.response.send_modal(ClearMessagesModal(self))
 
     async def _open_voice_limit_modal(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(VoiceLimitModal(self))
@@ -554,11 +601,9 @@ class AdminCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    admin = app_commands.Group(name="admin", description="Административные настройки сервера")
-
-    @admin.command(name="panel", description="Открыть панель настроек сервера")
+    @app_commands.command(name="admin", description="Открыть административную панель сервера")
     @app_commands.guild_only()
-    async def admin_panel(self, interaction: discord.Interaction) -> None:
+    async def admin(self, interaction: discord.Interaction) -> None:
         if not is_guild_admin(interaction):
             await send_embed(
                 interaction, self.bot, "Панель доступна владельцу сервера и администраторам."
@@ -571,45 +616,56 @@ class AdminCog(commands.Cog):
         )
         view.panel_message = await interaction.original_response()
 
-    @admin.command(name="clear", description="Удалить последние сообщения в канале")
-    @app_commands.guild_only()
-    @app_commands.describe(
-        amount="Количество сообщений для проверки (1–100)",
-        channel="Канал; по умолчанию текущий",
+
+class ClearMessagesModal(discord.ui.Modal, title="Очистка сообщений"):
+    amount = discord.ui.TextInput(
+        label="Количество последних сообщений (1–100)",
+        min_length=1,
+        max_length=3,
+        default="20",
     )
-    async def clear_messages(
-        self,
-        interaction: discord.Interaction,
-        amount: app_commands.Range[int, 1, 100],
-        channel: discord.TextChannel | None = None,
-    ) -> None:
+
+    def __init__(self, view: AdminPanelView) -> None:
+        super().__init__()
+        self.admin_view = view
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        view = self.admin_view
         guild = interaction.guild
         actor = interaction.user
-        target = channel or interaction.channel
-        if guild is None or not isinstance(actor, discord.Member):
-            await send_embed(interaction, self.bot, "Команда доступна только на сервере.")
+        if (
+            interaction.user.id != view.owner_id
+            or not is_guild_admin(interaction)
+            or guild is None
+            or not isinstance(actor, discord.Member)
+        ):
+            await send_embed(interaction, view.bot, "У тебя больше нет доступа к очистке.")
             return
-        if not isinstance(target, discord.TextChannel) or target.guild.id != guild.id:
-            await send_embed(interaction, self.bot, "Выбери текстовый канал этого сервера.")
+        try:
+            amount = int(str(self.amount))
+        except ValueError:
+            await send_embed(interaction, view.bot, "Укажи целое число от 1 до 100.")
+            return
+        if not 1 <= amount <= 100:
+            await send_embed(interaction, view.bot, "Укажи целое число от 1 до 100.")
+            return
+        target = guild.get_channel(view.clear_channel_id) if view.clear_channel_id else None
+        if not isinstance(target, discord.TextChannel):
+            await send_embed(interaction, view.bot, "Выбранный канал больше не существует.")
             return
         if not target.permissions_for(actor).manage_messages:
-            await send_embed(
-                interaction, self.bot, "Нужно право «Управление сообщениями» в канале."
-            )
+            await send_embed(interaction, view.bot, "Нужно право «Управление сообщениями» в канале.")
             return
         bot_member = guild.me
-        if bot_member is None:
-            await send_embed(interaction, self.bot, "Не удалось проверить права бота.")
-            return
-        permissions = target.permissions_for(bot_member)
-        if not (
+        permissions = target.permissions_for(bot_member) if bot_member else None
+        if permissions is None or not (
             permissions.view_channel
             and permissions.read_message_history
             and permissions.manage_messages
         ):
             await send_embed(
                 interaction,
-                self.bot,
+                view.bot,
                 "Боту нужны права просмотра, истории сообщений и управления сообщениями.",
             )
             return
@@ -619,19 +675,15 @@ class AdminCog(commands.Cog):
                 limit=amount, bulk=True, reason=f"/admin clear by {actor.id}"
             )
         except discord.Forbidden:
-            await send_embed(
-                interaction, self.bot, "Discord запретил удаление. Проверь права бота."
-            )
+            await send_embed(interaction, view.bot, "Discord запретил удаление. Проверь права бота.")
             return
         except discord.HTTPException:
             log.exception("Discord API failed while clearing channel %s", target.id)
-            await send_embed(
-                interaction, self.bot, "Discord API не выполнил очистку. Попробуй позже."
-            )
+            await send_embed(interaction, view.bot, "Discord API не выполнил очистку. Попробуй позже.")
             return
         await send_embed(
             interaction,
-            self.bot,
+            view.bot,
             f"Удалено сообщений: **{len(deleted)}** из проверенных **{amount}**.",
         )
 

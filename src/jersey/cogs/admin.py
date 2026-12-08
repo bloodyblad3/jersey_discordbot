@@ -162,7 +162,9 @@ class AdminPanelView(discord.ui.View):
             return False
         if self.section == "voice" and not can_manage_voice(interaction):
             await send_embed(
-                interaction, self.bot, "Настройка Voice доступна владельцу сервера и администраторам."
+                interaction,
+                self.bot,
+                "Настройка Voice доступна владельцу сервера и администраторам.",
             )
             return False
         if self.section == "roles" and not can_manage_roles(interaction):
@@ -296,7 +298,9 @@ class AdminPanelView(discord.ui.View):
         if self.section == "voice" and not can_manage_voice(interaction):
             self.section = "home"
             await send_embed(
-                interaction, self.bot, "Настройка Voice доступна владельцу сервера и администраторам."
+                interaction,
+                self.bot,
+                "Настройка Voice доступна владельцу сервера и администраторам.",
             )
             return
         await self._refresh(interaction)
@@ -374,12 +378,12 @@ class AdminPanelView(discord.ui.View):
         if cog is None:
             await send_embed(interaction, self.bot, "Модуль временных комнат сейчас недоступен.")
             return
-        configured = await cog.setup_voice(
-            interaction, category, self.default_limit, respond=False
-        )
+        configured = await cog.setup_voice(interaction, category, self.default_limit, respond=False)
         if not configured:
             await send_embed(
-                interaction, self.bot, "Не удалось сохранить настройки Voice. Проверь права и повтори."
+                interaction,
+                self.bot,
+                "Не удалось сохранить настройки Voice. Проверь права и повтори.",
             )
             return
         channels, voice, join_role = await self._load_state()

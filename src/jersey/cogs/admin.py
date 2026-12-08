@@ -293,7 +293,9 @@ class AdminPanelView(discord.ui.View):
                     if self.clear_channel_id is not None
                     else "не выбран"
                 )
-                description += f"\n\n**Канал:** {channel}\nВыбери канал, затем укажи количество сообщений."
+                description += (
+                    f"\n\n**Канал:** {channel}\nВыбери канал, затем укажи количество сообщений."
+                )
             elif self.section == "voice":
                 current_category = (
                     f"<#{self.voice_category_id}>"
@@ -654,7 +656,9 @@ class ClearMessagesModal(discord.ui.Modal, title="Очистка сообщен�
             await send_embed(interaction, view.bot, "Выбранный канал больше не существует.")
             return
         if not target.permissions_for(actor).manage_messages:
-            await send_embed(interaction, view.bot, "Нужно право «Управление сообщениями» в канале.")
+            await send_embed(
+                interaction, view.bot, "Нужно право «Управление сообщениями» в канале."
+            )
             return
         bot_member = guild.me
         permissions = target.permissions_for(bot_member) if bot_member else None
@@ -675,11 +679,15 @@ class ClearMessagesModal(discord.ui.Modal, title="Очистка сообщен�
                 limit=amount, bulk=True, reason=f"/admin clear by {actor.id}"
             )
         except discord.Forbidden:
-            await send_embed(interaction, view.bot, "Discord запретил удаление. Проверь права бота.")
+            await send_embed(
+                interaction, view.bot, "Discord запретил удаление. Проверь права бота."
+            )
             return
         except discord.HTTPException:
             log.exception("Discord API failed while clearing channel %s", target.id)
-            await send_embed(interaction, view.bot, "Discord API не выполнил очистку. Попробуй позже.")
+            await send_embed(
+                interaction, view.bot, "Discord API не выполнил очистку. Попробуй позже."
+            )
             return
         await send_embed(
             interaction,

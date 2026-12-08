@@ -67,7 +67,10 @@ class RolesCommandsCog(commands.Cog):
         url="Ссылка заголовка",
         color="HEX-цвет, например #5865F2",
         author="Подпись автора",
+        author_url="Ссылка автора",
+        author_icon_url="Иконка автора",
         footer="Текст нижней подписи",
+        footer_icon_url="Иконка нижней подписи",
         image_url="URL основного изображения",
         thumbnail_url="URL миниатюры",
         fields_json="JSON-массив полей Embed",
@@ -83,7 +86,10 @@ class RolesCommandsCog(commands.Cog):
         url: str = "",
         color: str = "#5865F2",
         author: str = "",
+        author_url: str = "",
+        author_icon_url: str = "",
         footer: str = "",
+        footer_icon_url: str = "",
         image_url: str = "",
         thumbnail_url: str = "",
         fields_json: str = "",
@@ -118,9 +124,16 @@ class RolesCommandsCog(commands.Cog):
             timestamp=discord.utils.utcnow() if timestamp else None,
         )
         if author.strip():
-            embed.set_author(name=author.strip()[:256])
+            embed.set_author(
+                name=author.strip()[:256],
+                url=author_url.strip() or None,
+                icon_url=author_icon_url.strip() or None,
+            )
         if footer.strip():
-            embed.set_footer(text=footer.strip()[:2048])
+            embed.set_footer(
+                text=footer.strip()[:2048],
+                icon_url=footer_icon_url.strip() or None,
+            )
         if image_url.strip():
             embed.set_image(url=image_url.strip())
         if thumbnail_url.strip():
@@ -252,7 +265,10 @@ class RolesCommandsCog(commands.Cog):
         url="Новая ссылка заголовка",
         color="Новый HEX-цвет",
         author="Новое имя автора; пустая строка удалит автора",
+        author_url="Новая ссылка автора",
+        author_icon_url="Новая иконка автора",
         footer="Новый футер; пустая строка удалит футер",
+        footer_icon_url="Новая иконка футера",
         image_url="Новый URL изображения; пустая строка удалит изображение",
         thumbnail_url="Новый URL миниатюры; пустая строка удалит миниатюру",
         fields_json="Новый JSON-массив полей, заменяющий текущие",
@@ -268,7 +284,10 @@ class RolesCommandsCog(commands.Cog):
         url: str | None = None,
         color: str | None = None,
         author: str | None = None,
+        author_url: str | None = None,
+        author_icon_url: str | None = None,
         footer: str | None = None,
+        footer_icon_url: str | None = None,
         image_url: str | None = None,
         thumbnail_url: str | None = None,
         fields_json: str | None = None,
@@ -331,22 +350,36 @@ class RolesCommandsCog(commands.Cog):
             if len(normalized) == 3:
                 normalized = "".join(char * 2 for char in normalized)
             embed.color = discord.Color(int(normalized, 16)) if normalized else None
-        if author is not None:
-            if author.strip():
-                old_author = embed.author
+        if author is not None or author_url is not None or author_icon_url is not None:
+            old_author = embed.author
+            author_name = author.strip() if author is not None else getattr(old_author, "name", "")
+            if author_name:
                 embed.set_author(
-                    name=author.strip()[:256],
-                    url=getattr(old_author, "url", None),
-                    icon_url=getattr(old_author, "icon_url", None),
+                    name=author_name[:256],
+                    url=(
+                        author_url.strip() or None
+                        if author_url is not None
+                        else getattr(old_author, "url", None)
+                    ),
+                    icon_url=(
+                        author_icon_url.strip() or None
+                        if author_icon_url is not None
+                        else getattr(old_author, "icon_url", None)
+                    ),
                 )
             else:
                 embed.remove_author()
-        if footer is not None:
-            if footer.strip():
-                old_footer = embed.footer
+        if footer is not None or footer_icon_url is not None:
+            old_footer = embed.footer
+            footer_text = footer.strip() if footer is not None else getattr(old_footer, "text", "")
+            if footer_text:
                 embed.set_footer(
-                    text=footer.strip()[:2048],
-                    icon_url=getattr(old_footer, "icon_url", None),
+                    text=footer_text[:2048],
+                    icon_url=(
+                        footer_icon_url.strip() or None
+                        if footer_icon_url is not None
+                        else getattr(old_footer, "icon_url", None)
+                    ),
                 )
             else:
                 embed.remove_footer()

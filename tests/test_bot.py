@@ -236,7 +236,7 @@ def test_message_delete_listeners_clean_only_their_owned_message_references() ->
     community = inspect.getsource(CommunityCog._remove_deleted_role_panels)
     polls = inspect.getsource(PollsCog._detach_deleted_poll_messages)
     assert "GameRolePanel" in community
-    assert "message_id.in_(message_ids)" in community
+    assert "col(GameRolePanel.message_id).in_(message_ids)" in community
     assert "Poll" in polls
     assert "poll.message_id = None" in polls
     assert "poll.is_closed = True" in polls

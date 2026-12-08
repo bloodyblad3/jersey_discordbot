@@ -12,7 +12,7 @@ from jersey.cogs.community import GameRoleView, _role_options
 from jersey.database import get_session
 from jersey.models import GameRolePanel, GuildJoinRole
 from jersey.permissions import can_manage_roles
-from jersey.utils.embeds import create_embed, send_embed
+from jersey.utils.embeds import send_embed
 
 log = logging.getLogger(__name__)
 
@@ -525,7 +525,7 @@ class RolesCommandsCog(commands.Cog):
 
         roles.append({"id": role.id, "label": (label.strip() or role.name)[:100]})
         try:
-            if 'message' not in locals():
+            if panel.message_id != message.id if "message" in locals() else True:
                 message = await channel.fetch_message(panel.message_id)
             view = GameRoleView(self.bot, roles)
             await message.edit(view=view)

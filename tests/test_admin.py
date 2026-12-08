@@ -27,9 +27,7 @@ def test_selected_component_ids_preserve_multiple_unique_role_ids() -> None:
 def test_admin_is_a_group_with_panel_and_clear_subcommands() -> None:
     import discord
 
-    group = next(
-        command for command in AdminCog.__cog_app_commands__ if command.name == "admin"
-    )
+    group = next(command for command in AdminCog.__cog_app_commands__ if command.name == "admin")
     assert isinstance(group, discord.app_commands.Group)
     assert {command.name for command in group.commands} == {"panel", "clear"}
     clear = next(command for command in group.commands if command.name == "clear")

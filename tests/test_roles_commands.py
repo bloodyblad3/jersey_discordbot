@@ -37,7 +37,9 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
 
 def test_game_role_panel_has_a_separate_persistent_creation_command() -> None:
     group = next(
-        command for command in roles.RolesCommandsCog.__cog_app_commands__ if command.name == "roles"
+        command
+        for command in roles.RolesCommandsCog.__cog_app_commands__
+        if command.name == "roles"
     )
     game = next(command for command in group.commands if command.name == "game")
     panel = next(command for command in game.commands if command.name == "panel")
@@ -48,7 +50,9 @@ def test_game_role_panel_has_a_separate_persistent_creation_command() -> None:
 
 def test_regular_embed_publication_does_not_use_database_or_message_id() -> None:
     create = next(
-        command for command in roles.RolesCommandsCog.__cog_app_commands__ if command.name == "create"
+        command
+        for command in roles.RolesCommandsCog.__cog_app_commands__
+        if command.name == "create"
     )
     embed = next(command for command in create.commands if command.name == "embed")
     source = inspect.getsource(embed.callback)

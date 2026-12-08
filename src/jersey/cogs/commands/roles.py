@@ -96,10 +96,16 @@ class RolesCommandsCog(commands.Cog):
             return
         title, description, content = title.strip(), description.strip(), content.strip()
         if not title or len(title) > 256 or len(description) > 4096 or len(content) > 2000:
-            await send_embed(interaction, self.bot, "Заголовок: 1–256, описание: до 4096, текст: до 2000 символов.")
+            await send_embed(
+                interaction,
+                self.bot,
+                "Заголовок: 1–256, описание: до 4096, текст: до 2000 символов.",
+            )
             return
         hex_color = color.strip().removeprefix("#")
-        if len(hex_color) not in {3, 6} or any(c not in "0123456789abcdefABCDEF" for c in hex_color):
+        if len(hex_color) not in {3, 6} or any(
+            c not in "0123456789abcdefABCDEF" for c in hex_color
+        ):
             await send_embed(interaction, self.bot, "Цвет должен быть HEX, например #5865F2.")
             return
         if len(hex_color) == 3:
@@ -123,7 +129,9 @@ class RolesCommandsCog(commands.Cog):
             try:
                 fields = json.loads(fields_json)
             except json.JSONDecodeError:
-                await send_embed(interaction, self.bot, "Поля должны быть корректным JSON-массивом.")
+                await send_embed(
+                    interaction, self.bot, "Поля должны быть корректным JSON-массивом."
+                )
                 return
             if not isinstance(fields, list) or not 1 <= len(fields) <= 25:
                 await send_embed(interaction, self.bot, "Можно добавить от 1 до 25 полей.")
@@ -132,14 +140,25 @@ class RolesCommandsCog(commands.Cog):
                 if not isinstance(field, dict):
                     await send_embed(interaction, self.bot, "Каждое поле должно быть объектом.")
                     return
-                name, value, inline = field.get("name"), field.get("value"), field.get("inline", False)
+                name, value, inline = (
+                    field.get("name"),
+                    field.get("value"),
+                    field.get("inline", False),
+                )
                 if (
-                    not isinstance(name, str) or not isinstance(value, str)
-                    or not name.strip() or not value.strip()
-                    or len(name) > 256 or len(value) > 1024
+                    not isinstance(name, str)
+                    or not isinstance(value, str)
+                    or not name.strip()
+                    or not value.strip()
+                    or len(name) > 256
+                    or len(value) > 1024
                     or not isinstance(inline, bool)
                 ):
-                    await send_embed(interaction, self.bot, "Имя поля: 1–256, значение: 1–1024 символа; inline — true/false.")
+                    await send_embed(
+                        interaction,
+                        self.bot,
+                        "Имя поля: 1–256, значение: 1–1024 символа; inline — true/false.",
+                    )
                     return
                 embed.add_field(name=name, value=value, inline=inline)
         if len(embed) > 6000:
@@ -156,7 +175,9 @@ class RolesCommandsCog(commands.Cog):
             return
         except discord.HTTPException:
             log.exception("Could not publish custom embed to channel %s", channel.id)
-            await send_embed(interaction, self.bot, "Discord не принял Embed. Проверь ссылки и лимиты.")
+            await send_embed(
+                interaction, self.bot, "Discord не принял Embed. Проверь ссылки и лимиты."
+            )
             return
         await send_embed(interaction, self.bot, f"✅ Embed опубликован: {message.jump_url}")
 
@@ -188,12 +209,15 @@ class RolesCommandsCog(commands.Cog):
         if permissions is None or not (
             permissions.view_channel and permissions.send_messages and permissions.attach_files
         ):
-            await send_embed(interaction, self.bot, "Боту нужны права просмотра, отправки и прикрепления файлов.")
+            await send_embed(
+                interaction, self.bot, "Боту нужны права просмотра, отправки и прикрепления файлов."
+            )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             message = await channel.send(
-                content=content.strip() or None, file=await image.to_file(),
+                content=content.strip() or None,
+                file=await image.to_file(),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except discord.Forbidden:
@@ -201,7 +225,9 @@ class RolesCommandsCog(commands.Cog):
             return
         except discord.HTTPException:
             log.exception("Could not publish image to channel %s", channel.id)
-            await send_embed(interaction, self.bot, "Не удалось отправить изображение через Discord API.")
+            await send_embed(
+                interaction, self.bot, "Не удалось отправить изображение через Discord API."
+            )
             return
         await send_embed(interaction, self.bot, f"✅ Изображение опубликовано: {message.jump_url}")
 
@@ -228,15 +254,24 @@ class RolesCommandsCog(commands.Cog):
             title=title.strip(), description=description.strip(), guild=guild, bot=self.bot
         )
         try:
-            message = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            message = await channel.send(
+                embed=embed, allowed_mentions=discord.AllowedMentions.none()
+            )
             async with get_session() as session:
-                session.add(GameRolePanel(
-                    guild_id=guild.id, channel_id=channel.id, message_id=message.id, roles_json="[]"
-                ))
+                session.add(
+                    GameRolePanel(
+                        guild_id=guild.id,
+                        channel_id=channel.id,
+                        message_id=message.id,
+                        roles_json="[]",
+                    )
+                )
                 await session.commit()
         except Exception:
             log.exception("Could not create persistent game-role panel")
-            await send_embed(interaction, self.bot, "Не удалось создать панель ролей. Проверь права и БД.")
+            await send_embed(
+                interaction, self.bot, "Не удалось создать панель ролей. Проверь права и БД."
+            )
             return
         await send_embed(interaction, self.bot, f"Панель ролей создана: {message.jump_url}")
 
@@ -462,10 +497,16 @@ class RolesCommandsCog(commands.Cog):
     ) -> None:
         guild = interaction.guild
         if guild is None or member.guild.id != guild.id or not roles:
-            await send_embed(interaction, self.bot, "Укажите участника и хотя бы одну роль этого сервера.")
+            await send_embed(
+                interaction, self.bot, "Укажите участника и хотя бы одну роль этого сервера."
+            )
             return
-        if any(role.guild.id != guild.id for role in roles) or len({role.id for role in roles}) != len(roles):
-            await send_embed(interaction, self.bot, "Роли должны принадлежать этому серверу и не повторяться.")
+        if any(role.guild.id != guild.id for role in roles) or len(
+            {role.id for role in roles}
+        ) != len(roles):
+            await send_embed(
+                interaction, self.bot, "Роли должны принадлежать этому серверу и не повторяться."
+            )
             return
         bot_member = guild.me
         actor = interaction.user if isinstance(interaction.user, discord.Member) else None
@@ -504,7 +545,6 @@ class RolesCommandsCog(commands.Cog):
         if failed:
             parts.append("**Не удалось выдать:** " + "; ".join(failed))
         await send_embed(interaction, self.bot, "\n".join(parts) or "Изменения не выполнены.")
-
 
 
 async def setup(bot: commands.Bot) -> None:

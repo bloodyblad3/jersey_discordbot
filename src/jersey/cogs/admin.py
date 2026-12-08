@@ -560,7 +560,9 @@ class AdminCog(commands.Cog):
     @app_commands.guild_only()
     async def admin_panel(self, interaction: discord.Interaction) -> None:
         if not is_guild_admin(interaction):
-            await send_embed(interaction, self.bot, "Панель доступна владельцу сервера и администраторам.")
+            await send_embed(
+                interaction, self.bot, "Панель доступна владельцу сервера и администраторам."
+            )
             return
         view = AdminPanelView(self.bot, interaction.user.id, interaction.guild_id or 0)
         channels, voice, join_role = await view._load_state()
@@ -591,15 +593,25 @@ class AdminCog(commands.Cog):
             await send_embed(interaction, self.bot, "Выбери текстовый канал этого сервера.")
             return
         if not target.permissions_for(actor).manage_messages:
-            await send_embed(interaction, self.bot, "Нужно право «Управление сообщениями» в канале.")
+            await send_embed(
+                interaction, self.bot, "Нужно право «Управление сообщениями» в канале."
+            )
             return
         bot_member = guild.me
         if bot_member is None:
             await send_embed(interaction, self.bot, "Не удалось проверить права бота.")
             return
         permissions = target.permissions_for(bot_member)
-        if not (permissions.view_channel and permissions.read_message_history and permissions.manage_messages):
-            await send_embed(interaction, self.bot, "Боту нужны права просмотра, истории сообщений и управления сообщениями.")
+        if not (
+            permissions.view_channel
+            and permissions.read_message_history
+            and permissions.manage_messages
+        ):
+            await send_embed(
+                interaction,
+                self.bot,
+                "Боту нужны права просмотра, истории сообщений и управления сообщениями.",
+            )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
@@ -607,14 +619,19 @@ class AdminCog(commands.Cog):
                 limit=amount, bulk=True, reason=f"/admin clear by {actor.id}"
             )
         except discord.Forbidden:
-            await send_embed(interaction, self.bot, "Discord запретил удаление. Проверь права бота.")
+            await send_embed(
+                interaction, self.bot, "Discord запретил удаление. Проверь права бота."
+            )
             return
         except discord.HTTPException:
             log.exception("Discord API failed while clearing channel %s", target.id)
-            await send_embed(interaction, self.bot, "Discord API не выполнил очистку. Попробуй позже.")
+            await send_embed(
+                interaction, self.bot, "Discord API не выполнил очистку. Попробуй позже."
+            )
             return
         await send_embed(
-            interaction, self.bot,
+            interaction,
+            self.bot,
             f"Удалено сообщений: **{len(deleted)}** из проверенных **{amount}**.",
         )
 

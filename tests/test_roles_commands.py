@@ -45,7 +45,9 @@ def test_game_role_panel_is_attached_to_an_existing_create_embed_message() -> No
         for command in roles.RolesCommandsCog.__cog_app_commands__
         if command.name == "roles"
     )
+    assert isinstance(group, discord.app_commands.Group)
     game = next(command for command in group.commands if command.name == "game")
+    assert isinstance(game, discord.app_commands.Group)
     assert {command.name for command in game.commands} == {"add", "remove"}
 
 

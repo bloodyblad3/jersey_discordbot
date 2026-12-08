@@ -217,6 +217,33 @@ class CommunityCog(commands.Cog):
                     message_id=panel.message_id,
                 )
 
+    async def _remove_deleted_role_panels(self, message_ids: list[int]) -> None:
+        if not message_ids:
+            return
+        try:
+            async with get_session() as session:
+                panels = (
+                    await session.exec(
+                        select(GameRolePanel).where(GameRolePanel.message_id.in_(message_ids))
+                    )
+                ).all()
+                for panel in panels:
+                    await session.delete(panel)
+                if panels:
+                    await session.commit()
+        except Exception:
+            log.exception("Could not remove deleted game-role panel references")
+
+    @commands.Cog.listener()
+    async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent) -> None:
+        await self._remove_deleted_role_panels([payload.message_id])
+
+    @commands.Cog.listener()
+    async def on_raw_bulk_message_delete(
+        self, payload: discord.RawBulkMessageDeleteEvent
+    ) -> None:
+        await self._remove_deleted_role_panels(list(payload.message_ids))
+
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member) -> None:
         async with get_session() as session:

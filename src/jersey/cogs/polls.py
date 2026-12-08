@@ -732,6 +732,33 @@ class PollsCog(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
+    async def _detach_deleted_poll_messages(self, message_ids: list[int]) -> None:
+        if not message_ids:
+            return
+        try:
+            async with get_session() as session:
+                polls = (
+                    await session.exec(select(Poll).where(Poll.message_id.in_(message_ids)))
+                ).all()
+                for poll in polls:
+                    poll.message_id = None
+                    poll.is_closed = True
+                    session.add(poll)
+                if polls:
+                    await session.commit()
+        except Exception:
+            log.exception("Could not detach deleted poll message references")
+
+    @commands.Cog.listener()
+    async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent) -> None:
+        await self._detach_deleted_poll_messages([payload.message_id])
+
+    @commands.Cog.listener()
+    async def on_raw_bulk_message_delete(
+        self, payload: discord.RawBulkMessageDeleteEvent
+    ) -> None:
+        await self._detach_deleted_poll_messages(list(payload.message_ids))
+
     async def cog_load(self) -> None:
         async with get_session() as session:
             polls = (await session.exec(select(Poll))).all()

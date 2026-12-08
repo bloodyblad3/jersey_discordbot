@@ -225,3 +225,18 @@ def test_admin_voice_category_selection_edits_its_component_message() -> None:
     assert "interaction.message.edit(" not in callback_source
     assert "respond: bool = True" in setup_source
     assert "if respond:" in setup_source
+
+
+def test_message_delete_listeners_clean_only_their_owned_message_references() -> None:
+    import inspect
+
+    from jersey.cogs.community import CommunityCog
+    from jersey.cogs.polls import PollsCog
+
+    community = inspect.getsource(CommunityCog._remove_deleted_role_panels)
+    polls = inspect.getsource(PollsCog._detach_deleted_poll_messages)
+    assert "GameRolePanel" in community
+    assert "message_id.in_(message_ids)" in community
+    assert "Poll" in polls
+    assert "poll.message_id = None" in polls
+    assert "poll.is_closed = True" in polls

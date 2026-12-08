@@ -367,6 +367,20 @@ class RedditStateStore:
         counts = {str(row["decision"]): int(row["count"]) for row in rows}
         return {"accepted": counts.get("ACCEPT", 0), "rejected": counts.get("REJECT", 0)}
 
+    def count_pending(self, *, feed_keys: list[str] | None = None) -> int:
+        """Count queued or leased deliveries, optionally for enabled feed keys."""
+        if feed_keys is not None and not feed_keys:
+            return 0
+        query = "SELECT COUNT(*) FROM reddit_post_queue WHERE status IN ('pending', 'leased')"
+        parameters: tuple[object, ...] = ()
+        if feed_keys is not None:
+            placeholders = ", ".join("?" for _ in feed_keys)
+            query += f" AND feed_key IN ({placeholders})"
+            parameters = tuple(feed_keys)
+        with self._connect() as connection:
+            count = connection.execute(query, parameters).fetchone()[0]
+        return int(count)
+
     def enqueue(self, feed_key: str, post: dict[str, Any]) -> bool:
         post_id = str(post["post_id"])
         with self._connect() as connection:

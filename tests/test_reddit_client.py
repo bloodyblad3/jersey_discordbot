@@ -253,3 +253,48 @@ async def test_redlisten_provider_error_text_is_never_logged_or_persisted(
         )
     assert "private-test-key" not in caplog.text
     assert "private-test-key" not in (store.get_fetch_status()["last_error"] or "")
+
+
+@pytest.mark.asyncio
+async def test_queue_threshold_pauses_rss_fetch_and_drains_existing_posts(
+    tmp_path, monkeypatch
+) -> None:
+    store = RedditStateStore(tmp_path / "queue-threshold.sqlite3")
+    queued = {
+        "post_id": "queued-post",
+        "title": "Queued patch notes",
+        "url": "https://reddit.com/r/Example/comments/queued-post/title/",
+        "summary": "A queued update.",
+        "feed_key": "123:example",
+    }
+    assert store.enqueue("123:example", queued)
+    fetch_mock = AsyncMock()
+    monkeypatch.setattr(client, "fetch_feed", fetch_mock)
+
+    posts = await client.fetch_reddit_posts(
+        [FEED], "test-key", store, max_pending_queue_items=1
+    )
+
+    assert [post["post_id"] for post in posts] == ["queued-post"]
+    fetch_mock.assert_not_awaited()
+    assert store.get_cursor("123:example") == "known-post"
+
+
+@pytest.mark.asyncio
+async def test_queued_posts_are_delivered_without_redlisten_credentials(tmp_path, monkeypatch) -> None:
+    store = RedditStateStore(tmp_path / "queue-without-key.sqlite3")
+    queued = {
+        "post_id": "queued-post",
+        "title": "Queued patch notes",
+        "url": "https://reddit.com/r/Example/comments/queued-post/title/",
+        "summary": "A queued update.",
+        "feed_key": "123:example",
+    }
+    assert store.enqueue("123:example", queued)
+    fetch_mock = AsyncMock()
+    monkeypatch.setattr(client, "fetch_feed", fetch_mock)
+
+    posts = await client.fetch_reddit_posts([FEED], "", store)
+
+    assert [post["post_id"] for post in posts] == ["queued-post"]
+    fetch_mock.assert_not_awaited()

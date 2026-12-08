@@ -136,6 +136,7 @@ class RedditCog(commands.Cog):
                 {
                     "REDDIT_STATE_DB": str(settings.reddit_state_db),
                     "REDLISTEN_KEY": settings.redlisten_key,
+                    "REDDIT_QUEUE_MAX_PENDING": str(settings.reddit_queue_max_pending),
                     "LOG_LEVEL": settings.log_level,
                 }
             ),
@@ -182,10 +183,6 @@ class RedditCog(commands.Cog):
             if not feeds:
                 log.warning("Reddit: нет активных лент. Включите источник в /reddit.")
                 return False
-            if not settings.redlisten_key:
-                log.error("Reddit отключён: REDLISTEN_KEY не настроен")
-                return False
-
             try:
                 result = await self._run_parser("fetch", {"feeds": feeds, "force": force})
             except (TimeoutError, ProcessExecutionError, OSError):

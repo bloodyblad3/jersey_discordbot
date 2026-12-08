@@ -153,6 +153,7 @@ async def fetch_reddit_posts(
     *,
     concurrency: int = 1,
     force: bool = False,
+    max_pending_queue_items: int = 5000,
 ) -> list[dict[str, Any]]:
     if not feeds:
         pending = store.claim_pending()
@@ -162,9 +163,6 @@ async def fetch_reddit_posts(
     if not feeds:
         log.info("All Reddit feeds are disabled; no RSS request or delivery claim was made")
         return []
-    if not token:
-        raise ValueError("REDLISTEN_KEY is required to fetch Reddit RSS feeds")
-
     feeds_by_subreddit: dict[str, list[dict[str, Any]]] = {}
     all_feed_keys: list[str] = []
     for feed in feeds:
@@ -177,6 +175,21 @@ async def fetch_reddit_posts(
         feed_key = _feed_key(feed)
         all_feed_keys.append(feed_key)
         store.seed_cursor(feed_key, feed.get("last_post_id"))
+
+    if max_pending_queue_items < 1:
+        raise ValueError("max_pending_queue_items must be positive")
+    pending_count = store.count_pending(feed_keys=all_feed_keys)
+    if pending_count >= max_pending_queue_items:
+        log.warning(
+            "Reddit active delivery queue reached its configured threshold (%d/%d); "
+            "pausing new RSS fetches while draining queued posts",
+            pending_count,
+            max_pending_queue_items,
+        )
+        return store.claim_pending(feed_keys=all_feed_keys)
+    if not token:
+        log.warning("REDLISTEN_KEY is not configured; delivering queued Reddit posts only")
+        return store.claim_pending(feed_keys=all_feed_keys)
 
     groups = _partition_subreddits(list(feeds_by_subreddit))
     if not groups:
@@ -428,4 +441,11 @@ async def run_fetch_from_environment(
     feeds = payload.get("feeds", [])
     if not isinstance(feeds, list):
         raise ValueError("Input JSON field 'feeds' must be an array")
-    return await fetch_reddit_posts(feeds, token, store, force=bool(payload.get("force", False)))
+    max_pending_queue_items = int(os.environ.get("REDDIT_QUEUE_MAX_PENDING", "5000"))
+    return await fetch_reddit_posts(
+        feeds,
+        token,
+        store,
+        force=bool(payload.get("force", False)),
+        max_pending_queue_items=max_pending_queue_items,
+    )

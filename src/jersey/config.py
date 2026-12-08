@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = None
     log_level: str = "INFO"
     reddit_poll_interval_minutes: int = Field(default=46, ge=1, le=1440)
+    reddit_queue_max_pending: int = Field(default=5000, ge=100, le=50000)
     reddit_parser_timeout_seconds: int = Field(default=120, ge=5, le=600)
     game_news_parser_timeout_seconds: int = Field(default=90, ge=5, le=600)
     fortnite_news_locale: str = "en-US"

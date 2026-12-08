@@ -227,6 +227,7 @@ cp .env.example .env
 | **DATABASE_URL** | Необязательно | URL основной базы; по умолчанию локальная SQLite |
 | **REDDIT_STATE_DB** | Необязательно | Путь к отдельной базе состояния Reddit |
 | **REDDIT_POLL_INTERVAL_MINUTES** | Необязательно | Интервал Reddit-проверки в минутах; по умолчанию 46 |
+| **REDDIT_QUEUE_MAX_PENDING** | Необязательно | Порог активной очереди Reddit, после которого новые RSS-запросы приостанавливаются; по умолчанию 5000 |
 | **SENTRY_DSN** | Необязательно | DSN проекта Sentry для телеметрии |
 | **FORTNITE_NEWS_LOCALE** | Необязательно | Локаль Fortnite News, например `en-US` или `ru`; по умолчанию `en-US` |\n| **FORTNITE_NEWS_RSS_URL** | Необязательно | URL резервной RSS-ленты; по умолчанию `https://fortnitenews.com/rss/` (сторонний источник, не Epic Games) |\n| **LOG_LEVEL** | Необязательно | Уровень логирования; по умолчанию INFO |
 

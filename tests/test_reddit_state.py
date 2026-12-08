@@ -205,3 +205,20 @@ def test_cleanup_removes_only_expired_terminal_queue_items(tmp_path) -> None:
     with sqlite3.connect(database) as connection:
         remaining = {row[0] for row in connection.execute("SELECT post_id FROM reddit_post_queue")}
     assert remaining == {"pending-new"}
+
+
+
+def test_pending_queue_count_includes_leases_and_scopes_feed_keys(tmp_path) -> None:
+    store = RedditStateStore(tmp_path / "reddit.sqlite3")
+    assert store.enqueue("42:example", post("one"))
+    assert store.enqueue("42:example", post("two"))
+    assert store.enqueue("43:other", {**post("three"), "feed_key": "43:other"})
+
+    leased = store.claim_pending(batch_size=1, feed_keys=["42:example"])
+    assert len(leased) == 1
+    assert store.count_pending(feed_keys=["42:example"]) == 2
+    assert store.count_pending(feed_keys=["43:other"]) == 1
+    assert store.count_pending(feed_keys=[]) == 0
+
+    assert store.acknowledge(leased) == 1
+    assert store.count_pending(feed_keys=["42:example"]) == 1

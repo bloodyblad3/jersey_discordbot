@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import discord
 import pytest
 
 from jersey.cogs.admin import AdminCog, _selected_component_id, _selected_component_ids
@@ -25,8 +26,6 @@ def test_selected_component_ids_preserve_multiple_unique_role_ids() -> None:
 
 
 def test_admin_is_a_group_with_panel_and_clear_subcommands() -> None:
-    import discord
-
     group = next(command for command in AdminCog.__cog_app_commands__ if command.name == "admin")
     assert isinstance(group, discord.app_commands.Group)
     assert {command.name for command in group.commands} == {"panel", "clear"}

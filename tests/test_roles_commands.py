@@ -80,3 +80,11 @@ def test_image_publication_is_attachment_based_and_database_independent() -> Non
     assert "discord.Attachment" in source
     assert "attach_files" in source
     assert "get_session" not in source
+
+
+def test_embed_edit_copies_existing_embed_and_does_not_use_database() -> None:
+    source = inspect.getsource(roles.RolesCommandsCog.edit_embed.callback)
+    assert "message.embeds[0].copy()" in source
+    assert "message.edit(embed=embed)" in source
+    assert "get_session" not in source
+    assert "message.author.id" in source

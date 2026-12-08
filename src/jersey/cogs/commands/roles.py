@@ -240,6 +240,165 @@ class RolesCommandsCog(commands.Cog):
             return
         await send_embed(interaction, self.bot, f"✅ Изображение опубликовано: {message.jump_url}")
 
+    @create.command(name="edit", description="Изменить Embed бота, сохранив остальные настройки")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.check(can_manage_roles)
+    @app_commands.describe(
+        channel="Канал с сообщением",
+        message_id="ID опубликованного сообщения бота",
+        title="Новый заголовок; пустая строка удалит его",
+        description="Новое описание; пустая строка удалит его",
+        url="Новая ссылка заголовка",
+        color="Новый HEX-цвет",
+        author="Новое имя автора; пустая строка удалит автора",
+        footer="Новый футер; пустая строка удалит футер",
+        image_url="Новый URL изображения; пустая строка удалит изображение",
+        thumbnail_url="Новый URL миниатюры; пустая строка удалит миниатюру",
+        fields_json="Новый JSON-массив полей, заменяющий текущие",
+        timestamp="Добавить или убрать временную отметку",
+    )
+    async def edit_embed(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel,
+        message_id: str,
+        title: str | None = None,
+        description: str | None = None,
+        url: str | None = None,
+        color: str | None = None,
+        author: str | None = None,
+        footer: str | None = None,
+        image_url: str | None = None,
+        thumbnail_url: str | None = None,
+        fields_json: str | None = None,
+        timestamp: bool | None = None,
+    ) -> None:
+        guild = interaction.guild
+        if guild is None or channel.guild.id != guild.id:
+            await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
+            return
+        try:
+            numeric_message_id = int(message_id)
+        except ValueError:
+            await send_embed(interaction, self.bot, "Укажи корректный ID сообщения.")
+            return
+        if numeric_message_id <= 0:
+            await send_embed(interaction, self.bot, "Укажи корректный ID сообщения.")
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            message = await channel.fetch_message(numeric_message_id)
+        except discord.NotFound:
+            await send_embed(interaction, self.bot, "Сообщение не найдено или уже удалено.")
+            return
+        except discord.Forbidden:
+            await send_embed(interaction, self.bot, "У бота нет доступа к этому сообщению.")
+            return
+        except discord.HTTPException:
+            log.exception("Could not fetch message %s for embed editing", numeric_message_id)
+            await send_embed(interaction, self.bot, "Discord API не позволил получить сообщение.")
+            return
+        if self.bot.user is None or message.author.id != self.bot.user.id:
+            await send_embed(interaction, self.bot, "Изменять можно только сообщения, опубликованные этим ботом.")
+            return
+        if len(message.embeds) != 1:
+            await send_embed(interaction, self.bot, "В сообщении должен находиться ровно один Embed.")
+            return
+        embed = message.embeds[0].copy()
+        if title is not None:
+            embed.title = title.strip()[:256] or None
+        if description is not None:
+            embed.description = description.strip()[:4096] or None
+        if url is not None:
+            embed.url = url.strip() or None
+        if color is not None:
+            normalized = color.strip().removeprefix("#")
+            if normalized and (
+                len(normalized) not in {3, 6}
+                or any(char not in "0123456789abcdefABCDEF" for char in normalized)
+            ):
+                await send_embed(interaction, self.bot, "Цвет должен быть HEX, например #5865F2.")
+                return
+            if len(normalized) == 3:
+                normalized = "".join(char * 2 for char in normalized)
+            embed.color = discord.Color(int(normalized, 16)) if normalized else None
+        if author is not None:
+            if author.strip():
+                old_author = embed.author
+                embed.set_author(
+                    name=author.strip()[:256],
+                    url=getattr(old_author, "url", None),
+                    icon_url=getattr(old_author, "icon_url", None),
+                )
+            else:
+                embed.remove_author()
+        if footer is not None:
+            if footer.strip():
+                old_footer = embed.footer
+                embed.set_footer(
+                    text=footer.strip()[:2048],
+                    icon_url=getattr(old_footer, "icon_url", None),
+                )
+            else:
+                embed.remove_footer()
+        if image_url is not None:
+            if image_url.strip():
+                embed.set_image(url=image_url.strip())
+            else:
+                embed.remove_image()
+        if thumbnail_url is not None:
+            if thumbnail_url.strip():
+                embed.set_thumbnail(url=thumbnail_url.strip())
+            else:
+                embed.remove_thumbnail()
+        if fields_json is not None:
+            try:
+                fields = json.loads(fields_json) if fields_json.strip() else []
+            except json.JSONDecodeError:
+                await send_embed(interaction, self.bot, "Поля должны быть корректным JSON-массивом.")
+                return
+            if not isinstance(fields, list) or len(fields) > 25:
+                await send_embed(interaction, self.bot, "Можно указать не более 25 полей.")
+                return
+            embed.clear_fields()
+            for field in fields:
+                if not isinstance(field, dict):
+                    await send_embed(interaction, self.bot, "Каждое поле должно быть объектом.")
+                    return
+                name, value, inline = (
+                    field.get("name"),
+                    field.get("value"),
+                    field.get("inline", False),
+                )
+                if (
+                    not isinstance(name, str)
+                    or not isinstance(value, str)
+                    or not name.strip()
+                    or not value.strip()
+                    or len(name) > 256
+                    or len(value) > 1024
+                    or not isinstance(inline, bool)
+                ):
+                    await send_embed(interaction, self.bot, "Проверь длину и формат полей Embed.")
+                    return
+                embed.add_field(name=name, value=value, inline=inline)
+        if timestamp is not None:
+            embed.timestamp = discord.utils.utcnow() if timestamp else None
+        if len(embed) > 6000:
+            await send_embed(interaction, self.bot, "Суммарный текст Embed не должен превышать 6000 символов.")
+            return
+        try:
+            await message.edit(embed=embed)
+        except discord.Forbidden:
+            await send_embed(interaction, self.bot, "Discord запретил изменение этого сообщения.")
+            return
+        except discord.HTTPException:
+            log.exception("Could not edit embed message %s", numeric_message_id)
+            await send_embed(interaction, self.bot, "Не удалось изменить Embed через Discord API.")
+            return
+        await send_embed(interaction, self.bot, f"✅ Embed обновлён: {message.jump_url}")
+
     @game.command(name="panel", description="Создать постоянную панель выбора игровых ролей")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)

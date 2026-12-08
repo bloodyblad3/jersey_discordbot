@@ -446,50 +446,6 @@ class RolesCommandsCog(commands.Cog):
             return
         await send_embed(interaction, self.bot, f"✅ Embed обновлён: {message.jump_url}")
 
-    @game.command(name="panel", description="Создать постоянную панель выбора игровых ролей")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(can_manage_roles)
-    async def create_game_role_panel(
-        self,
-        interaction: discord.Interaction,
-        channel: discord.TextChannel,
-        title: str,
-        description: str,
-    ) -> None:
-        guild = interaction.guild
-        if guild is None or channel.guild.id != guild.id:
-            await send_embed(interaction, self.bot, "Выберите текстовый канал этого сервера.")
-            return
-        if not title.strip() or len(title) > 256 or len(description) > 4096:
-            await send_embed(interaction, self.bot, "Заголовок: 1–256 символов, описание: до 4096.")
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        embed = create_embed(
-            title=title.strip(), description=description.strip(), guild=guild, bot=self.bot
-        )
-        try:
-            message = await channel.send(
-                embed=embed, allowed_mentions=discord.AllowedMentions.none()
-            )
-            async with get_session() as session:
-                session.add(
-                    GameRolePanel(
-                        guild_id=guild.id,
-                        channel_id=channel.id,
-                        message_id=message.id,
-                        roles_json="[]",
-                    )
-                )
-                await session.commit()
-        except Exception:
-            log.exception("Could not create persistent game-role panel")
-            await send_embed(
-                interaction, self.bot, "Не удалось создать панель ролей. Проверь права и БД."
-            )
-            return
-        await send_embed(interaction, self.bot, f"Панель ролей создана: {message.jump_url}")
-
     @game.command(
         name="add",
         description="Добавить игру и роль в панель",
@@ -500,12 +456,13 @@ class RolesCommandsCog(commands.Cog):
     async def add_game_role(
         self,
         interaction: discord.Interaction,
+        channel: discord.TextChannel,
         message_id: str,
         role: discord.Role,
         label: str = "",
     ) -> None:
         guild = interaction.guild
-        if guild is None or role.guild.id != guild.id:
+        if guild is None or channel.guild.id != guild.id or role.guild.id != guild.id:
             await send_embed(interaction, self.bot, "Выберите роль этого сервера.")
             return
 
@@ -524,14 +481,37 @@ class RolesCommandsCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         panel = await self._get_panel(interaction, message_id)
         if panel is None:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Сообщение не найдено. Сначала создайте Embed через /create embed.",
+            try:
+                message = await channel.fetch_message(int(message_id))
+            except (ValueError, discord.NotFound):
+                await send_embed(interaction, self.bot, "Сообщение не найдено в выбранном канале.")
+                return
+            except discord.Forbidden:
+                await send_embed(interaction, self.bot, "У бота нет доступа к этому сообщению.")
+                return
+            except discord.HTTPException:
+                log.exception("Could not fetch message %s for role panel registration", message_id)
+                await send_embed(interaction, self.bot, "Не удалось получить сообщение через Discord API.")
+                return
+            if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
+                await send_embed(
+                    interaction,
+                    self.bot,
+                    "Игровую панель можно создать только на Embed-сообщении этого бота.",
+                )
+                return
+            panel = GameRolePanel(
+                guild_id=guild.id,
+                channel_id=channel.id,
+                message_id=message.id,
+                roles_json="[]",
             )
-            return
-
-        roles = _role_options(panel.roles_json)
+            roles: list[dict[str, str | int]] = []
+        else:
+            if panel.channel_id != channel.id:
+                await send_embed(interaction, self.bot, "Message ID не принадлежит выбранному каналу.")
+                return
+            roles = _role_options(panel.roles_json)
         if any(int(item["id"]) == role.id for item in roles):
             await send_embed(interaction, self.bot, "Эта роль уже добавлена в панель.")
             return
@@ -544,12 +524,9 @@ class RolesCommandsCog(commands.Cog):
             return
 
         roles.append({"id": role.id, "label": (label.strip() or role.name)[:100]})
-        channel = guild.get_channel(panel.channel_id)
-        if not isinstance(channel, discord.TextChannel):
-            await send_embed(interaction, self.bot, "Канал панели не найден.")
-            return
         try:
-            message = await channel.fetch_message(panel.message_id)
+            if 'message' not in locals():
+                message = await channel.fetch_message(panel.message_id)
             view = GameRoleView(self.bot, roles)
             await message.edit(view=view)
         except discord.HTTPException:
@@ -567,10 +544,11 @@ class RolesCommandsCog(commands.Cog):
                     select(GameRolePanel).where(GameRolePanel.message_id == panel.message_id)
                 )
             ).first()
-            if stored is not None:
-                stored.roles_json = json.dumps(roles, ensure_ascii=False)
-                session.add(stored)
-                await session.commit()
+            if stored is None:
+                stored = panel
+            stored.roles_json = json.dumps(roles, ensure_ascii=False)
+            session.add(stored)
+            await session.commit()
 
         self.bot.add_view(view, message_id=panel.message_id)
         await send_embed(

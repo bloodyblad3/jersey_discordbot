@@ -163,7 +163,9 @@ class RolesCommandsCog(commands.Cog):
                 embed.add_field(name=name, value=value, inline=inline)
         if len(embed) > 6000:
             await send_embed(
-                interaction, self.bot, "Суммарный текст Embed не должен превышать 6000 символов."
+                interaction,
+                self.bot,
+                "Суммарный текст Embed не должен превышать 6000 символов.",
             )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -175,7 +177,9 @@ class RolesCommandsCog(commands.Cog):
             )
         except discord.Forbidden:
             await send_embed(
-                interaction, self.bot, "У бота нет прав публиковать Embed в этом канале."
+                interaction,
+                self.bot,
+                "У бота нет прав публиковать Embed в этом канале.",
             )
             return
         except discord.HTTPException:

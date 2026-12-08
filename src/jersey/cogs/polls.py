@@ -754,9 +754,7 @@ class PollsCog(commands.Cog):
         await self._detach_deleted_poll_messages([payload.message_id])
 
     @commands.Cog.listener()
-    async def on_raw_bulk_message_delete(
-        self, payload: discord.RawBulkMessageDeleteEvent
-    ) -> None:
+    async def on_raw_bulk_message_delete(self, payload: discord.RawBulkMessageDeleteEvent) -> None:
         await self._detach_deleted_poll_messages(list(payload.message_ids))
 
     async def cog_load(self) -> None:

@@ -239,9 +239,7 @@ class CommunityCog(commands.Cog):
         await self._remove_deleted_role_panels([payload.message_id])
 
     @commands.Cog.listener()
-    async def on_raw_bulk_message_delete(
-        self, payload: discord.RawBulkMessageDeleteEvent
-    ) -> None:
+    async def on_raw_bulk_message_delete(self, payload: discord.RawBulkMessageDeleteEvent) -> None:
         await self._remove_deleted_role_panels(list(payload.message_ids))
 
     @commands.Cog.listener()

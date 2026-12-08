@@ -300,18 +300,10 @@ class RolesCommandsCog(commands.Cog):
             await send_embed(interaction, self.bot, "Discord API не позволил получить сообщение.")
             return
         if self.bot.user is None or message.author.id != self.bot.user.id:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Изменять можно только сообщения, опубликованные этим ботом.",
-            )
+            await send_embed(interaction, self.bot, "Изменять можно только сообщения, опубликованные этим ботом.")
             return
         if len(message.embeds) != 1:
-            await send_embed(
-                interaction,
-                self.bot,
-                "В сообщении должен находиться ровно один Embed.",
-            )
+            await send_embed(interaction, self.bot, "В сообщении должен находиться ровно один Embed.")
             return
         embed = message.embeds[0].copy()
         if title is not None:
@@ -354,19 +346,17 @@ class RolesCommandsCog(commands.Cog):
             if image_url.strip():
                 embed.set_image(url=image_url.strip())
             else:
-                embed.set_image(url=None)
+                embed.remove_image()
         if thumbnail_url is not None:
             if thumbnail_url.strip():
                 embed.set_thumbnail(url=thumbnail_url.strip())
             else:
-                embed.set_thumbnail(url=None)
+                embed.remove_thumbnail()
         if fields_json is not None:
             try:
                 fields = json.loads(fields_json) if fields_json.strip() else []
             except json.JSONDecodeError:
-                await send_embed(
-                    interaction, self.bot, "Поля должны быть корректным JSON-массивом."
-                )
+                await send_embed(interaction, self.bot, "Поля должны быть корректным JSON-массивом.")
                 return
             if not isinstance(fields, list) or len(fields) > 25:
                 await send_embed(interaction, self.bot, "Можно указать не более 25 полей.")
@@ -396,11 +386,7 @@ class RolesCommandsCog(commands.Cog):
         if timestamp is not None:
             embed.timestamp = discord.utils.utcnow() if timestamp else None
         if len(embed) > 6000:
-            await send_embed(
-                interaction,
-                self.bot,
-                "Суммарный текст Embed не должен превышать 6000 символов.",
-            )
+            await send_embed(interaction, self.bot, "Суммарный текст Embed не должен превышать 6000 символов.")
             return
         try:
             await message.edit(embed=embed)

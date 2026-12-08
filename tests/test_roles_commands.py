@@ -25,7 +25,7 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
         if command.name == "create"
     )
     assert isinstance(create_group, discord.app_commands.Group)
-    assert {command.name for command in create_group.commands} == {"embed", "image"}
+    assert {command.name for command in create_group.commands} == {"embed", "image", "edit"}
     group = next(
         command
         for command in roles.RolesCommandsCog.__cog_app_commands__
@@ -88,3 +88,15 @@ def test_embed_edit_copies_existing_embed_and_does_not_use_database() -> None:
     assert "message.edit(embed=embed)" in source
     assert "get_session" not in source
     assert "message.author.id" in source
+
+
+def test_embed_edit_command_is_registered_in_create_group() -> None:
+    create = next(
+        command
+        for command in roles.RolesCommandsCog.__cog_app_commands__
+        if command.name == "create"
+    )
+    assert isinstance(create, discord.app_commands.Group)
+    edit = next(command for command in create.commands if command.name == "edit")
+    assert isinstance(edit, discord.app_commands.Command)
+    assert edit.guild_only

@@ -74,7 +74,7 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
     assert set(role_groups) == {"game"}
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
     assert {command.name for command in create.commands} == {"embed", "image", "edit"}
-    assert {command.name for command in role_groups["game"].commands} == {"add", "remove", "panel"}
+    assert {command.name for command in role_groups["game"].commands} == {"add", "remove"}
     assert {command.name for command in owner.commands} == {
         "ping",
         "status",
@@ -190,7 +190,13 @@ def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> Non
 def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None:
     import discord
 
-    from jersey.cogs.admin import AdminPanelView
+    from jersey.cogs.admin import AdminCog, AdminPanelView
+
+    admin_command = next(
+        command for command in AdminCog.__cog_app_commands__ if command.name == "admin"
+    )
+    assert isinstance(admin_command, app_commands.Command)
+    assert admin_command.guild_only
 
     view = AdminPanelView(None, 100, 200)  # type: ignore[arg-type]
     embed = view.build_embed()

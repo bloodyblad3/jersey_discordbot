@@ -354,12 +354,12 @@ class RolesCommandsCog(commands.Cog):
             if image_url.strip():
                 embed.set_image(url=image_url.strip())
             else:
-                embed.remove_image()
+                embed.set_image(url=None)
         if thumbnail_url is not None:
             if thumbnail_url.strip():
                 embed.set_thumbnail(url=thumbnail_url.strip())
             else:
-                embed.remove_thumbnail()
+                embed.set_thumbnail(url=None)
         if fields_json is not None:
             try:
                 fields = json.loads(fields_json) if fields_json.strip() else []

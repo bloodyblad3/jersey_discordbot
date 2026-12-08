@@ -13,8 +13,10 @@ from jersey.permissions import can_manage_roles, can_manage_voice, is_guild_admi
 from jersey.utils.embeds import create_embed, send_embed
 
 
-def _selected_component_id(data: dict[str, Any] | None) -> int | None:
-    values = data.get("values", []) if data is not None else []
+def _selected_component_id(data: object) -> int | None:
+    if not isinstance(data, dict):
+        return None
+    values = data.get("values", [])
     if not isinstance(values, list) or not values:
         return None
     try:

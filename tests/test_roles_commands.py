@@ -35,20 +35,18 @@ def test_role_commands_keep_game_role_and_join_role_management() -> None:
     assert {command.name for command in group.commands} == {"game"}
 
 
-def test_game_role_panel_has_a_separate_persistent_creation_command() -> None:
+def test_game_role_panel_is_attached_to_an_existing_create_embed_message() -> None:
+    source = inspect.getsource(roles.RolesCommandsCog.add_game_role.callback)
+    assert "channel.fetch_message(int(message_id))" in source
+    assert "message.author.id != self.bot.user.id" in source
+    assert "GameRolePanel(" in source
     group = next(
         command
         for command in roles.RolesCommandsCog.__cog_app_commands__
         if command.name == "roles"
     )
-    assert isinstance(group, discord.app_commands.Group)
     game = next(command for command in group.commands if command.name == "game")
-    assert isinstance(game, discord.app_commands.Group)
-    panel = next(command for command in game.commands if command.name == "panel")
-    assert isinstance(panel, discord.app_commands.Command)
-    source = inspect.getsource(panel.callback)
-    assert "GameRolePanel" in source
-    assert "message_id=message.id" in source
+    assert {command.name for command in game.commands} == {"add", "remove"}
 
 
 def test_regular_embed_publication_does_not_use_database_or_message_id() -> None:

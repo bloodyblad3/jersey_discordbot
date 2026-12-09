@@ -132,11 +132,11 @@ class RolesPanelView(discord.ui.View):
         remove_button.callback = self._remove_selected
         self.add_item(remove_button)
         rename_button = discord.ui.Button(
-            label="Название (1 роль)",
+            label="Переименовать выбранные",
             emoji="✏️",
             style=discord.ButtonStyle.secondary,
             row=2,
-            disabled=len(self.selected_role_ids) != 1,
+            disabled=not self.selected_role_ids,
         )
         rename_button.callback = self._rename_selected
         self.add_item(rename_button)
@@ -154,8 +154,8 @@ class RolesPanelView(discord.ui.View):
                 "Укажи ID существующего Embed Jersey, отметь несколько ролей и добавляй "
                 "или убирай их в любое время. Выбор сохраняется после каждого действия.\n\n"
                 "**Порядок:** ID сообщения → роли → действие. "
-                "Для изменения отображаемого названия выбери одну роль и нажми "
-                "«Название роли»."
+                "Для индивидуального переименования выбери роли и нажми "
+                "«Переименовать выбранные». За один шаг можно изменить до 5 названий."
             ),
         )
         embed.add_field(name="ID Embed", value=message_text, inline=True)
@@ -222,109 +222,132 @@ class RolesPanelView(discord.ui.View):
     async def _rename_selected(self, interaction: discord.Interaction) -> None:
         if not await self._authorized(interaction):
             return
-        if self.message_id is None or len(self.selected_role_ids) != 1:
+        if self.message_id is None or not self.selected_role_ids:
             await send_embed(
-                interaction, self.bot, "Укажи Embed и выбери ровно одну роль для переименования."
+                interaction, self.bot, "Укажи Embed и выбери хотя бы одну роль для переименования."
             )
             return
         guild = interaction.guild
-        role = guild.get_role(self.selected_role_ids[0]) if guild else None
-        if role is None:
-            await send_embed(interaction, self.bot, "Выбранная роль больше не существует.")
+        if guild is None:
+            await send_embed(interaction, self.bot, "Команда доступна только на сервере.")
             return
-        current = next(
-            (str(item["label"]) for item in self.registered_roles if int(item["id"]) == role.id),
-            self.custom_labels.get(role.id, role.name),
-        )
-        await interaction.response.send_modal(RoleLabelModal(self, role.id, current))
+        selected_roles = [
+            role
+            for role_id in self.selected_role_ids
+            if (role := guild.get_role(role_id)) is not None
+        ]
+        if not selected_roles:
+            await send_embed(interaction, self.bot, "Выбранные роли больше не существуют.")
+            return
+        await interaction.response.send_modal(RoleLabelsModal(self, selected_roles[:5]))
 
-    async def _save_role_label(
-        self, interaction: discord.Interaction, role_id: int, label: str
+    async def _save_role_labels(
+        self, interaction: discord.Interaction, labels: dict[int, str]
     ) -> None:
         guild = interaction.guild
-        role = guild.get_role(role_id) if guild else None
-        if guild is None or role is None or self.message_id is None:
+        if guild is None or self.message_id is None:
             await interaction.response.send_message(
                 embed=create_embed(
-                    title="Не удалось сохранить название",
-                    description="Проверь сервер, роль и ID Embed.",
+                    title="Не удалось сохранить названия",
+                    description="Проверь сервер и ID Embed.",
                 ),
                 ephemeral=True,
             )
             return
 
         await interaction.response.defer()
-        registered = next(
-            (item for item in self.registered_roles if int(item["id"]) == role_id),
-            None,
-        )
-        if registered is None:
-            self.custom_labels[role_id] = label
-            self.panel_status = (
-                "Название подготовлено",
-                f"Для {role.mention} будет использовано **{label}** при добавлении роли в Embed.",
-            )
-            await self._refresh_admin_panel(interaction)
-            return
+        registered = {int(item["id"]) for item in self.registered_roles}
+        updated_roles = [dict(item) for item in self.registered_roles]
+        pending: dict[int, str] = {}
+        for role_id, raw_label in labels.items():
+            role = guild.get_role(role_id)
+            if role is None:
+                continue
+            label = raw_label.strip()[:100] or role.name
+            if role_id in registered:
+                for item in updated_roles:
+                    if int(item["id"]) == role_id:
+                        item["label"] = label
+                        break
+            else:
+                pending[role_id] = label
 
-        channel, message = await _find_message_channel(guild, self.message_id)
-        if message is None or channel is None:
-            self.panel_status = ("Embed не найден", "Проверь ID сообщения. Название не изменено.")
-            await self._refresh_admin_panel(interaction)
-            return
-        if (
-            self.bot.user is None
-            or message.author.id != self.bot.user.id
-            or len(message.embeds) != 1
-        ):
-            self.panel_status = (
-                "Неподходящее сообщение",
-                "Можно изменить название только у Embed Jersey.",
-            )
-            await self._refresh_admin_panel(interaction)
-            return
+        if updated_roles != self.registered_roles:
+            channel, message = await _find_message_channel(guild, self.message_id)
+            if message is None or channel is None:
+                self.panel_status = (
+                    "Embed не найден",
+                    "Проверь ID сообщения. Названия не изменены.",
+                )
+                await self._refresh_admin_panel(interaction)
+                return
+            if (
+                self.bot.user is None
+                or message.author.id != self.bot.user.id
+                or len(message.embeds) != 1
+            ):
+                self.panel_status = (
+                    "Неподходящее сообщение",
+                    "Можно изменить названия только у Embed Jersey.",
+                )
+                await self._refresh_admin_panel(interaction)
+                return
 
-        roles = [dict(item) for item in self.registered_roles]
-        for item in roles:
-            if int(item["id"]) == role_id:
-                item["label"] = label
-                break
-        try:
-            await message.edit(view=GameRoleView(self.bot, roles))
-            async with get_session() as session:
-                panel = (
-                    await session.exec(
-                        select(GameRolePanel).where(
-                            GameRolePanel.guild_id == guild.id,
-                            GameRolePanel.message_id == message.id,
+            try:
+                await message.edit(view=GameRoleView(self.bot, updated_roles))
+                async with get_session() as session:
+                    panel = (
+                        await session.exec(
+                            select(GameRolePanel).where(
+                                GameRolePanel.guild_id == guild.id,
+                                GameRolePanel.message_id == message.id,
+                            )
                         )
-                    )
-                ).first()
-                if panel is None:
-                    raise RuntimeError("Role panel record disappeared during label update")
-                panel.roles_json = json.dumps(roles, ensure_ascii=False)
-                session.add(panel)
-                await session.commit()
-        except discord.NotFound:
-            self.panel_status = ("Embed не найден", "Сообщение было удалено. Название не изменено.")
-            await self._refresh_admin_panel(interaction)
-            return
-        except (discord.Forbidden, discord.HTTPException):
-            log.exception("Could not update role label on message %s", message.id)
-            self.panel_status = ("Ошибка Discord", "Не удалось обновить публичную панель.")
-            await self._refresh_admin_panel(interaction)
-            return
-        except Exception:
-            log.exception("Could not persist role label for message %s", message.id)
-            self.panel_status = ("Ошибка сохранения", "Название не сохранено в базе данных.")
-            await self._refresh_admin_panel(interaction)
-            return
+                    ).first()
+                    if panel is None:
+                        raise RuntimeError("Role panel record disappeared during label update")
+                    panel.roles_json = json.dumps(updated_roles, ensure_ascii=False)
+                    session.add(panel)
+                    await session.commit()
+            except discord.NotFound:
+                self.panel_status = (
+                    "Embed не найден",
+                    "Сообщение было удалено. Названия не изменены.",
+                )
+                await self._refresh_admin_panel(interaction)
+                return
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception("Could not update role labels on message %s", message.id)
+                self.panel_status = (
+                    "Ошибка Discord",
+                    "Не удалось обновить публичную панель.",
+                )
+                await self._refresh_admin_panel(interaction)
+                return
+            except Exception:
+                log.exception("Could not persist role labels for message %s", message.id)
+                self.panel_status = (
+                    "Ошибка сохранения",
+                    "Не удалось сохранить названия в базе данных.",
+                )
+                await self._refresh_admin_panel(interaction)
+                return
 
-        self.registered_roles = roles
-        self.bot.add_view(GameRoleView(self.bot, roles), message_id=message.id)
+            self.registered_roles = updated_roles
+            self.bot.add_view(GameRoleView(self.bot, updated_roles), message_id=message.id)
+
+        self.custom_labels.update(pending)
+        changed = len(labels)
+        remaining = max(0, len(self.selected_role_ids) - min(5, len(self.selected_role_ids)))
         self.panel_status = (
-            "Название обновлено",
-            f"{role.mention} теперь отображается как **{label}**.",
+            "Названия сохранены",
+            f"Обработано ролей: **{changed}**."
+            + (
+                f" Для следующих ролей снова нажми «Переименовать выбранные» "
+                f"(осталось до {remaining})."
+                if remaining
+                else ""
+            ),
         )
         await self._refresh_admin_panel(interaction)
 
@@ -528,19 +551,31 @@ class RolesMessageModal(discord.ui.Modal, title="Выбор Embed-сообщен
         await interaction.response.edit_message(embed=view.build_embed(), view=view)
 
 
-class RoleLabelModal(discord.ui.Modal, title="Название роли в панели"):
-    label = discord.ui.TextInput(
-        label="Отображаемое название",
-        placeholder="Например: Valorant",
-        min_length=1,
-        max_length=100,
-    )
-
-    def __init__(self, panel_view: RolesPanelView, role_id: int, current_label: str) -> None:
-        super().__init__()
+class RoleLabelsModal(discord.ui.Modal, title="Названия выбранных ролей"):
+    def __init__(
+        self, panel_view: RolesPanelView, roles: list[discord.Role]
+    ) -> None:
+        super().__init__(timeout=300)
         self.panel_view = panel_view
-        self.role_id = role_id
-        self.label.default = current_label
+        self.role_inputs: list[tuple[int, discord.ui.TextInput]] = []
+        for role in roles:
+            current = next(
+                (
+                    str(item["label"])
+                    for item in panel_view.registered_roles
+                    if int(item["id"]) == role.id
+                ),
+                panel_view.custom_labels.get(role.id, role.name),
+            )
+            field = discord.ui.TextInput(
+                label=role.name[:45],
+                placeholder="Оставь пустым, чтобы использовать название Discord-роли",
+                default=current[:100],
+                required=False,
+                max_length=100,
+            )
+            self.add_item(field)
+            self.role_inputs.append((role.id, field))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         view = self.panel_view
@@ -549,13 +584,12 @@ class RoleLabelModal(discord.ui.Modal, title="Название роли в па�
             or interaction.guild_id != view.guild_id
             or not can_manage_roles(interaction)
         ):
-            await send_embed(interaction, view.bot, "Эта панель доступна только её администратору.")
+            await send_embed(
+                interaction, view.bot, "Эта панель доступна только её администратору."
+            )
             return
-        label = str(self.label).strip()
-        if not label:
-            await send_embed(interaction, view.bot, "Название не может быть пустым.")
-            return
-        await view._save_role_label(interaction, self.role_id, label[:100])
+        labels = {role_id: str(field) for role_id, field in self.role_inputs}
+        await view._save_role_labels(interaction, labels)
 
 
 class RolesCommandsCog(commands.Cog):

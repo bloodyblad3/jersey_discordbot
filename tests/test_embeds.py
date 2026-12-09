@@ -104,6 +104,32 @@ async def test_icon_autocomplete_lists_only_available_assets() -> None:
     choices = await _icon_source_autocomplete(unavailable, "")
     assert {choice.value for choice in choices} == {"none", "custom"}
 
+    default_avatar_only = _icon_interaction(
+        bot_user=SimpleNamespace(
+            avatar=None,
+            display_avatar=SimpleNamespace(url="https://cdn.example.com/default.png"),
+        ),
+        guild_icon=None,
+    )
+    choices = await _icon_source_autocomplete(default_avatar_only, "")
+    assert {choice.value for choice in choices} == {"none", "custom"}
+
+
+def test_custom_icon_urls_are_written_to_author_and_footer_fields() -> None:
+    import discord
+
+    from jersey.cogs.commands.roles import _resolve_embed_icon_url
+
+    interaction = _icon_interaction()
+    custom_url = "https://cdn.example.com/custom.png"
+    icon_url = _resolve_embed_icon_url(interaction, "custom", custom_url)
+    embed = discord.Embed(title="Роли")
+    embed.set_author(name="Jersey", icon_url=icon_url)
+    embed.set_footer(text="Выбери роль", icon_url=icon_url)
+
+    assert embed.author.icon_url == custom_url
+    assert embed.footer.icon_url == custom_url
+
 
 def test_embed_icon_none_selection_clears_icon() -> None:
     from jersey.cogs.commands.roles import _resolve_embed_icon_url

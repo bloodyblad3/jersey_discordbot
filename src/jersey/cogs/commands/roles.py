@@ -89,6 +89,7 @@ class RolesPanelView(discord.ui.View):
         self.selected_role_ids: list[int] = []
         self.registered_roles: list[dict[str, str | int]] = []
         self.custom_labels: dict[int, str] = {}
+        self.rename_offset = 0
         self.panel_interaction: discord.Interaction | None = None
         self.panel_status: tuple[str, str] | None = None
         self._build_items()
@@ -195,6 +196,7 @@ class RolesPanelView(discord.ui.View):
             await send_embed(interaction, self.bot, "В выборе обнаружены повторяющиеся роли.")
             return
         self.selected_role_ids = values[:25]
+        self.rename_offset = 0
         self._build_items()
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
@@ -239,7 +241,10 @@ class RolesPanelView(discord.ui.View):
         if not selected_roles:
             await send_embed(interaction, self.bot, "Выбранные роли больше не существуют.")
             return
-        await interaction.response.send_modal(RoleLabelsModal(self, selected_roles[:5]))
+        if self.rename_offset >= len(selected_roles):
+            self.rename_offset = 0
+        batch = selected_roles[self.rename_offset : self.rename_offset + 5]
+        await interaction.response.send_modal(RoleLabelsModal(self, batch))
 
     async def _save_role_labels(
         self, interaction: discord.Interaction, labels: dict[int, str]
@@ -337,14 +342,16 @@ class RolesPanelView(discord.ui.View):
             self.bot.add_view(GameRoleView(self.bot, updated_roles), message_id=message.id)
 
         self.custom_labels.update(pending)
-        changed = len(labels)
-        remaining = max(0, len(self.selected_role_ids) - min(5, len(self.selected_role_ids)))
+        self.rename_offset += len(labels)
+        remaining = max(0, len(self.selected_role_ids) - self.rename_offset)
+        if remaining == 0:
+            self.rename_offset = 0
         self.panel_status = (
             "Названия сохранены",
-            f"Обработано ролей: **{changed}**."
+            f"Обработано ролей: **{len(labels)}**."
             + (
-                f" Для следующих ролей снова нажми «Переименовать выбранные» "
-                f"(осталось до {remaining})."
+                f" Следующая группа: ещё **{remaining}** ролей. "
+                "Нажми «Переименовать выбранные» ещё раз."
                 if remaining
                 else ""
             ),

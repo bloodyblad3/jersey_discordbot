@@ -26,13 +26,13 @@ def test_roles_is_a_single_admin_panel_command() -> None:
     assert roles.default_permissions is not None
     assert roles.default_permissions.administrator
     assert roles_module.can_manage_roles in roles.checks
-    create = next(
+    embeds = next(
         command
         for command in roles_module.RolesCommandsCog.__cog_app_commands__
-        if command.name == "create"
+        if command.name == "embeds"
     )
-    assert isinstance(create, discord.app_commands.Group)
-    assert {command.name for command in create.commands} == {"embed", "image", "edit"}
+    assert isinstance(embeds, discord.app_commands.Group)
+    assert {command.name for command in embeds.commands} == {"create", "image", "edit"}
 
 
 def test_roles_panel_supports_multiple_roles_and_existing_embed_messages() -> None:
@@ -63,18 +63,18 @@ def test_roles_panel_keeps_add_and_remove_as_panel_actions() -> None:
     assert "self.rename_offset" in source
     assert "selected_roles[self.rename_offset : self.rename_offset + 5]" in source
     assert "Убрать выбранные" in source
-    assert "Название роли" in source
+    assert "RoleLabelsModal" in source
     assert "self.selected_role_ids.clear()" not in source
 
 
 def test_regular_embed_publication_does_not_use_database_or_message_id() -> None:
-    create = next(
+    embeds = next(
         command
         for command in roles_module.RolesCommandsCog.__cog_app_commands__
-        if command.name == "create"
+        if command.name == "embeds"
     )
-    assert isinstance(create, discord.app_commands.Group)
-    embed = next(command for command in create.commands if command.name == "embed")
+    assert isinstance(embeds, discord.app_commands.Group)
+    embed = next(command for command in embeds.commands if command.name == "create")
     assert isinstance(embed, discord.app_commands.Command)
     source = inspect.getsource(embed.callback)
     assert "get_session" not in source
@@ -106,14 +106,14 @@ def test_embed_edit_copies_existing_embed_and_does_not_use_database() -> None:
     assert "message.author.id" in source
 
 
-def test_embed_edit_command_is_registered_in_create_group() -> None:
-    create = next(
+def test_embed_edit_command_is_registered_in_embeds_group() -> None:
+    embeds = next(
         command
         for command in roles_module.RolesCommandsCog.__cog_app_commands__
-        if command.name == "create"
+        if command.name == "embeds"
     )
-    assert isinstance(create, discord.app_commands.Group)
-    edit = next(command for command in create.commands if command.name == "edit")
+    assert isinstance(embeds, discord.app_commands.Group)
+    edit = next(command for command in embeds.commands if command.name == "edit")
     assert isinstance(edit, discord.app_commands.Command)
     assert edit.guild_only
 

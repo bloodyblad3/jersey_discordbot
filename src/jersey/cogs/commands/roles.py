@@ -132,7 +132,7 @@ class RolesPanelView(discord.ui.View):
         remove_button.callback = self._remove_selected
         self.add_item(remove_button)
         rename_button = discord.ui.Button(
-            label="Название роли",
+            label="Название (1 роль)",
             emoji="✏️",
             style=discord.ButtonStyle.secondary,
             row=2,
@@ -240,51 +240,49 @@ class RolesPanelView(discord.ui.View):
         self, interaction: discord.Interaction, role_id: int, label: str
     ) -> None:
         guild = interaction.guild
-        if guild is None or self.message_id is None:
-            await send_embed(interaction, self.bot, "Сначала укажи ID Embed.")
-            return
-        role = guild.get_role(role_id)
-        if role is None:
-            await send_embed(interaction, self.bot, "Выбранная роль больше не существует.")
-            return
-        await interaction.response.defer(ephemeral=True)
-        channel, message = await _find_message_channel(guild, self.message_id)
-        if message is None or channel is None:
-            await interaction.followup.send(
-                embed=create_embed(title="Embed не найден", description="Проверь ID сообщения."),
-                ephemeral=True,
-            )
-            return
-        if (
-            self.bot.user is None
-            or message.author.id != self.bot.user.id
-            or len(message.embeds) != 1
-        ):
-            await interaction.followup.send(
+        role = guild.get_role(role_id) if guild else None
+        if guild is None or role is None or self.message_id is None:
+            await interaction.response.send_message(
                 embed=create_embed(
-                    title="Неподходящее сообщение",
-                    description="Можно изменить название только у Embed Jersey.",
+                    title="Не удалось сохранить название",
+                    description="Проверь сервер, роль и ID Embed.",
                 ),
                 ephemeral=True,
             )
             return
-        roles = list(self.registered_roles)
-        found = False
+
+        await interaction.response.defer()
+        registered = next(
+            (item for item in self.registered_roles if int(item["id"]) == role_id),
+            None,
+        )
+        if registered is None:
+            self.custom_labels[role_id] = label
+            self.panel_status = (
+                "Название подготовлено",
+                f"Для {role.mention} будет использовано **{label}** при добавлении роли в Embed.",
+            )
+            await self._refresh_admin_panel(interaction)
+            return
+
+        channel, message = await _find_message_channel(guild, self.message_id)
+        if message is None or channel is None:
+            self.panel_status = ("Embed не найден", "Проверь ID сообщения. Название не изменено.")
+            await self._refresh_admin_panel(interaction)
+            return
+        if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
+            self.panel_status = (
+                "Неподходящее сообщение",
+                "Можно изменить название только у Embed Jersey.",
+            )
+            await self._refresh_admin_panel(interaction)
+            return
+
+        roles = [dict(item) for item in self.registered_roles]
         for item in roles:
             if int(item["id"]) == role_id:
                 item["label"] = label
-                found = True
                 break
-        if not found:
-            self.custom_labels[role_id] = label
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Название сохранено",
-                    description=f"Для роли {role.mention} будет использовано название **{label}** при добавлении.",
-                ),
-                ephemeral=True,
-            )
-            return
         try:
             await message.edit(view=GameRoleView(self.bot, roles))
             async with get_session() as session:
@@ -302,30 +300,22 @@ class RolesPanelView(discord.ui.View):
                 session.add(panel)
                 await session.commit()
         except discord.NotFound:
-            await interaction.followup.send(
-                embed=create_embed(title="Embed не найден", description="Сообщение было удалено."),
-                ephemeral=True,
-            )
+            self.panel_status = ("Embed не найден", "Сообщение было удалено. Название не изменено.")
+            await self._refresh_admin_panel(interaction)
             return
         except (discord.Forbidden, discord.HTTPException):
             log.exception("Could not update role label on message %s", message.id)
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Ошибка Discord", description="Не удалось обновить Embed."
-                ),
-                ephemeral=True,
-            )
+            self.panel_status = ("Ошибка Discord", "Не удалось обновить публичную панель.")
+            await self._refresh_admin_panel(interaction)
             return
         except Exception:
             log.exception("Could not persist role label for message %s", message.id)
-            await interaction.followup.send(
-                embed=create_embed(title="Ошибка сохранения", description="Название не сохранено."),
-                ephemeral=True,
-            )
+            self.panel_status = ("Ошибка сохранения", "Название не сохранено в базе данных.")
+            await self._refresh_admin_panel(interaction)
             return
+
         self.registered_roles = roles
-        self.custom_labels.pop(role_id, None)
-        self._build_items()
+        self.panel_status = ("Название обновлено", f"{role.mention} теперь отображается как **{label}**.")
         await self._refresh_admin_panel(interaction)
 
     async def _refresh_admin_panel(self, interaction: discord.Interaction) -> None:

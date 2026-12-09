@@ -123,7 +123,7 @@ async def test_icon_autocomplete_lists_only_available_assets() -> None:
         guild_icon=None,
     )
     choices = await _icon_source_autocomplete(default_avatar_only, "")
-    assert {choice.value for choice in choices} == {"none", "custom"}
+    assert {choice.value for choice in choices} == {"none", "custom", "server"}
 
 
 def test_custom_icon_urls_are_written_to_author_and_footer_fields() -> None:

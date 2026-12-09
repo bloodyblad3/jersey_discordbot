@@ -101,17 +101,30 @@ class AuditLogService:
                 if channel is None:
                     try:
                         channel = await self.bot.fetch_channel(channel_id)
-                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    except (discord.NotFound, discord.Forbidden):
+                        self._channels.pop(guild_id, None)
                         log.warning(
-                            "Audit destination is unavailable; event dropped (guild_id=%s, channel_id=%s)",
+                            "Audit destination was deleted or access was revoked; logging "
+                            "disabled in memory until an administrator reconfigures it "
+                            "(guild_id=%s, channel_id=%s)",
                             guild_id,
                             channel_id,
                         )
                         continue
+                    except discord.HTTPException:
+                        log.warning(
+                            "Audit destination request failed; event dropped "
+                            "(guild_id=%s, channel_id=%s)",
+                            guild_id,
+                            channel_id,
+                            exc_info=True,
+                        )
+                        continue
                 if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id:
+                    self._channels.pop(guild_id, None)
                     log.warning(
-                        "Audit destination is not a text channel in the configured guild "
-                        "(guild_id=%s, channel_id=%s)",
+                        "Audit destination is not a text channel in the configured guild; "
+                        "logging disabled in memory (guild_id=%s, channel_id=%s)",
                         guild_id,
                         channel_id,
                     )
@@ -121,7 +134,16 @@ class AuditLogService:
                         embed=embed,
                         allowed_mentions=discord.AllowedMentions.none(),
                     )
-                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                except (discord.NotFound, discord.Forbidden):
+                    self._channels.pop(guild_id, None)
+                    log.warning(
+                        "Audit channel was deleted or access was revoked; logging disabled "
+                        "in memory (guild_id=%s, channel_id=%s)",
+                        guild_id,
+                        channel_id,
+                        exc_info=True,
+                    )
+                except discord.HTTPException:
                     log.warning(
                         "Could not deliver audit event (guild_id=%s, channel_id=%s)",
                         guild_id,

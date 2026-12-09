@@ -88,6 +88,8 @@ def _matches_initial_schema(connection: Connection) -> bool:
             if table.name == "planner_items"
             else {"delivery_status", "pinned", "role_notified"}
             if table.name == "game_news_deliveries"
+            else {"audit_log_channel_id"}
+            if table.name == "guild_channel_configs"
             else set()
         )
         if actual_column_names not in (

@@ -31,8 +31,9 @@ async def test_keyed_lock_serializes_same_key_and_releases_idle_entries() -> Non
 async def test_cancelled_waiter_does_not_leak_keyed_lock_entry() -> None:
     pool = KeyedLockPool[int]()
     async with pool.hold(7):
-        waiter = asyncio.create_task(_wait_for_lock(pool, 7))
-        await asyncio.sleep(0)
+        waiter_started = asyncio.Event()
+        waiter = asyncio.create_task(_wait_for_lock(pool, 7, waiter_started))
+        await waiter_started.wait()
         assert pool.active_key_count == 1
         waiter.cancel()
         await asyncio.gather(waiter, return_exceptions=True)
@@ -40,7 +41,12 @@ async def test_cancelled_waiter_does_not_leak_keyed_lock_entry() -> None:
     assert pool.active_key_count == 0
 
 
-async def _wait_for_lock(pool: KeyedLockPool[int], key: int) -> None:
+async def _wait_for_lock(
+    pool: KeyedLockPool[int],
+    key: int,
+    started: asyncio.Event,
+) -> None:
+    started.set()
     async with pool.hold(key):
         pass
 

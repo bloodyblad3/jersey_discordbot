@@ -40,7 +40,7 @@ def test_roles_panel_supports_multiple_roles_and_existing_embed_messages() -> No
     assert "discord.ui.RoleSelect" in source
     assert "max_values=25" in source
     assert "_safe_self_assignable" in source
-    assert "channel.fetch_message(self.message_id)" in source
+    assert "_find_message_channel(guild, self.message_id)" in source
     assert "GameRolePanel" in source
     assert "message.edit(view=GameRoleView" in source
     assert "self.bot.add_view" in source
@@ -52,7 +52,13 @@ def test_roles_panel_keeps_add_and_remove_as_panel_actions() -> None:
     assert "_remove_selected" in source
     assert "self.selected_role_ids" in source
     assert "self.registered_roles" in source
+    assert "default_values=selected_defaults" in source
+    assert "RoleLabelModal" in source
+    assert "_refresh_admin_panel" in source
+    assert "discord.NotFound" in source
     assert "Убрать выбранные" in source
+    assert "Название роли" in source
+    assert "self.selected_role_ids.clear()" not in source
 
 
 def test_regular_embed_publication_does_not_use_database_or_message_id() -> None:
@@ -104,3 +110,11 @@ def test_embed_edit_command_is_registered_in_create_group() -> None:
     edit = next(command for command in create.commands if command.name == "edit")
     assert isinstance(edit, discord.app_commands.Command)
     assert edit.guild_only
+
+
+def test_message_lookup_supports_message_id_without_channel_picker() -> None:
+    source = inspect.getsource(roles_module.RolesPanelView)
+    lookup = inspect.getsource(roles_module._find_message_channel)
+    assert "discord.ui.ChannelSelect" not in source
+    assert "guild.text_channels" in lookup
+    assert "channel.fetch_message(message_id)" in lookup

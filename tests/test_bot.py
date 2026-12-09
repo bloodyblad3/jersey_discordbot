@@ -207,6 +207,7 @@ def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None
     assert [field.name for field in embed.fields] == [
         "⏰ Reminders",
         "📊 Polls",
+        "🧾 Аудит-логи",
         "🎧 Voice",
         "🎭 Roles",
     ]

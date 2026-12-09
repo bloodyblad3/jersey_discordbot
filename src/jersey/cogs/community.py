@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Mapping
 
@@ -10,17 +9,12 @@ from sqlmodel import col, select
 
 from jersey.database import get_session
 from jersey.models import GameRolePanel, GuildJoinRole
+from jersey.services.keyed_lock import KeyedLockPool
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_list
 
 log = logging.getLogger(__name__)
-_MEMBER_ROLE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
-
-
-def _member_role_lock(guild_id: int, member_id: int) -> asyncio.Lock:
-    """Serialize role changes for one member across overlapping interactions."""
-    key = (guild_id, member_id)
-    return _MEMBER_ROLE_LOCKS.setdefault(key, asyncio.Lock())
+_MEMBER_ROLE_LOCKS: KeyedLockPool[tuple[int, int]] = KeyedLockPool()
 
 
 def _selected_role_ids(interaction_data: Mapping[str, object] | None) -> list[int] | None:
@@ -124,7 +118,7 @@ class GameRoleSelect(discord.ui.Select):
         removed: list[str] = []
         failed: list[str] = []
 
-        async with _member_role_lock(guild.id, interaction.user.id):
+        async with _MEMBER_ROLE_LOCKS.hold((guild.id, interaction.user.id)):
             try:
                 member = await guild.fetch_member(interaction.user.id)
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):

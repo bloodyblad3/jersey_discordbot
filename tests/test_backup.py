@@ -149,3 +149,21 @@ def test_single_backup_enforces_size_limit_and_preserves_existing_backup(tmp_pat
 
     assert existing.exists()
     assert len(list(directory.glob("jersey-*.sqlite3"))) == 1
+
+
+def test_restore_rejects_invalid_backup_and_preserves_current_database(tmp_path) -> None:
+    target = tmp_path / "target.sqlite3"
+    create_database(target, "live data")
+    invalid_backup = tmp_path / "invalid.sqlite3"
+    invalid_backup.write_bytes(b"not a SQLite database")
+
+    with pytest.raises(sqlite3.DatabaseError):
+        restore_database(
+            invalid_backup,
+            target,
+            pre_restore_directory=tmp_path / "pre-restore",
+        )
+
+    with sqlite3.connect(target) as connection:
+        assert connection.execute("SELECT value FROM records").fetchone()[0] == "live data"
+    assert not (tmp_path / "pre-restore").exists()

@@ -395,7 +395,11 @@ class RolesPanelView(discord.ui.View):
             )
             await self._refresh_admin_panel(interaction)
             return
-        if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
+        if (
+            self.bot.user is None
+            or message.author.id != self.bot.user.id
+            or len(message.embeds) != 1
+        ):
             self.panel_status = (
                 "Неподходящее сообщение",
                 "Можно использовать только одно Embed-сообщение, опубликованное Jersey.",
@@ -559,9 +563,7 @@ class RolesMessageModal(discord.ui.Modal, title="Выбор Embed-сообщен
 
 
 class RoleLabelsModal(discord.ui.Modal, title="Названия выбранных ролей"):
-    def __init__(
-        self, panel_view: RolesPanelView, roles: list[discord.Role]
-    ) -> None:
+    def __init__(self, panel_view: RolesPanelView, roles: list[discord.Role]) -> None:
         super().__init__(timeout=300)
         self.panel_view = panel_view
         self.role_inputs: list[tuple[int, discord.ui.TextInput]] = []
@@ -591,9 +593,7 @@ class RoleLabelsModal(discord.ui.Modal, title="Названия выбранны
             or interaction.guild_id != view.guild_id
             or not can_manage_roles(interaction)
         ):
-            await send_embed(
-                interaction, view.bot, "Эта панель доступна только её администратору."
-            )
+            await send_embed(interaction, view.bot, "Эта панель доступна только её администратору.")
             return
         labels = {role_id: str(field) for role_id, field in self.role_inputs}
         await view._save_role_labels(interaction, labels)

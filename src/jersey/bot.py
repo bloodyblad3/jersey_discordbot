@@ -175,7 +175,7 @@ class JerseyBot(commands.Bot):
         )
 
     async def on_message(self, message: discord.Message) -> None:
-        # Deliberately do not read message.content, attachments or embeds.
+        # Only author/channel metadata is passed to the audit logger.
         if message.guild is not None and not message.author.bot:
             self.audit_logs.log_event(
                 message.guild.id,
@@ -193,12 +193,7 @@ class JerseyBot(commands.Bot):
             or getattr(interaction.user, "bot", False)
         ):
             return
-        command = interaction.command
-        command_name = (
-            command.qualified_name
-            if command is not None
-            else str((interaction.data or {}).get("name", "unknown"))
-        )
+        command_name = _interaction_command_name(interaction.data)
         self.audit_logs.log_event(
             interaction.guild_id,
             "Использована slash-команда",

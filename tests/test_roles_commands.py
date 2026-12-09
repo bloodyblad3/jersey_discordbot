@@ -9,7 +9,7 @@ import jersey.cogs.commands.roles as roles_module
 
 def test_role_panel_create_is_generic_embed_without_reaction_mode() -> None:
     assert not hasattr(roles_module.RolesCommandsCog, "reaction")
-    source = inspect.getsource(roles.RolesCommandsCog.create_embed_message.callback)
+    source = inspect.getsource(roles_module.RolesCommandsCog.create_embed_message.callback)
     assert "panel_type" not in source
     assert "GameRolePanel" not in source
     assert "ReactionRoleMessage" not in source
@@ -58,7 +58,7 @@ def test_roles_panel_keeps_add_and_remove_as_panel_actions() -> None:
 def test_regular_embed_publication_does_not_use_database_or_message_id() -> None:
     create = next(
         command
-        for command in roles.RolesCommandsCog.__cog_app_commands__
+        for command in roles_module.RolesCommandsCog.__cog_app_commands__
         if command.name == "create"
     )
     assert isinstance(create, discord.app_commands.Group)
@@ -71,7 +71,7 @@ def test_regular_embed_publication_does_not_use_database_or_message_id() -> None
 
 
 def test_multiple_role_assignment_checks_hierarchy_and_reports_partial_results() -> None:
-    source = inspect.getsource(roles.RolesCommandsCog.give_roles)
+    source = inspect.getsource(roles_module.RolesCommandsCog.give_roles)
     assert "role >= bot_member.top_role" in source
     assert "role >= actor.top_role" in source
     assert "discord.Forbidden" in source
@@ -80,14 +80,14 @@ def test_multiple_role_assignment_checks_hierarchy_and_reports_partial_results()
 
 
 def test_image_publication_is_attachment_based_and_database_independent() -> None:
-    source = inspect.getsource(roles.RolesCommandsCog.create_image.callback)
+    source = inspect.getsource(roles_module.RolesCommandsCog.create_image.callback)
     assert "discord.Attachment" in source
     assert "attach_files" in source
     assert "get_session" not in source
 
 
 def test_embed_edit_copies_existing_embed_and_does_not_use_database() -> None:
-    source = inspect.getsource(roles.RolesCommandsCog.edit_embed.callback)
+    source = inspect.getsource(roles_module.RolesCommandsCog.edit_embed.callback)
     assert "message.embeds[0].copy()" in source
     assert "message.edit(embed=embed)" in source
     assert "get_session" not in source
@@ -97,7 +97,7 @@ def test_embed_edit_copies_existing_embed_and_does_not_use_database() -> None:
 def test_embed_edit_command_is_registered_in_create_group() -> None:
     create = next(
         command
-        for command in roles.RolesCommandsCog.__cog_app_commands__
+        for command in roles_module.RolesCommandsCog.__cog_app_commands__
         if command.name == "create"
     )
     assert isinstance(create, discord.app_commands.Group)

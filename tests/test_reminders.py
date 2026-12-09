@@ -754,10 +754,10 @@ def test_planner_delivery_embed_formats_reminder_and_timer_titles_and_body() -> 
     from jersey.cogs.reminders import _planner_delivery_embed
 
     reminder = _planner_delivery_embed(
-        123, "Ежедневный сброс", "Первая строка\\nВторая строка", "reminder"
+        123, "Ежедневный сброс", "Первая строка\nВторая строка", "reminder"
     )
     assert reminder.title == "Напоминание • <@123> Ежедневный сброс"
-    assert reminder.description == "Первая строка\\nВторая строка"
+    assert reminder.description == "Первая строка\nВторая строка"
     assert reminder.footer.text == "Jersey • Systems"
 
     timer = _planner_delivery_embed(456, "Чай", "", "timer")

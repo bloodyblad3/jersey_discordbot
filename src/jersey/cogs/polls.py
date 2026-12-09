@@ -1343,6 +1343,25 @@ class PollSetupView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(preview=False), view=self)
 
     def build_embed(self, *, preview: bool) -> discord.Embed:
+        if preview:
+            created_at = datetime.now(UTC)
+            ends_at = (
+                created_at + timedelta(hours=self.duration_hours)
+                if self.duration_hours
+                else None
+            )
+            return build_poll_embed(
+                self.title,
+                self.options,
+                [0] * len(self.options),
+                ends_at=ends_at,
+                closed=False,
+                creator_id=self.owner_id,
+                created_at=created_at,
+                allow_multiple=self.allow_multiple,
+                response_count=0,
+            )
+
         duration = f"{self.duration_hours} ч." if self.duration_hours else "без срока"
         channel_text = f"<#{self.channel_id}>" if self.channel_id else "не выбран"
         mode = "несколько вариантов" if self.allow_multiple else "один вариант"
@@ -1351,7 +1370,7 @@ class PollSetupView(discord.ui.View):
             for index, option in enumerate(self.options, 1)
         )
         embed = create_embed(
-            title="👁️  Предпросмотр голосования" if preview else "⚙️  Настройки голосования",
+            title="⚙️  Настройки голосования",
             description=(
                 f"**{discord.utils.escape_markdown(self.title)}**\n"
                 f"{options_text}\n\n"

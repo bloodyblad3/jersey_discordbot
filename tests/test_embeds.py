@@ -48,6 +48,15 @@ def test_embed_icon_source_reports_unavailable_assets() -> None:
     interaction = _icon_interaction(bot_user=None, guild_icon=None)
     with pytest.raises(ValueError, match="собственный аватар"):
         _resolve_embed_icon_url(interaction, "bot", None)
+    default_avatar_only = _icon_interaction(
+        bot_user=SimpleNamespace(
+            avatar=None,
+            display_avatar=SimpleNamespace(url="https://cdn.example.com/default.png"),
+        ),
+        guild_icon=None,
+    )
+    with pytest.raises(ValueError, match="собственный аватар"):
+        _resolve_embed_icon_url(default_avatar_only, "bot", None)
     with pytest.raises(ValueError, match="нет доступной иконки"):
         _resolve_embed_icon_url(interaction, "server", None)
 
@@ -71,7 +80,8 @@ def test_embed_author_and_footer_receive_selected_icon_urls() -> None:
     from jersey.cogs.commands.roles import _resolve_embed_icon_url
 
     bot_user = SimpleNamespace(
-        display_avatar=SimpleNamespace(url="https://cdn.example.com/bot-avatar.png")
+        avatar=object(),
+        display_avatar=SimpleNamespace(url="https://cdn.example.com/bot-avatar.png"),
     )
     guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
     interaction = _icon_interaction(bot_user=bot_user, guild_icon=guild_icon)

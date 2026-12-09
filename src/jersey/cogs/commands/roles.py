@@ -60,12 +60,9 @@ async def _icon_source_autocomplete(
     user = interaction.client.user
     if user is not None and user.avatar is not None:
         options.append(app_commands.Choice(name="Аватар бота", value="bot"))
-    guild = interaction.guild
-    if guild is not None and guild.icon is not None:
-        options.append(app_commands.Choice(name="Иконка сервера", value="server"))
     options.extend(
         [
-            app_commands.Choice(name="Иконка сервера (если доступна)", value="server_if_available"),
+            app_commands.Choice(name="Иконка сервера", value="server"),
             app_commands.Choice(name="Собственный URL", value="custom"),
             app_commands.Choice(name="Без иконки", value="none"),
         ]
@@ -107,14 +104,9 @@ def _resolve_embed_icon_url(
         if user is None or user.avatar is None:
             raise ValueError("У бота не установлен собственный аватар.")
         return user.display_avatar.url
-    if source == "server_if_available":
-        guild = interaction.guild
-        return guild.icon.url if guild is not None and guild.icon is not None else None
     if source == "server":
         guild = interaction.guild
-        if guild is None or guild.icon is None:
-            raise ValueError("У этого сервера нет доступной иконки.")
-        return guild.icon.url
+        return guild.icon.url if guild is not None and guild.icon is not None else None
     raise ValueError("Неизвестный источник изображения.")
 
 
@@ -756,7 +748,7 @@ class RolesCommandsCog(commands.Cog):
         author_icon_source: str | None = None,
         footer: str = SYSTEMS_FOOTER,
         footer_icon_url: str = "",
-        footer_icon_source: str | None = "server_if_available",
+        footer_icon_source: str | None = "server",
         image_url: str = "",
         thumbnail_url: str = "",
         fields_json: str = "",

@@ -61,7 +61,9 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
     assert reddit.default_permissions is not None
     assert reddit.default_permissions.administrator
     assert reddit.guild_only
-    roles = _command(RolesCommandsCog.__cog_app_commands__, "roles")
+    roles = next(
+        command for command in RolesCommandsCog.__cog_app_commands__ if command.name == "roles"
+    )
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
 
     assert reddit.name == "reddit"

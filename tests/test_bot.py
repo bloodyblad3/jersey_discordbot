@@ -28,6 +28,7 @@ def _command(group: app_commands.Group, name: str) -> app_commands.Command:
 def test_bot_requests_only_required_gateway_intents() -> None:
     bot = JerseyBot()
     assert bot.intents.guilds
+    assert bot.intents.guild_messages
     assert not bot.intents.message_content
     assert bot.intents.members
     assert bot.tree.on_error == bot.on_app_command_error
@@ -245,3 +246,19 @@ def test_message_delete_listeners_clean_only_their_owned_message_references() ->
     assert "Poll" in polls
     assert "poll.message_id = None" in polls
     assert "poll.is_closed = True" in polls
+
+def test_audit_command_name_includes_subcommands_without_reading_values() -> None:
+    from jersey.bot import _interaction_command_name
+
+    payload = {
+        "name": "embeds",
+        "options": [
+            {
+                "name": "create",
+                "type": 1,
+                "options": [{"name": "title", "type": 3, "value": "private value"}],
+            }
+        ],
+    }
+    assert _interaction_command_name(payload) == "embeds create"
+    assert _interaction_command_name({"name": "poll"}) == "poll"

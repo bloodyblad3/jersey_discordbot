@@ -247,6 +247,7 @@ def test_message_delete_listeners_clean_only_their_owned_message_references() ->
     assert "poll.message_id = None" in polls
     assert "poll.is_closed = True" in polls
 
+
 def test_audit_command_name_includes_subcommands_without_reading_values() -> None:
     from jersey.bot import _interaction_command_name
 

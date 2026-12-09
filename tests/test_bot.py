@@ -61,20 +61,16 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
     assert reddit.default_permissions is not None
     assert reddit.default_permissions.administrator
     assert reddit.guild_only
-    roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
+    roles = _command(RolesCommandsCog.__cog_app_commands__, "roles")
     owner = _group(OwnerCommandsCog.__cog_app_commands__, "bot")
 
     assert reddit.name == "reddit"
     assert reddit.description == "Открыть панель управления Reddit Jersey"
-    role_groups = {
-        command.name: command
-        for command in roles.commands
-        if isinstance(command, app_commands.Group)
-    }
-    assert set(role_groups) == {"game"}
+    assert roles.guild_only
+    assert roles.default_permissions is not None
+    assert roles.default_permissions.administrator
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
     assert {command.name for command in create.commands} == {"embed", "image", "edit"}
-    assert {command.name for command in role_groups["game"].commands} == {"add", "remove"}
     assert {command.name for command in owner.commands} == {
         "ping",
         "status",
@@ -124,19 +120,13 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
     assert reddit.default_permissions is not None
     assert reddit.default_permissions.administrator
     assert can_manage_reddit in reddit.checks
-    roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
+    roles = _command(RolesCommandsCog.__cog_app_commands__, "roles")
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
     create_embed = _command(create, "embed")
+    assert can_manage_roles in roles.checks
+    assert roles.default_permissions is not None
+    assert roles.default_permissions.administrator
     assert can_manage_roles in create_embed.checks
-    for group in roles.commands:
-        if isinstance(group, app_commands.Group):
-            assert all(
-                isinstance(command, app_commands.Command)
-                and command.default_permissions is not None
-                and command.default_permissions.administrator
-                and can_manage_roles in command.checks
-                for command in group.commands
-            )
 
 
 def test_poll_and_remind_expose_only_root_commands() -> None:
@@ -181,8 +171,9 @@ def test_poll_close_and_reminder_cancel_use_centralized_admin_policy() -> None:
 def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> None:
     from jersey.cogs.temporary_voice import TemporaryVoiceCog
 
-    roles = _group(RolesCommandsCog.__cog_app_commands__, "roles")
-    assert {command.name for command in roles.commands} == {"game"}
+    roles = _command(RolesCommandsCog.__cog_app_commands__, "roles")
+    assert isinstance(roles, app_commands.Command)
+    assert can_manage_roles in roles.checks
     voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")
     assert {command.name for command in voice.commands} == {"panel"}
 

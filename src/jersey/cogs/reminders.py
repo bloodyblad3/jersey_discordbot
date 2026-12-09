@@ -797,6 +797,22 @@ def _planner_timer_duration(item: PlannerItem) -> int | None:
     return None
 
 
+def _planner_delivery_embed(
+    user_id: int,
+    title: str,
+    body: str,
+    kind: str,
+) -> discord.Embed:
+    """Build the compact notification embed; the actual ping is sent in message content."""
+    heading = {"timer": "Таймер", "event": "Событие"}.get(kind, "Напоминание")
+    embed = create_embed(
+        title=f"{heading} • <@{user_id}> {discord.utils.escape_markdown(title)[:180]}",
+        description=body.strip()[:4096] or None,
+    )
+    embed.set_footer(text="Jersey • Systems")
+    return embed
+
+
 def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> discord.Embed:
     zone_name = timezone_name or item.timezone
     lines = [
@@ -1499,14 +1515,7 @@ class RemindersCog(commands.Cog):
                 await self._retry_reminder(reminder_id, lease_token)
                 return
 
-        embed = create_embed(
-            title="⏰  Напоминание",
-            description=(
-                f"**{discord.utils.escape_markdown(title)}**\n\n"
-                "Это событие, которое ты просил не пропустить."
-            ),
-        )
-        embed.set_footer(text="Jersey • Systems")
+        embed = _planner_delivery_embed(user_id, title, "", "reminder")
         try:
             send = getattr(channel, "send", None)
             if send is None:
@@ -1693,29 +1702,17 @@ class RemindersCog(commands.Cog):
             and scheduled_at is not None
             and advance_at <= now < scheduled_at
         )
-        embed = create_embed(
-            title=(
-                "🔔  Предварительное напоминание"
-                if is_advance
-                else {"timer": "⏱️  Таймер", "event": "📅  Событие"}.get(kind, "⏰  Напоминание")
-            ),
-            description=f"**<@{user_id}>**\\n"
-            f"**{discord.utils.escape_markdown(title)}**"
-            + (f"\\n\\n{discord.utils.escape_markdown(body)}" if body else "")
-            + (
-                f"\\n\\nОсновное напоминание: <t:{_planner_timestamp(scheduled_at)}:F>"
-                if is_advance and scheduled_at is not None
-                else ""
-            ),
-        )
-        embed.set_footer(text="Jersey • Systems")
+        embed = _planner_delivery_embed(user_id, title, body, kind)
+        mention = f"<@{user_id}>"
+        allowed_mentions = discord.AllowedMentions(users=[discord.Object(id=user_id)])
         try:
             if delivery_mode in {"channel", "both"} and not channel_delivered:
                 if channel is None:
                     raise RuntimeError("Planner channel target was not resolved")
                 await channel.send(
+                    content=mention,
                     embed=embed,
-                    allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=user_id)]),
+                    allowed_mentions=allowed_mentions,
                 )
                 if not await self._mark_planner_delivery(item_id, token, "channel"):
                     return
@@ -1725,7 +1722,11 @@ class RemindersCog(commands.Cog):
                 user = self.bot.get_user(user_id)
                 if user is None:
                     user = await self.bot.fetch_user(user_id)
-                await user.send(embed=embed)
+                await user.send(
+                    content=mention,
+                    embed=embed,
+                    allowed_mentions=allowed_mentions,
+                )
                 if not await self._mark_planner_delivery(item_id, token, "dm"):
                     return
                 dm_delivered = True

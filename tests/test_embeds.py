@@ -107,11 +107,13 @@ async def test_icon_autocomplete_lists_only_available_assets() -> None:
     guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
     interaction = _icon_interaction(bot_user=bot_user, guild_icon=guild_icon)
     choices = await _icon_source_autocomplete(interaction, "")
-    assert {choice.value for choice in choices} == {"none", "custom", "bot", "server"}
+    assert {choice.value for choice in choices} == {
+        "none", "custom", "bot", "server", "server_if_available"
+    }
 
     unavailable = _icon_interaction(bot_user=None, guild_icon=None)
     choices = await _icon_source_autocomplete(unavailable, "")
-    assert {choice.value for choice in choices} == {"none", "custom"}
+    assert {choice.value for choice in choices} == {"none", "custom", "server_if_available"}
 
     default_avatar_only = _icon_interaction(
         bot_user=SimpleNamespace(
@@ -404,3 +406,12 @@ async def test_embed_color_autocomplete_offers_jersey_presets_and_keeps_custom_i
     assert {"#C41E3A", "#D97706", "#DC2626", "#1F2937", "#5865F2"} <= values
     filtered = await _embed_color_autocomplete(_icon_interaction(), "warning")
     assert [choice.value for choice in filtered] == ["#D97706"]
+
+
+def test_server_icon_default_falls_back_cleanly_when_guild_has_no_icon() -> None:
+    from jersey.cogs.commands.roles import _resolve_embed_icon_url
+
+    assert _resolve_embed_icon_url(_icon_interaction(), "server_if_available", None) is None
+    guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
+    interaction = _icon_interaction(guild_icon=guild_icon)
+    assert _resolve_embed_icon_url(interaction, "server_if_available", None) == guild_icon.url

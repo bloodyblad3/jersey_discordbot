@@ -476,7 +476,7 @@ GitHub Actions запускает CI при push и pull request в \`dev\` и \
 
 Обычный CI не требует Discord-токена или Redlisten key. Отдельный интеграционный smoke workflow запускается вручную и использует выделенные credentials; не используй для него production-бота. Подробности: [docs/github-secrets.md](docs/github-secrets.md).
 
-Полезные каталоги тестов: \`tests/test_reddit_*\`, \`tests/test_game_news_*\`, \`tests/test_reminders.py\`, \`tests/test_polls.py\`, \`tests/test_admin.py\`, \`tests/test_temporary_voice.py\`, \`tests/test_database_migrations.py\`, \`tests/test_backup.py\`.
+Полезные каталоги тестов: \`tests/test_reddit_*\`, \`tests/test_game_news_*\`, \`tests/test_reminders.py\`, \`tests/test_polls.py\`, \`tests/test_admin.py\`, \`tests/test_temporary_voice.py\`, \`tests/test_database_migrations.py\`, \`tests/test_backup.py, tests/test_audit.py, tests/test_keyed_lock.py\`.
 
 ## Документация
 
@@ -486,6 +486,7 @@ GitHub Actions запускает CI при push и pull request в \`dev\` и \
 | [docs/permissions.md](docs/permissions.md) | Проверки владельца сервера, администратора и владельца приложения |
 | [docs/backup-restore.md](docs/backup-restore.md) | Локальные backup-наборы, лимиты, восстановление и pre-restore |
 | [docs/audit-logs.md](docs/audit-logs.md) | События аудита, ограничения сбора данных, Discord Intents и настройка канала |
+| [docs/hosting-operations.md](docs/hosting-operations.md) | Проверенные лимиты Free, резервные точки, перезапуск и ручное продление |
 | [docs/github-secrets.md](docs/github-secrets.md) | GitHub Secrets и ручные интеграционные smoke-тесты |
 | [.env.example](.env.example) | Полный пример конфигурации |
 | [pyproject.toml](pyproject.toml) | Зависимости, инструменты качества и настройки тестов |

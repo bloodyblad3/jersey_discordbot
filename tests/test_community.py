@@ -44,7 +44,9 @@ async def test_member_role_lock_serializes_same_member_without_blocking_others()
     other_entered = asyncio.Event()
     release_first = asyncio.Event()
 
-    async def hold(key: tuple[int, int], entered: asyncio.Event, release: asyncio.Event | None = None) -> None:
+    async def hold(
+        key: tuple[int, int], entered: asyncio.Event, release: asyncio.Event | None = None
+    ) -> None:
         async with pool.hold(key):
             entered.set()
             if release is not None:

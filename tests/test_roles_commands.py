@@ -55,7 +55,11 @@ def test_roles_panel_keeps_add_and_remove_as_panel_actions() -> None:
     assert "default_values=selected_defaults" in source
     assert "RoleLabelModal" in source
     assert "_refresh_admin_panel" in source
+    assert "edit_original_response" in source
+    assert "interaction.message.edit" not in source
     assert "discord.NotFound" in source
+    assert "Название (1 роль)" in source
+    assert "self.custom_labels[role_id] = label" in source
     assert "Убрать выбранные" in source
     assert "Название роли" in source
     assert "self.selected_role_ids.clear()" not in source

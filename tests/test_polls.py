@@ -281,3 +281,36 @@ def test_poll_panel_has_no_redundant_back_button() -> None:
         if isinstance(child, jersey.cogs.polls.discord.ui.Button)
     }
     assert "← Назад" not in labels
+
+
+def test_poll_preview_uses_the_published_poll_embed_layout() -> None:
+    from jersey.cogs.polls import PollSetupView
+
+    setup = PollSetupView(
+        None,  # type: ignore[arg-type]
+        100,
+        "Какую игру выбрать?",
+        ["Dota 2", "Deadlock", "Wuthering Waves"],
+        None,
+    )
+    setup.duration_hours = 24
+    setup.allow_multiple = True
+
+    preview = setup.build_embed(preview=True)
+
+    assert preview.title == "📊  Какую игру выбрать?"
+    assert "Dota 2" in (preview.description or "")
+    assert "Deadlock" in (preview.description or "")
+    assert "Wuthering Waves" in (preview.description or "")
+    assert "▱" in (preview.description or "")
+    assert "Канал:" not in (preview.description or "")
+    assert "Режим:" not in (preview.description or "")
+    assert {field.name for field in preview.fields} >= {
+        "Участников",
+        "Выборов",
+        "Автор",
+        "Создано",
+        "Завершение",
+        "Статус",
+    }
+    assert preview.footer.text == "Jersey • Systems"

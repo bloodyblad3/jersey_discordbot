@@ -247,9 +247,7 @@ class RolesPanelView(discord.ui.View):
         channel, message = await _find_message_channel(guild, self.message_id)
         if message is None or channel is None:
             await interaction.followup.send(
-                embed=create_embed(
-                    title="Embed не найден", description="Проверь ID сообщения."
-                ),
+                embed=create_embed(title="Embed не найден", description="Проверь ID сообщения."),
                 ephemeral=True,
             )
             return

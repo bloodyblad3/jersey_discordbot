@@ -798,19 +798,35 @@ def _planner_timer_duration(item: PlannerItem) -> int | None:
 
 
 def _planner_delivery_embed(
-    user_id: int,
+    display_name: str,
     title: str,
     body: str,
     kind: str,
 ) -> discord.Embed:
-    """Build the compact notification embed; the actual ping is sent in message content."""
+    """Build an embed with a readable name; the actual ping is sent in message content."""
     heading = {"timer": "Таймер", "event": "Событие"}.get(kind, "Напоминание")
+    safe_name = discord.utils.escape_markdown(display_name)
     embed = create_embed(
-        title=f"{heading} • <@{user_id}> {discord.utils.escape_markdown(title)[:180]}",
+        title=f"{heading} • {safe_name} {discord.utils.escape_markdown(title)[:180]}",
         description=body.strip()[:4096] or None,
     )
     embed.set_footer(text="Jersey • Systems")
     return embed
+
+
+async def _planner_display_name(
+    bot: commands.Bot,
+    user_id: int,
+    guild: discord.Guild | None = None,
+) -> str:
+    """Prefer the guild nickname, then the user's global display name."""
+    member = guild.get_member(user_id) if guild is not None else None
+    if member is not None:
+        return member.display_name
+    user = bot.get_user(user_id)
+    if user is None:
+        user = await bot.fetch_user(user_id)
+    return user.display_name
 
 
 def _planner_item_embed(item: PlannerItem, timezone_name: str | None = None) -> discord.Embed:
@@ -1515,7 +1531,12 @@ class RemindersCog(commands.Cog):
                 await self._retry_reminder(reminder_id, lease_token)
                 return
 
-        embed = _planner_delivery_embed(user_id, title, "", "reminder")
+        display_name = await _planner_display_name(
+            self.bot,
+            user_id,
+            getattr(channel, "guild", None),
+        )
+        embed = _planner_delivery_embed(display_name, title, "", "reminder")
         try:
             send = getattr(channel, "send", None)
             if send is None:
@@ -1702,7 +1723,12 @@ class RemindersCog(commands.Cog):
             and scheduled_at is not None
             and advance_at <= now < scheduled_at
         )
-        embed = _planner_delivery_embed(user_id, title, body, kind)
+        display_name = await _planner_display_name(
+            self.bot,
+            user_id,
+            getattr(channel, "guild", None),
+        )
+        embed = _planner_delivery_embed(display_name, title, body, kind)
         mention = f"<@{user_id}>"
         allowed_mentions = discord.AllowedMentions(users=[discord.Object(id=user_id)])
         try:

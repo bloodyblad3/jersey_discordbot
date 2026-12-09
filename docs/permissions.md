@@ -21,7 +21,9 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/bot shutdown` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
 | `/voice panel` | Any guild member | Personal room controls; callbacks validate the room owner |
 | `/reddit add/list/remove/status` | Guild Owner or Guild Administrator | Only the current guild's feeds |
-| `/create embed` | Guild Owner or Guild Administrator | Creates and publishes an Embed |
+| `/embeds create` | Guild Owner or Guild Administrator | Creates and publishes an Embed |
+| `/embeds edit` | Guild Owner or Guild Administrator | Edits an Embed published by this bot |
+| `/embeds image` | Guild Owner or Guild Administrator | Publishes an image without an Embed |
 | `/roles game add/remove` | Guild Owner or Guild Administrator | Current guild role configuration |
 | `/poll` | Any guild member | Opens the private poll panel; server management controls are enabled only for administrators |
 | `/remind` | Any guild member | Opens the private planner for personal notes, timers, reminders and events |

@@ -996,18 +996,21 @@ class RolesCommandsCog(commands.Cog):
             old_author = embed.author
             author_name = author.strip() if author is not None else getattr(old_author, "name", "")
             if not author_name:
-                await send_embed(interaction, self.bot, "Укажи имя автора, чтобы изменить его иконку или ссылку.")
-                return
-            try:
-                resolved_author_icon = (
-                    _resolve_embed_icon_url(interaction, author_icon_source, author_icon_url)
-                    if author_icon_source is not None or author_icon_url is not None
-                    else getattr(old_author, "icon_url", None)
-                )
-            except ValueError as exc:
-                await send_embed(interaction, self.bot, str(exc))
-                return
-            embed.set_author(
+                if author_icon_source is not None or author_icon_url is not None:
+                    await send_embed(interaction, self.bot, "Укажи имя автора, чтобы изменить его иконку.")
+                    return
+                embed.remove_author()
+            else:
+                try:
+                    resolved_author_icon = (
+                        _resolve_embed_icon_url(interaction, author_icon_source, author_icon_url)
+                        if author_icon_source is not None or author_icon_url is not None
+                        else getattr(old_author, "icon_url", None)
+                    )
+                except ValueError as exc:
+                    await send_embed(interaction, self.bot, str(exc))
+                    return
+                embed.set_author(
                     name=author_name[:256],
                     url=(
                         author_url.strip() or None
@@ -1022,18 +1025,21 @@ class RolesCommandsCog(commands.Cog):
             old_footer = embed.footer
             footer_text = footer.strip() if footer is not None else getattr(old_footer, "text", "")
             if not footer_text:
-                await send_embed(interaction, self.bot, "Укажи текст футера, чтобы изменить его иконку.")
-                return
-            try:
-                resolved_footer_icon = (
-                    _resolve_embed_icon_url(interaction, footer_icon_source, footer_icon_url)
-                    if footer_icon_source is not None or footer_icon_url is not None
-                    else getattr(old_footer, "icon_url", None)
-                )
-            except ValueError as exc:
-                await send_embed(interaction, self.bot, str(exc))
-                return
-            embed.set_footer(
+                if footer_icon_source is not None or footer_icon_url is not None:
+                    await send_embed(interaction, self.bot, "Укажи текст футера, чтобы изменить его иконку.")
+                    return
+                embed.remove_footer()
+            else:
+                try:
+                    resolved_footer_icon = (
+                        _resolve_embed_icon_url(interaction, footer_icon_source, footer_icon_url)
+                        if footer_icon_source is not None or footer_icon_url is not None
+                        else getattr(old_footer, "icon_url", None)
+                    )
+                except ValueError as exc:
+                    await send_embed(interaction, self.bot, str(exc))
+                    return
+                embed.set_footer(
                     text=footer_text[:2048],
                     icon_url=resolved_footer_icon,
                 )

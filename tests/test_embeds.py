@@ -23,6 +23,77 @@ def _fake_bot() -> Any:
     )
 
 
+
+def _icon_interaction(*, bot_user: Any = None, guild_icon: Any = None) -> Any:
+    return SimpleNamespace(
+        client=SimpleNamespace(user=bot_user),
+        guild=SimpleNamespace(icon=guild_icon) if guild_icon is not ... else None,
+    )
+
+
+def test_embed_icon_source_resolves_bot_and_server_assets() -> None:
+    from jersey.cogs.commands.roles import _resolve_embed_icon_url
+
+    bot_user = SimpleNamespace(
+        display_avatar=SimpleNamespace(url="https://cdn.example.com/bot-avatar.png")
+    )
+    guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
+    interaction = _icon_interaction(bot_user=bot_user, guild_icon=guild_icon)
+
+    assert _resolve_embed_icon_url(interaction, "bot", None) == bot_user.display_avatar.url
+    assert _resolve_embed_icon_url(interaction, "server", None) == guild_icon.url
+
+
+def test_embed_icon_source_reports_unavailable_assets() -> None:
+    from jersey.cogs.commands.roles import _resolve_embed_icon_url
+
+    interaction = _icon_interaction(bot_user=None, guild_icon=None)
+    with pytest.raises(ValueError, match="Аватар бота"):
+        _resolve_embed_icon_url(interaction, "bot", None)
+    with pytest.raises(ValueError, match="нет доступной иконки"):
+        _resolve_embed_icon_url(interaction, "server", None)
+
+
+def test_embed_icon_source_accepts_only_http_custom_urls() -> None:
+    from jersey.cogs.commands.roles import _resolve_embed_icon_url
+
+    interaction = _icon_interaction()
+    url = "https://cdn.example.com/custom.png"
+    assert _resolve_embed_icon_url(interaction, "custom", url) == url
+    assert _resolve_embed_icon_url(interaction, None, url) == url
+    with pytest.raises(ValueError, match="должен начинаться"):
+        _resolve_embed_icon_url(interaction, "custom", "file:///tmp/icon.png")
+    with pytest.raises(ValueError, match="укажи URL"):
+        _resolve_embed_icon_url(interaction, "custom", None)
+
+
+def test_embed_author_and_footer_receive_selected_icon_urls() -> None:
+    import discord
+
+    from jersey.cogs.commands.roles import _resolve_embed_icon_url
+
+    bot_user = SimpleNamespace(
+        display_avatar=SimpleNamespace(url="https://cdn.example.com/bot-avatar.png")
+    )
+    guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
+    interaction = _icon_interaction(bot_user=bot_user, guild_icon=guild_icon)
+    embed = discord.Embed(title="Роли", description="Выбери игру")
+    embed.set_author(name="Jersey", icon_url=_resolve_embed_icon_url(interaction, "bot", None))
+    embed.set_footer(
+        text="Выбери нужную роль",
+        icon_url=_resolve_embed_icon_url(interaction, "server", None),
+    )
+
+    assert embed.author.icon_url == bot_user.display_avatar.url
+    assert embed.footer.icon_url == guild_icon.url
+
+
+def test_embed_icon_none_selection_clears_icon() -> None:
+    from jersey.cogs.commands.roles import _resolve_embed_icon_url
+
+    assert _resolve_embed_icon_url(_icon_interaction(), "none", None) is None
+
+
 def test_default_embed_uses_systems_branding_without_bot_thumbnail() -> None:
     embed = create_embed("Title", "Description", bot=_fake_bot())
     assert embed.title == "Title"

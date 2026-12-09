@@ -392,3 +392,14 @@ def test_explicit_embed_color_is_preserved() -> None:
 def test_custom_footer_is_normalized_to_systems_branding() -> None:
     embed = create_embed("Title", footer_text="Custom footer")
     assert embed.footer.text == SYSTEMS_FOOTER
+
+
+@pytest.mark.asyncio
+async def test_embed_color_autocomplete_offers_jersey_presets_and_keeps_custom_input_available() -> None:
+    from jersey.cogs.commands.roles import _embed_color_autocomplete
+
+    choices = await _embed_color_autocomplete(_icon_interaction(), "")
+    values = {choice.value for choice in choices}
+    assert {"#C41E3A", "#D97706", "#DC2626", "#1F2937", "#5865F2"} <= values
+    filtered = await _embed_color_autocomplete(_icon_interaction(), "warning")
+    assert [choice.value for choice in filtered] == ["#D97706"]

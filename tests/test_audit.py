@@ -72,6 +72,7 @@ def test_audit_events_do_not_use_message_content_intent() -> None:
     assert bot.intents.members
     assert not bot.intents.message_content
 
+
 def test_stale_delivery_failure_does_not_disable_new_destination() -> None:
     service = AuditLogService(FakeBot())  # type: ignore[arg-type]
     service.set_channel(10, 20)

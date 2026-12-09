@@ -663,7 +663,7 @@ class RolesCommandsCog(commands.Cog):
         view.panel_interaction = interaction
         await interaction.response.send_message(embed=view.build_embed(), view=view, ephemeral=True)
 
-    @embeds.command(name="embed", description="Создать и опубликовать настраиваемый Embed")
+    @embeds.command(name="create", description="Создать и опубликовать настраиваемый Embed")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(can_manage_roles)

@@ -89,6 +89,8 @@ class RolesPanelView(discord.ui.View):
         self.selected_role_ids: list[int] = []
         self.registered_roles: list[dict[str, str | int]] = []
         self.custom_labels: dict[int, str] = {}
+        self.panel_interaction: discord.Interaction | None = None
+        self.panel_status: tuple[str, str] | None = None
         self._build_items()
 
     def _build_items(self) -> None:
@@ -163,6 +165,8 @@ class RolesPanelView(discord.ui.View):
             value="\n".join(lines)[:1024] or "Панель ещё не настроена.",
             inline=False,
         )
+        if self.panel_status is not None:
+            embed.add_field(name=self.panel_status[0], value=self.panel_status[1][:1024], inline=False)
         embed.set_footer(text="Jersey • Systems")
         return embed
 
@@ -327,63 +331,46 @@ class RolesPanelView(discord.ui.View):
     async def _refresh_admin_panel(self, interaction: discord.Interaction) -> None:
         self._build_items()
         try:
-            if interaction.message is not None:
-                await interaction.message.edit(embed=self.build_embed(), view=self)
+            if self.panel_interaction is None:
+                raise RuntimeError("Original /roles interaction is not attached to the panel")
+            await self.panel_interaction.edit_original_response(embed=self.build_embed(), view=self)
         except discord.NotFound:
-            log.info("Ephemeral roles configuration panel %s is no longer available", self.owner_id)
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Настройки применены",
-                    description="Сообщение с панелью настройки больше недоступно. Открой /roles снова.",
-                ),
-                ephemeral=True,
-            )
+            log.info("Ephemeral roles configuration panel %s expired", self.owner_id)
         except discord.HTTPException:
             log.exception("Could not refresh ephemeral roles configuration panel")
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Настройки применены",
-                    description="Не удалось обновить панель. Открой /roles, чтобы продолжить.",
-                ),
-                ephemeral=True,
-            )
 
     async def _change_selected(self, interaction: discord.Interaction, *, add: bool) -> None:
         if not await self._authorized(interaction):
             return
         guild = interaction.guild
+        await interaction.response.defer()
         if guild is None:
-            await send_embed(interaction, self.bot, "Команда доступна только на сервере.")
+            self.panel_status = ("Ошибка", "Команда доступна только на сервере.")
+            await self._refresh_admin_panel(interaction)
             return
         if self.message_id is None:
-            await send_embed(interaction, self.bot, "Сначала укажи ID Embed.")
+            self.panel_status = ("Не указан Embed", "Сначала укажи ID сообщения.")
+            await self._refresh_admin_panel(interaction)
             return
         if not self.selected_role_ids:
-            await send_embed(interaction, self.bot, "Выбери хотя бы одну роль.")
+            self.panel_status = ("Нет выбранных ролей", "Выбери хотя бы одну роль в списке.")
+            await self._refresh_admin_panel(interaction)
             return
-        await interaction.response.defer(ephemeral=True)
+
         channel, message = await _find_message_channel(guild, self.message_id)
         if message is None or channel is None:
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Embed не найден",
-                    description="Проверь ID сообщения и убедись, что у бота есть доступ к каналу.",
-                ),
-                ephemeral=True,
+            self.panel_status = (
+                "Embed не найден",
+                "Проверь ID сообщения и доступ бота к каналу. Панель настройки остаётся открытой.",
             )
+            await self._refresh_admin_panel(interaction)
             return
-        if (
-            self.bot.user is None
-            or message.author.id != self.bot.user.id
-            or len(message.embeds) != 1
-        ):
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Неподходящее сообщение",
-                    description="Можно использовать только одно Embed-сообщение, опубликованное Jersey.",
-                ),
-                ephemeral=True,
+        if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
+            self.panel_status = (
+                "Неподходящее сообщение",
+                "Можно использовать только одно Embed-сообщение, опубликованное Jersey.",
             )
+            await self._refresh_admin_panel(interaction)
             return
 
         async with get_session() as session:
@@ -400,13 +387,8 @@ class RolesPanelView(discord.ui.View):
         selected_roles = [guild.get_role(role_id) for role_id in self.selected_role_ids]
         bot_member = guild.me
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Недостаточно прав",
-                    description="Боту необходимо разрешение **Manage Roles**.",
-                ),
-                ephemeral=True,
-            )
+            self.panel_status = ("Недостаточно прав", "Боту необходимо разрешение **Manage Roles**.")
+            await self._refresh_admin_panel(interaction)
             return
 
         added: list[str] = []
@@ -424,9 +406,7 @@ class RolesPanelView(discord.ui.View):
                 if len(new_roles) >= 25:
                     skipped.append(f"{role.mention} — достигнут лимит 25 ролей")
                     continue
-                new_roles.append(
-                    {"id": role.id, "label": self.custom_labels.get(role.id, role.name)[:100]}
-                )
+                new_roles.append({"id": role.id, "label": self.custom_labels.get(role.id, role.name)[:100]})
                 self.custom_labels.pop(role.id, None)
                 added.append(role.mention)
         else:
@@ -436,49 +416,32 @@ class RolesPanelView(discord.ui.View):
             ]
             new_roles = [item for item in new_roles if int(item["id"]) not in selected_ids]
             if not removed:
-                await interaction.followup.send(
-                    embed=create_embed(
-                        title="Нечего удалять",
-                        description="Среди выбранных ролей нет ролей из этой панели.",
-                    ),
-                    ephemeral=True,
-                )
+                self.panel_status = ("Нечего удалять", "Среди выбранных ролей нет ролей из этой панели.")
+                await self._refresh_admin_panel(interaction)
                 return
 
         if add and not added:
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Роли не добавлены",
-                    description="\n".join(skipped) or "Нет доступных ролей для добавления.",
-                ),
-                ephemeral=True,
+            self.panel_status = (
+                "Роли не добавлены",
+                "\n".join(skipped) or "Нет доступных ролей для добавления.",
             )
+            await self._refresh_admin_panel(interaction)
             return
 
         try:
             await message.edit(view=GameRoleView(self.bot, new_roles) if new_roles else None)
         except discord.NotFound:
-            await interaction.followup.send(
-                embed=create_embed(title="Embed не найден", description="Сообщение было удалено."),
-                ephemeral=True,
-            )
+            self.panel_status = ("Embed не найден", "Сообщение было удалено. Проверь ID.")
+            await self._refresh_admin_panel(interaction)
             return
         except discord.Forbidden:
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Нет доступа", description="Discord запретил изменение Embed."
-                ),
-                ephemeral=True,
-            )
+            self.panel_status = ("Нет доступа", "Discord запретил изменение Embed.")
+            await self._refresh_admin_panel(interaction)
             return
         except discord.HTTPException:
             log.exception("Could not update role components on message %s", message.id)
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Ошибка Discord", description="Не удалось обновить панель ролей."
-                ),
-                ephemeral=True,
-            )
+            self.panel_status = ("Ошибка Discord", "Не удалось обновить публичную панель ролей.")
+            await self._refresh_admin_panel(interaction)
             return
 
         try:
@@ -504,30 +467,25 @@ class RolesPanelView(discord.ui.View):
                 await message.edit(view=GameRoleView(self.bot, old_roles) if old_roles else None)
             except discord.HTTPException:
                 log.exception("Could not roll back Discord role panel %s", message.id)
-            await interaction.followup.send(
-                embed=create_embed(
-                    title="Не удалось сохранить",
-                    description="Изменение отменено: база данных не подтвердила сохранение.",
-                ),
-                ephemeral=True,
+            self.panel_status = (
+                "Не удалось сохранить",
+                "Изменение отменено: база данных не подтвердила сохранение.",
             )
+            await self._refresh_admin_panel(interaction)
             return
 
         if new_roles:
             self.bot.add_view(GameRoleView(self.bot, new_roles), message_id=message.id)
         self.registered_roles = new_roles
-        await self._refresh_admin_panel(interaction)
-        summary = []
+        summary: list[str] = []
         if added:
             summary.append("**Добавлены:** " + ", ".join(added))
         if removed:
             summary.append("**Удалены:** " + ", ".join(removed))
         if skipped:
             summary.append("**Пропущены:** " + "; ".join(skipped))
-        await interaction.followup.send(
-            embed=create_embed(title="Панель ролей обновлена", description="\n".join(summary)),
-            ephemeral=True,
-        )
+        self.panel_status = ("Панель ролей обновлена", "\n".join(summary) or "Изменения применены.")
+        await self._refresh_admin_panel(interaction)
 
 
 class RolesMessageModal(discord.ui.Modal, title="Выбор Embed-сообщения"):
@@ -608,6 +566,7 @@ class RolesCommandsCog(commands.Cog):
             await send_embed(interaction, self.bot, "Команда доступна только на сервере.")
             return
         view = RolesPanelView(self, interaction.user.id, guild.id)
+        view.panel_interaction = interaction
         await interaction.response.send_message(embed=view.build_embed(), view=view, ephemeral=True)
 
     @create.command(name="embed", description="Создать и опубликовать настраиваемый Embed")

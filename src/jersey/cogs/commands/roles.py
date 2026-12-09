@@ -243,17 +243,27 @@ class RolesPanelView(discord.ui.View):
         if role is None:
             await send_embed(interaction, self.bot, "Выбранная роль больше не существует.")
             return
+        await interaction.response.defer(ephemeral=True)
         channel, message = await _find_message_channel(guild, self.message_id)
         if message is None or channel is None:
-            await send_embed(interaction, self.bot, "Embed не найден. Проверь ID сообщения.")
+            await interaction.followup.send(
+                embed=create_embed(
+                    title="Embed не найден", description="Проверь ID сообщения."
+                ),
+                ephemeral=True,
+            )
             return
         if (
             self.bot.user is None
             or message.author.id != self.bot.user.id
             or len(message.embeds) != 1
         ):
-            await send_embed(
-                interaction, self.bot, "Можно изменить название только у Embed Jersey."
+            await interaction.followup.send(
+                embed=create_embed(
+                    title="Неподходящее сообщение",
+                    description="Можно изменить название только у Embed Jersey.",
+                ),
+                ephemeral=True,
             )
             return
         roles = list(self.registered_roles)
@@ -265,7 +275,7 @@ class RolesPanelView(discord.ui.View):
                 break
         if not found:
             self.custom_labels[role_id] = label
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 embed=create_embed(
                     title="Название сохранено",
                     description=f"Для роли {role.mention} будет использовано название **{label}** при добавлении.",
@@ -273,7 +283,6 @@ class RolesPanelView(discord.ui.View):
                 ephemeral=True,
             )
             return
-        await interaction.response.defer(ephemeral=True)
         try:
             await message.edit(view=GameRoleView(self.bot, roles))
             async with get_session() as session:

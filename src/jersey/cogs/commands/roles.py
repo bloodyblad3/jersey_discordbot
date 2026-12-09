@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 
 import discord
 from discord import app_commands
@@ -25,7 +26,7 @@ def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> s
     return f"Панель создана: {jump_url}\nMessage ID: `{message_id}`\nСледующий шаг: {next_step}."
 
 
-def _component_value_ids(data: dict[str, object] | None) -> list[int]:
+def _component_value_ids(data: Mapping[str, object] | None) -> list[int]:
     raw = data.get("values") if data else None
     if not isinstance(raw, list) or not all(isinstance(value, str) for value in raw):
         return []
@@ -192,7 +193,10 @@ class RolesPanelView(discord.ui.View):
         if not await self._authorized(interaction):
             return
         guild = interaction.guild
-        channel = guild.get_channel(self.channel_id) if guild and self.channel_id else None
+        if guild is None:
+            await send_embed(interaction, self.bot, "Команда доступна только на сервере.")
+            return
+        channel = guild.get_channel(self.channel_id) if self.channel_id else None
         if not isinstance(channel, discord.TextChannel) or self.message_id is None:
             await send_embed(interaction, self.bot, "Сначала выбери канал и укажи ID Embed.")
             return

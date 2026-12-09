@@ -1019,8 +1019,6 @@ class RolesCommandsCog(commands.Cog):
                     ),
                     icon_url=resolved_author_icon,
                 )
-            else:
-                embed.remove_author()
         if footer is not None or footer_icon_url is not None or footer_icon_source is not None:
             old_footer = embed.footer
             footer_text = footer.strip() if footer is not None else getattr(old_footer, "text", "")

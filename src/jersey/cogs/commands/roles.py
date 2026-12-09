@@ -99,9 +99,7 @@ class RolesPanelView(discord.ui.View):
         message_button.callback = self._open_message_modal
         self.add_item(message_button)
         selected_defaults = [
-            discord.SelectDefaultValue(
-                id=role_id, type=discord.SelectDefaultValueType.role
-            )
+            discord.SelectDefaultValue(id=role_id, type=discord.SelectDefaultValueType.role)
             for role_id in self.selected_role_ids
         ]
         role_select = discord.ui.RoleSelect(
@@ -229,11 +227,7 @@ class RolesPanelView(discord.ui.View):
             await send_embed(interaction, self.bot, "Выбранная роль больше не существует.")
             return
         current = next(
-            (
-                str(item["label"])
-                for item in self.registered_roles
-                if int(item["id"]) == role.id
-            ),
+            (str(item["label"]) for item in self.registered_roles if int(item["id"]) == role.id),
             self.custom_labels.get(role.id, role.name),
         )
         await interaction.response.send_modal(RoleLabelModal(self, role.id, current))
@@ -253,8 +247,14 @@ class RolesPanelView(discord.ui.View):
         if message is None or channel is None:
             await send_embed(interaction, self.bot, "Embed не найден. Проверь ID сообщения.")
             return
-        if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
-            await send_embed(interaction, self.bot, "Можно изменить название только у Embed Jersey.")
+        if (
+            self.bot.user is None
+            or message.author.id != self.bot.user.id
+            or len(message.embeds) != 1
+        ):
+            await send_embed(
+                interaction, self.bot, "Можно изменить название только у Embed Jersey."
+            )
             return
         roles = list(self.registered_roles)
         found = False
@@ -299,7 +299,9 @@ class RolesPanelView(discord.ui.View):
         except (discord.Forbidden, discord.HTTPException):
             log.exception("Could not update role label on message %s", message.id)
             await interaction.followup.send(
-                embed=create_embed(title="Ошибка Discord", description="Не удалось обновить Embed."),
+                embed=create_embed(
+                    title="Ошибка Discord", description="Не удалось обновить Embed."
+                ),
                 ephemeral=True,
             )
             return

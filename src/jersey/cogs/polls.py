@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from collections.abc import Mapping, Sequence
@@ -15,16 +14,13 @@ from sqlmodel import col, select, update
 from jersey.database import get_session
 from jersey.models import GuildChannelConfig, Poll, PollVote
 from jersey.permissions import is_guild_admin
+from jersey.services.keyed_lock import KeyedLockPool
 from jersey.services.tasks import cancel_loop
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_int_list, load_json_string_list
 
 log = logging.getLogger(__name__)
-_POLL_LOCKS: dict[int, asyncio.Lock] = {}
-
-
-def _poll_lock(poll_id: int) -> asyncio.Lock:
-    return _POLL_LOCKS.setdefault(poll_id, asyncio.Lock())
+_POLL_LOCKS: KeyedLockPool[int] = KeyedLockPool()
 
 
 def parse_poll_options(raw: str) -> list[str]:
@@ -191,7 +187,7 @@ class PollSelect(discord.ui.Select):
             await send_embed(interaction, self.bot, "Голосовать можно только на сервере.")
             return
 
-        async with _poll_lock(self.poll_id):
+        async with _POLL_LOCKS.hold(self.poll_id):
             async with get_session() as session:
                 poll = (
                     await session.exec(
@@ -552,7 +548,7 @@ class PollAdminView(discord.ui.View):
             await send_embed(interaction, self.cog.bot, "Это голосование уже завершено.")
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        async with _poll_lock(int(poll.id or 0)):
+        async with _POLL_LOCKS.hold(int(poll.id or 0)):
             async with get_session() as session:
                 current = (
                     await session.exec(
@@ -1051,7 +1047,7 @@ class PollsCog(commands.Cog):
         guild = interaction.guild
         if guild is None:
             return
-        async with _poll_lock(poll_id):
+        async with _POLL_LOCKS.hold(poll_id):
             async with get_session() as session:
                 poll = (
                     await session.exec(
@@ -1137,7 +1133,7 @@ class PollsCog(commands.Cog):
         ]
         poll_ids = [poll.id for poll in due if poll.id is not None]
         for poll_id in poll_ids:
-            async with _poll_lock(poll_id):
+            async with _POLL_LOCKS.hold(poll_id):
                 async with get_session() as session:
                     claimed = await session.exec(
                         update(Poll)

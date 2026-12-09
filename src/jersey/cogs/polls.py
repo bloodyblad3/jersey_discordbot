@@ -1346,9 +1346,7 @@ class PollSetupView(discord.ui.View):
         if preview:
             created_at = datetime.now(UTC)
             ends_at = (
-                created_at + timedelta(hours=self.duration_hours)
-                if self.duration_hours
-                else None
+                created_at + timedelta(hours=self.duration_hours) if self.duration_hours else None
             )
             return build_poll_embed(
                 self.title,

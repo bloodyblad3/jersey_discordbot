@@ -72,6 +72,7 @@ def test_audit_log_settings_are_available_and_can_be_disabled() -> None:
     assert "permissions.send_messages" in selected_source
     assert "permissions.embed_links" in selected_source
 
+
 def test_admin_panel_rejects_interactions_from_another_guild() -> None:
     import inspect
 

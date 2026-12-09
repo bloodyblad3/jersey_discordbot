@@ -71,8 +71,8 @@ def test_slash_commands_are_grouped_by_purpose() -> None:
     assert roles.guild_only
     assert roles.default_permissions is not None
     assert roles.default_permissions.administrator
-    create = _group(RolesCommandsCog.__cog_app_commands__, "create")
-    assert {command.name for command in create.commands} == {"embed", "image", "edit"}
+    embeds = _group(RolesCommandsCog.__cog_app_commands__, "embeds")
+    assert {command.name for command in embeds.commands} == {"create", "image", "edit"}
     assert {command.name for command in owner.commands} == {
         "ping",
         "status",
@@ -126,8 +126,8 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
         command for command in RolesCommandsCog.__cog_app_commands__ if command.name == "roles"
     )
     assert isinstance(roles, app_commands.Command)
-    create = _group(RolesCommandsCog.__cog_app_commands__, "create")
-    create_embed = _command(create, "embed")
+    embeds = _group(RolesCommandsCog.__cog_app_commands__, "embeds")
+    create_embed = _command(embeds, "create")
     assert can_manage_roles in roles.checks
     assert roles.default_permissions is not None
     assert roles.default_permissions.administrator

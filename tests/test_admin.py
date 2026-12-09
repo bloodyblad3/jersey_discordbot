@@ -44,6 +44,7 @@ def test_message_cleanup_is_part_of_the_admin_panel() -> None:
     assert "bulk=True" in source
     assert "1 <= amount <= 100" in source
 
+
 def test_audit_log_settings_are_available_and_can_be_disabled() -> None:
     import inspect
 

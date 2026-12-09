@@ -27,16 +27,19 @@ async def _icon_source_autocomplete(
     current: str,
 ) -> list[app_commands.Choice[str]]:
     """Offer only icon sources available in the invoking guild and bot session."""
-    options = [
-        app_commands.Choice(name="Без иконки", value="none"),
-        app_commands.Choice(name="Собственный URL", value="custom"),
-    ]
+    options: list[app_commands.Choice[str]] = []
     user = interaction.client.user
     if user is not None and user.avatar is not None:
         options.append(app_commands.Choice(name="Аватар бота", value="bot"))
     guild = interaction.guild
     if guild is not None and guild.icon is not None:
         options.append(app_commands.Choice(name="Иконка сервера", value="server"))
+    options.extend(
+        [
+            app_commands.Choice(name="Собственный URL", value="custom"),
+            app_commands.Choice(name="Без иконки", value="none"),
+        ]
+    )
     query = current.casefold().strip()
     return [
         option

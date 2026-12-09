@@ -122,7 +122,9 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
     assert reddit.default_permissions is not None
     assert reddit.default_permissions.administrator
     assert can_manage_reddit in reddit.checks
-    roles = _command(RolesCommandsCog.__cog_app_commands__, "roles")
+    roles = next(
+        command for command in RolesCommandsCog.__cog_app_commands__ if command.name == "roles"
+    )
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
     create_embed = _command(create, "embed")
     assert can_manage_roles in roles.checks
@@ -174,7 +176,9 @@ def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> Non
     from jersey.cogs.temporary_voice import TemporaryVoiceCog
     from jersey.permissions import can_manage_roles
 
-    roles = _command(RolesCommandsCog.__cog_app_commands__, "roles")
+    roles = next(
+        command for command in RolesCommandsCog.__cog_app_commands__ if command.name == "roles"
+    )
     assert isinstance(roles, app_commands.Command)
     assert can_manage_roles in roles.checks
     voice = _group(TemporaryVoiceCog.__cog_app_commands__, "voice")

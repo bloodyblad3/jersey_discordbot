@@ -125,7 +125,7 @@ def test_matching_legacy_schema_is_stamped_without_rewriting_data() -> None:
             assert tuple(row) == (10, 30, "[123, 456]")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0013_game_news_delivery_state"
+                == "0014_audit_log_channel"
             )
     finally:
         engine.dispose()
@@ -264,7 +264,7 @@ def test_current_schema_upgrade_adds_reminder_delivery_state_without_data_loss()
             assert {"delivery_status", "pinned", "role_notified"} <= delivery_columns
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0013_game_news_delivery_state"
+                == "0014_audit_log_channel"
             )
     finally:
         engine.dispose()
@@ -293,7 +293,7 @@ def test_reddit_controls_migration_preserves_feeds_and_adds_safe_defaults() -> N
             assert tuple(feed) == ("WutheringWaves", 10, 1, "null")
             assert (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                == "0013_game_news_delivery_state"
+                == "0014_audit_log_channel"
             )
     finally:
         engine.dispose()
@@ -344,5 +344,34 @@ def test_post_baseline_migrations_can_downgrade_and_upgrade_again() -> None:
             command.upgrade(config, "head")
             assert "planner_items" in inspect(connection).get_table_names()
             assert "game_news_deliveries" in inspect(connection).get_table_names()
+    finally:
+        engine.dispose()
+
+def test_audit_channel_migration_preserves_existing_guild_settings() -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            config = _migration_config(connection)
+            command.upgrade(config, "0013_game_news_delivery_state")
+            connection.execute(
+                text(
+                    "INSERT INTO guild_channel_configs "
+                    "(guild_id, reminders_channel_id, polls_channel_id) "
+                    "VALUES (7, 70, 71)"
+                )
+            )
+            _migrate_connection(connection)
+        with engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT reminders_channel_id, polls_channel_id, audit_log_channel_id "
+                    "FROM guild_channel_configs WHERE guild_id=7"
+                )
+            ).one()
+            assert tuple(row) == (70, 71, None)
+            assert (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0014_audit_log_channel"
+            )
     finally:
         engine.dispose()

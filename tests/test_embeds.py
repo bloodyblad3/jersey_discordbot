@@ -107,9 +107,7 @@ async def test_icon_autocomplete_lists_only_available_assets() -> None:
     guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
     interaction = _icon_interaction(bot_user=bot_user, guild_icon=guild_icon)
     choices = await _icon_source_autocomplete(interaction, "")
-    assert {choice.value for choice in choices} == {
-        "none", "custom", "bot", "server"
-    }
+    assert {choice.value for choice in choices} == {"none", "custom", "bot", "server"}
 
     unavailable = _icon_interaction(bot_user=None, guild_icon=None)
     choices = await _icon_source_autocomplete(unavailable, "")

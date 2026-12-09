@@ -2226,8 +2226,17 @@ class PlannerSetupView(discord.ui.View):
 
     @discord.ui.button(label="👁️ Предпросмотр", style=discord.ButtonStyle.secondary, row=4)
     async def preview(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        # Preview the exact notification embed, not another copy of the settings summary.
+        embed = _planner_delivery_embed(
+            interaction.user.display_name,
+            self.title,
+            self.body,
+            self.kind,
+        )
         await interaction.response.edit_message(
-            embed=self.build_embed(preview=True), view=PlannerPreviewView(self)
+            content=None,
+            embed=embed,
+            view=PlannerPreviewView(self),
         )
 
     async def _schedule(self, interaction: discord.Interaction) -> None:

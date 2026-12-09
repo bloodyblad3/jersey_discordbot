@@ -3,9 +3,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Hashable
 from contextlib import asynccontextmanager
-from typing import Generic, TypeVar
-
-Key = TypeVar("Key", bound=Hashable)
 
 
 class _LockEntry:
@@ -14,7 +11,7 @@ class _LockEntry:
         self.users = 0
 
 
-class KeyedLockPool(Generic[Key]):
+class KeyedLockPool[Key: Hashable]:
     """Serialize work by key and discard idle locks after the last waiter exits."""
 
     def __init__(self) -> None:

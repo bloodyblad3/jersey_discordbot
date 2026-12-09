@@ -8,7 +8,11 @@ from discord import app_commands
 from discord.ext import commands
 from sqlmodel import select
 
-from jersey.cogs.community import GameRoleView, _role_options, _safe_self_assignable
+from jersey.cogs.community import (
+    GameRoleView,
+    _role_options,
+    _safe_self_assignable,
+)
 from jersey.database import get_session
 from jersey.models import GameRolePanel, GuildJoinRole
 from jersey.permissions import can_manage_roles
@@ -71,14 +75,20 @@ class RolesPanelView(discord.ui.View):
         role_select.callback = self._roles_selected
         self.add_item(role_select)
         add_button = discord.ui.Button(
-            label="Добавить выбранные", emoji="➕", style=discord.ButtonStyle.success,
-            row=3, disabled=not self.selected_role_ids,
+            label="Добавить выбранные",
+            emoji="➕",
+            style=discord.ButtonStyle.success,
+            row=3,
+            disabled=not self.selected_role_ids,
         )
         add_button.callback = self._add_selected
         self.add_item(add_button)
         remove_button = discord.ui.Button(
-            label="Убрать выбранные", emoji="➖", style=discord.ButtonStyle.danger,
-            row=3, disabled=not self.selected_role_ids or not self.registered_roles,
+            label="Убрать выбранные",
+            emoji="➖",
+            style=discord.ButtonStyle.danger,
+            row=3,
+            disabled=not self.selected_role_ids or not self.registered_roles,
         )
         remove_button.callback = self._remove_selected
         self.add_item(remove_button)
@@ -86,7 +96,9 @@ class RolesPanelView(discord.ui.View):
     def build_embed(self) -> discord.Embed:
         guild = self.bot.get_guild(self.guild_id)
         channel = guild.get_channel(self.channel_id) if guild and self.channel_id else None
-        channel_text = channel.mention if isinstance(channel, discord.TextChannel) else "не выбран"
+        channel_text = (
+            channel.mention if isinstance(channel, discord.TextChannel) else "не выбран"
+        )
         message_text = str(self.message_id) if self.message_id else "не указан"
         lines = []
         for item in self.registered_roles:
@@ -95,8 +107,9 @@ class RolesPanelView(discord.ui.View):
         embed = create_embed(
             title="🎭  Управление панелью ролей",
             description=(
-                "Выбери Embed-сообщение Jersey, отметь несколько ролей и добавь их одним действием. "
-                "Участники смогут самостоятельно получать и снимать эти роли через меню под Embed.\n\n"
+                "Выбери Embed-сообщение Jersey, отметь несколько ролей и добавь их одним "
+                "действием. Участники смогут самостоятельно получать и снимать эти роли "
+                "через меню под Embed.\n\n"
                 "**Порядок:** канал → ID сообщения → роли → действие."
             ),
         )
@@ -117,7 +130,9 @@ class RolesPanelView(discord.ui.View):
             or interaction.guild_id != self.guild_id
             or not can_manage_roles(interaction)
         ):
-            await send_embed(interaction, self.bot, "Эта панель доступна только её администратору.")
+            await send_embed(
+                interaction, self.bot, "Эта панель доступна только её администратору."
+            )
             return False
         return True
 
@@ -193,13 +208,17 @@ class RolesPanelView(discord.ui.View):
             message = await channel.fetch_message(self.message_id)
         except discord.NotFound:
             await interaction.followup.send(
-                embed=create_embed(title="Embed не найден", description="Проверь канал и ID сообщения."),
+                embed=create_embed(
+                    title="Embed не найден", description="Проверь канал и ID сообщения."
+                ),
                 ephemeral=True,
             )
             return
         except discord.Forbidden:
             await interaction.followup.send(
-                embed=create_embed(title="Нет доступа", description="Боту недоступно это сообщение."),
+                embed=create_embed(
+                    title="Нет доступа", description="Боту недоступно это сообщение."
+                ),
                 ephemeral=True,
             )
             return
@@ -210,7 +229,11 @@ class RolesPanelView(discord.ui.View):
                 ephemeral=True,
             )
             return
-        if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
+        if (
+            self.bot.user is None
+            or message.author.id != self.bot.user.id
+            or len(message.embeds) != 1
+        ):
             await interaction.followup.send(
                 embed=create_embed(
                     title="Неподходящее сообщение",
@@ -272,9 +295,7 @@ class RolesPanelView(discord.ui.View):
         else:
             selected_ids = set(self.selected_role_ids)
             removed = [
-                f"<@&{int(item['id'])}>"
-                for item in new_roles
-                if int(item["id"]) in selected_ids
+                f"<@&{int(item['id'])}>" for item in new_roles if int(item["id"]) in selected_ids
             ]
             new_roles = [item for item in new_roles if int(item["id"]) not in selected_ids]
             if not removed:
@@ -301,14 +322,18 @@ class RolesPanelView(discord.ui.View):
             await message.edit(view=GameRoleView(self.bot, new_roles) if new_roles else None)
         except discord.Forbidden:
             await interaction.followup.send(
-                embed=create_embed(title="Нет доступа", description="Discord запретил изменение Embed."),
+                embed=create_embed(
+                    title="Нет доступа", description="Discord запретил изменение Embed."
+                ),
                 ephemeral=True,
             )
             return
         except discord.HTTPException:
             log.exception("Could not update role components on message %s", message.id)
             await interaction.followup.send(
-                embed=create_embed(title="Ошибка Discord", description="Не удалось обновить панель ролей."),
+                embed=create_embed(
+                    title="Ошибка Discord", description="Не удалось обновить панель ролей."
+                ),
                 ephemeral=True,
             )
             return

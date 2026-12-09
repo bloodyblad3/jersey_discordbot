@@ -33,7 +33,8 @@ def test_embed_icon_source_resolves_bot_and_server_assets() -> None:
     from jersey.cogs.commands.roles import _resolve_embed_icon_url
 
     bot_user = SimpleNamespace(
-        display_avatar=SimpleNamespace(url="https://cdn.example.com/bot-avatar.png")
+        avatar=object(),
+        display_avatar=SimpleNamespace(url="https://cdn.example.com/bot-avatar.png"),
     )
     guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
     interaction = _icon_interaction(bot_user=bot_user, guild_icon=guild_icon)
@@ -46,7 +47,7 @@ def test_embed_icon_source_reports_unavailable_assets() -> None:
     from jersey.cogs.commands.roles import _resolve_embed_icon_url
 
     interaction = _icon_interaction(bot_user=None, guild_icon=None)
-    with pytest.raises(ValueError, match="Аватар бота"):
+    with pytest.raises(ValueError, match="собственный аватар"):
         _resolve_embed_icon_url(interaction, "bot", None)
     with pytest.raises(ValueError, match="нет доступной иконки"):
         _resolve_embed_icon_url(interaction, "server", None)
@@ -84,6 +85,24 @@ def test_embed_author_and_footer_receive_selected_icon_urls() -> None:
 
     assert embed.author.icon_url == bot_user.display_avatar.url
     assert embed.footer.icon_url == guild_icon.url
+
+
+@pytest.mark.asyncio
+async def test_icon_autocomplete_lists_only_available_assets() -> None:
+    from jersey.cogs.commands.roles import _icon_source_autocomplete
+
+    bot_user = SimpleNamespace(
+        avatar=object(),
+        display_avatar=SimpleNamespace(url="https://cdn.example.com/bot-avatar.png"),
+    )
+    guild_icon = SimpleNamespace(url="https://cdn.example.com/server-icon.png")
+    interaction = _icon_interaction(bot_user=bot_user, guild_icon=guild_icon)
+    choices = await _icon_source_autocomplete(interaction, "")
+    assert {choice.value for choice in choices} == {"none", "custom", "bot", "server"}
+
+    unavailable = _icon_interaction(bot_user=None, guild_icon=None)
+    choices = await _icon_source_autocomplete(unavailable, "")
+    assert {choice.value for choice in choices} == {"none", "custom"}
 
 
 def test_embed_icon_none_selection_clears_icon() -> None:

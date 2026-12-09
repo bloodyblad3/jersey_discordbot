@@ -53,13 +53,15 @@ def test_roles_panel_keeps_add_and_remove_as_panel_actions() -> None:
     assert "self.selected_role_ids" in source
     assert "self.registered_roles" in source
     assert "default_values=selected_defaults" in source
-    assert "RoleLabelModal" in source
+    assert "RoleLabelsModal" in source
     assert "_refresh_admin_panel" in source
     assert "edit_original_response" in source
     assert "interaction.message.edit" not in source
     assert "discord.NotFound" in source
-    assert "Название (1 роль)" in source
-    assert "self.custom_labels[role_id] = label" in source
+    assert "Переименовать выбранные" in source
+    assert "self.custom_labels.update(pending)" in source
+    assert "self.rename_offset" in source
+    assert "selected_roles[self.rename_offset : self.rename_offset + 5]" in source
     assert "Убрать выбранные" in source
     assert "Название роли" in source
     assert "self.selected_role_ids.clear()" not in source
@@ -122,3 +124,13 @@ def test_message_lookup_supports_message_id_without_channel_picker() -> None:
     assert "discord.ui.ChannelSelect" not in source
     assert "guild.text_channels" in lookup
     assert "channel.fetch_message(message_id)" in lookup
+
+
+
+def test_role_labels_modal_supports_individual_names_in_batches_of_five() -> None:
+    source = inspect.getsource(roles_module.RoleLabelsModal)
+    assert "discord.ui.TextInput" in source
+    assert "self.add_item(field)" in source
+    assert "max_length=100" in source
+    assert "required=False" in source
+    assert "view._save_role_labels(interaction, labels)" in source

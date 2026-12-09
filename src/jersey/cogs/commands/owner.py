@@ -98,7 +98,8 @@ class OwnerCommandsCog(commands.Cog):
                     "`/news` · панель официальных новостей игр\n"
                     "`/roles game add/remove` · управление игровыми ролями\n"
                     "`/admin` · настройки Reminders, Polls, Voice и Roles\n"
-                    "`/create embed` · опубликовать Embed-сообщение"
+                    "`/embeds create`, `/embeds edit` · создать или изменить Embed-сообщение\n"
+                    "`/embeds image` · опубликовать изображение без Embed"
                 ),
                 inline=False,
             )

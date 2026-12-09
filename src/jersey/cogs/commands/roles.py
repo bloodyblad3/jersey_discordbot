@@ -96,9 +96,7 @@ class RolesPanelView(discord.ui.View):
     def build_embed(self) -> discord.Embed:
         guild = self.bot.get_guild(self.guild_id)
         channel = guild.get_channel(self.channel_id) if guild and self.channel_id else None
-        channel_text = (
-            channel.mention if isinstance(channel, discord.TextChannel) else "не выбран"
-        )
+        channel_text = channel.mention if isinstance(channel, discord.TextChannel) else "не выбран"
         message_text = str(self.message_id) if self.message_id else "не указан"
         lines = []
         for item in self.registered_roles:
@@ -130,9 +128,7 @@ class RolesPanelView(discord.ui.View):
             or interaction.guild_id != self.guild_id
             or not can_manage_roles(interaction)
         ):
-            await send_embed(
-                interaction, self.bot, "Эта панель доступна только её администратору."
-            )
+            await send_embed(interaction, self.bot, "Эта панель доступна только её администратору.")
             return False
         return True
 
@@ -225,7 +221,9 @@ class RolesPanelView(discord.ui.View):
         except discord.HTTPException:
             log.exception("Could not fetch Embed %s for role configuration", self.message_id)
             await interaction.followup.send(
-                embed=create_embed(title="Ошибка Discord", description="Не удалось получить Embed."),
+                embed=create_embed(
+                    title="Ошибка Discord", description="Не удалось получить Embed."
+                ),
                 ephemeral=True,
             )
             return

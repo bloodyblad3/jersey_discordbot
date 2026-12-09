@@ -126,7 +126,6 @@ def test_message_lookup_supports_message_id_without_channel_picker() -> None:
     assert "channel.fetch_message(message_id)" in lookup
 
 
-
 def test_role_labels_modal_supports_individual_names_in_batches_of_five() -> None:
     source = inspect.getsource(roles_module.RoleLabelsModal)
     assert "discord.ui.TextInput" in source

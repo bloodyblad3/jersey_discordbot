@@ -807,7 +807,7 @@ def _planner_delivery_embed(
     heading = {"timer": "Таймер", "event": "Событие"}.get(kind, "Напоминание")
     safe_name = discord.utils.escape_markdown(display_name)
     embed = create_embed(
-        title=f"{heading} • {safe_name} {discord.utils.escape_markdown(title)[:180]}",
+        title=f"{heading} • {safe_name} • {discord.utils.escape_markdown(title)[:180]}",
         description=body.strip()[:4096] or None,
     )
     embed.set_footer(text="Jersey • Systems")

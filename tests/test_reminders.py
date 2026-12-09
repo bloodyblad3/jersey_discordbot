@@ -748,3 +748,18 @@ async def test_planner_delivery_targets_are_persisted_independently(
         assert not await cog._mark_planner_delivery(item_id, "expired-lease", "dm")
     finally:
         await engine.dispose()
+
+
+def test_planner_delivery_embed_formats_reminder_and_timer_titles_and_body() -> None:
+    from jersey.cogs.reminders import _planner_delivery_embed
+
+    reminder = _planner_delivery_embed(
+        123, "Ежедневный сброс", "Первая строка\\nВторая строка", "reminder"
+    )
+    assert reminder.title == "Напоминание • <@123> Ежедневный сброс"
+    assert reminder.description == "Первая строка\\nВторая строка"
+    assert reminder.footer.text == "Jersey • Systems"
+
+    timer = _planner_delivery_embed(456, "Чай", "", "timer")
+    assert timer.title == "Таймер • <@456> Чай"
+    assert timer.description is None

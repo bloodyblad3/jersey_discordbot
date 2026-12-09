@@ -4,51 +4,55 @@ import inspect
 
 import discord
 
-import jersey.cogs.commands.roles as roles
+import jersey.cogs.commands.roles as roles_module
 
 
 def test_role_panel_create_is_generic_embed_without_reaction_mode() -> None:
-    assert not hasattr(roles.RolesCommandsCog, "reaction")
+    assert not hasattr(roles_module.RolesCommandsCog, "reaction")
     source = inspect.getsource(roles.RolesCommandsCog.create_embed_message.callback)
     assert "panel_type" not in source
     assert "GameRolePanel" not in source
     assert "ReactionRoleMessage" not in source
 
 
-def test_role_commands_keep_game_role_and_join_role_management() -> None:
-    names = {command.name for command in roles.RolesCommandsCog.__cog_app_commands__}
-    assert "roles" in names
-    assert "create" in names
-    create_group = next(
+def test_roles_is_a_single_admin_panel_command() -> None:
+    roles = next(
         command
-        for command in roles.RolesCommandsCog.__cog_app_commands__
+        for command in roles_module.RolesCommandsCog.__cog_app_commands__
+        if command.name == "roles"
+    )
+    assert isinstance(roles, discord.app_commands.Command)
+    assert roles.guild_only
+    assert roles.default_permissions is not None
+    assert roles.default_permissions.administrator
+    assert roles_module.can_manage_roles in roles.checks
+    create = next(
+        command
+        for command in roles_module.RolesCommandsCog.__cog_app_commands__
         if command.name == "create"
     )
-    assert isinstance(create_group, discord.app_commands.Group)
-    assert {command.name for command in create_group.commands} == {"embed", "image", "edit"}
-    group = next(
-        command
-        for command in roles.RolesCommandsCog.__cog_app_commands__
-        if command.name == "roles"
-    )
-    assert isinstance(group, discord.app_commands.Group)
-    assert {command.name for command in group.commands} == {"game"}
+    assert isinstance(create, discord.app_commands.Group)
+    assert {command.name for command in create.commands} == {"embed", "image", "edit"}
 
 
-def test_game_role_panel_is_attached_to_an_existing_create_embed_message() -> None:
-    source = inspect.getsource(roles.RolesCommandsCog.add_game_role.callback)
-    assert "channel.fetch_message(int(message_id))" in source
-    assert "message.author.id != self.bot.user.id" in source
-    assert "GameRolePanel(" in source
-    group = next(
-        command
-        for command in roles.RolesCommandsCog.__cog_app_commands__
-        if command.name == "roles"
-    )
-    assert isinstance(group, discord.app_commands.Group)
-    game = next(command for command in group.commands if command.name == "game")
-    assert isinstance(game, discord.app_commands.Group)
-    assert {command.name for command in game.commands} == {"add", "remove"}
+def test_roles_panel_supports_multiple_roles_and_existing_embed_messages() -> None:
+    source = inspect.getsource(roles_module.RolesPanelView)
+    assert "discord.ui.RoleSelect" in source
+    assert "max_values=25" in source
+    assert "_safe_self_assignable" in source
+    assert "channel.fetch_message(self.message_id)" in source
+    assert "GameRolePanel" in source
+    assert "message.edit(view=GameRoleView" in source
+    assert "self.bot.add_view" in source
+
+
+def test_roles_panel_keeps_add_and_remove_as_panel_actions() -> None:
+    source = inspect.getsource(roles_module.RolesPanelView)
+    assert "_add_selected" in source
+    assert "_remove_selected" in source
+    assert "self.selected_role_ids" in source
+    assert "self.registered_roles" in source
+    assert "Убрать выбранные" in source
 
 
 def test_regular_embed_publication_does_not_use_database_or_message_id() -> None:

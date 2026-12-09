@@ -25,10 +25,8 @@ def _fake_bot() -> Any:
 
 
 def _icon_interaction(*, bot_user: Any = None, guild_icon: Any = None) -> Any:
-    return SimpleNamespace(
-        client=SimpleNamespace(user=bot_user),
-        guild=SimpleNamespace(icon=guild_icon) if guild_icon is not ... else None,
-    )
+    guild = SimpleNamespace(icon=guild_icon) if guild_icon is not ... else None
+    return SimpleNamespace(client=SimpleNamespace(user=bot_user), guild=guild)
 
 
 def test_embed_icon_source_resolves_bot_and_server_assets() -> None:

@@ -828,7 +828,7 @@ class RolesCommandsCog(commands.Cog):
             return
         await send_embed(interaction, self.bot, f"✅ Embed обновлён: {message.jump_url}")
 
-        async def set_join_role(
+    async def set_join_role(
         self,
         interaction: discord.Interaction,
         role: discord.Role,

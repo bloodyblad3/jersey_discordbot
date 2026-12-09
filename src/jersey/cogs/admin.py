@@ -203,7 +203,11 @@ class AdminPanelView(discord.ui.View):
                 self.add_item(member_select)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.owner_id or not is_guild_admin(interaction):
+        if (
+            interaction.user.id != self.owner_id
+            or interaction.guild_id != self.guild_id
+            or not is_guild_admin(interaction)
+        ):
             await send_embed(
                 interaction,
                 self.bot,

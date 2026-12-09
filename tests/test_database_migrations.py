@@ -347,6 +347,7 @@ def test_post_baseline_migrations_can_downgrade_and_upgrade_again() -> None:
     finally:
         engine.dispose()
 
+
 def test_audit_channel_migration_preserves_existing_guild_settings() -> None:
     engine = create_engine("sqlite://")
     try:

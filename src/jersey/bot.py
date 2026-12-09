@@ -19,6 +19,29 @@ from jersey.utils.subreddit import normalize_subreddit
 
 log = logging.getLogger(__name__)
 
+
+def _interaction_command_name(data: object) -> str:
+    """Return slash-command and subcommand names without inspecting option values."""
+    if not isinstance(data, dict):
+        return "unknown"
+    parts = [str(data.get("name") or "unknown")]
+    options = data.get("options")
+    while isinstance(options, list):
+        child = next(
+            (
+                option
+                for option in options
+                if isinstance(option, dict) and option.get("type") in (1, 2)
+            ),
+            None,
+        )
+        if child is None:
+            break
+        parts.append(str(child.get("name") or "unknown"))
+        options = child.get("options")
+    return " ".join(parts)
+
+
 EXTENSIONS = (
     "jersey.cogs.reddit",
     "jersey.cogs.game_news",

@@ -125,6 +125,7 @@ def test_reddit_and_role_management_use_centralized_guild_admin_check() -> None:
     roles = next(
         command for command in RolesCommandsCog.__cog_app_commands__ if command.name == "roles"
     )
+    assert isinstance(roles, app_commands.Command)
     create = _group(RolesCommandsCog.__cog_app_commands__, "create")
     create_embed = _command(create, "embed")
     assert can_manage_roles in roles.checks

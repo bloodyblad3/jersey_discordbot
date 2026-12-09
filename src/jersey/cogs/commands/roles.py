@@ -22,10 +22,6 @@ from jersey.utils.embeds import create_embed, send_embed
 log = logging.getLogger(__name__)
 
 
-def _panel_creation_message(jump_url: str, message_id: int, next_step: str) -> str:
-    return f"Панель создана: {jump_url}\nMessage ID: `{message_id}`\nСледующий шаг: {next_step}."
-
-
 def _component_value_ids(data: Mapping[str, object] | None) -> list[int]:
     raw = data.get("values") if data else None
     if not isinstance(raw, list) or not all(isinstance(value, str) for value in raw):
@@ -41,7 +37,6 @@ class RolesPanelView(discord.ui.View):
 
     def __init__(self, cog: RolesCommandsCog, owner_id: int, guild_id: int) -> None:
         super().__init__(timeout=600)
-        self.cog = cog
         self.bot = cog.bot
         self.owner_id = owner_id
         self.guild_id = guild_id
@@ -441,29 +436,6 @@ class RolesCommandsCog(commands.Cog):
             return
         view = RolesPanelView(self, interaction.user.id, guild.id)
         await interaction.response.send_message(embed=view.build_embed(), view=view, ephemeral=True)
-
-    async def _get_panel(
-        self,
-        interaction: discord.Interaction,
-        message_id: str,
-    ) -> GameRolePanel | None:
-        guild = interaction.guild
-        if guild is None:
-            return None
-        try:
-            numeric_id = int(message_id)
-        except ValueError:
-            return None
-
-        async with get_session() as session:
-            return (
-                await session.exec(
-                    select(GameRolePanel).where(
-                        GameRolePanel.guild_id == guild.id,
-                        GameRolePanel.message_id == numeric_id,
-                    )
-                )
-            ).first()
 
     @create.command(name="embed", description="Создать и опубликовать настраиваемый Embed")
     @app_commands.guild_only()

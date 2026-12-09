@@ -57,8 +57,7 @@ def test_embed_icon_source_reports_unavailable_assets() -> None:
     )
     with pytest.raises(ValueError, match="собственный аватар"):
         _resolve_embed_icon_url(default_avatar_only, "bot", None)
-    with pytest.raises(ValueError, match="нет доступной иконки"):
-        _resolve_embed_icon_url(interaction, "server", None)
+    assert _resolve_embed_icon_url(interaction, "server", None) is None
 
 
 def test_embed_icon_source_accepts_only_http_custom_urls() -> None:

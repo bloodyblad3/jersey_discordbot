@@ -46,6 +46,13 @@ class AuditLogService:
         else:
             self._channels[guild_id] = channel_id
 
+    def _disable_channel_if_current(self, guild_id: int, channel_id: int) -> bool:
+        """Disable a broken destination only if it is still the configured channel."""
+        if self._channels.get(guild_id) != channel_id:
+            return False
+        self._channels.pop(guild_id, None)
+        return True
+
     def log_event(
         self,
         guild_id: int,
@@ -102,7 +109,7 @@ class AuditLogService:
                     try:
                         channel = await self.bot.fetch_channel(channel_id)
                     except (discord.NotFound, discord.Forbidden):
-                        self._channels.pop(guild_id, None)
+                        self._disable_channel_if_current(guild_id, channel_id)
                         log.warning(
                             "Audit destination was deleted or access was revoked; logging "
                             "disabled in memory until an administrator reconfigures it "
@@ -121,7 +128,7 @@ class AuditLogService:
                         )
                         continue
                 if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id:
-                    self._channels.pop(guild_id, None)
+                    self._disable_channel_if_current(guild_id, channel_id)
                     log.warning(
                         "Audit destination is not a text channel in the configured guild; "
                         "logging disabled in memory (guild_id=%s, channel_id=%s)",
@@ -135,7 +142,7 @@ class AuditLogService:
                         allowed_mentions=discord.AllowedMentions.none(),
                     )
                 except (discord.NotFound, discord.Forbidden):
-                    self._channels.pop(guild_id, None)
+                    self._disable_channel_if_current(guild_id, channel_id)
                     log.warning(
                         "Audit channel was deleted or access was revoked; logging disabled "
                         "in memory (guild_id=%s, channel_id=%s)",

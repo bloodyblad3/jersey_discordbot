@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
+from urllib.parse import urlsplit
 
 import discord
 from discord import app_commands
@@ -20,6 +21,48 @@ from jersey.permissions import can_manage_roles
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
+
+EMBED_ICON_CHOICES = [
+    app_commands.Choice(name="Без иконки", value="none"),
+    app_commands.Choice(name="Аватар бота", value="bot"),
+    app_commands.Choice(name="Иконка сервера", value="server"),
+    app_commands.Choice(name="Собственный URL", value="custom"),
+]
+
+
+def _resolve_embed_icon_url(
+    interaction: discord.Interaction,
+    source: str | None,
+    custom_url: str | None,
+) -> str | None:
+    """Resolve a Discord asset or validate a user-provided HTTP(S) image URL."""
+    if source == "none":
+        if custom_url and custom_url.strip():
+            raise ValueError("При выборе «Без иконки» не указывай собственный URL.")
+        return None
+    if source in {None, "custom"}:
+        value = (custom_url or "").strip()
+        if not value:
+            if source == "custom":
+                raise ValueError("Для собственного изображения укажи URL.")
+            return None
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("URL изображения должен начинаться с https:// или http://.")
+        return value
+    if custom_url and custom_url.strip():
+        raise ValueError("Собственный URL можно указать только при выборе соответствующего источника.")
+    if source == "bot":
+        user = interaction.client.user
+        if user is None:
+            raise ValueError("Аватар бота сейчас недоступен.")
+        return user.display_avatar.url
+    if source == "server":
+        guild = interaction.guild
+        if guild is None or guild.icon is None:
+            raise ValueError("У этого сервера нет доступной иконки.")
+        return guild.icon.url
+    raise ValueError("Неизвестный источник изображения.")
 
 
 def _component_value_ids(data: Mapping[str, object] | None) -> list[int]:
@@ -600,7 +643,7 @@ class RoleLabelsModal(discord.ui.Modal, title="Названия выбранны
 
 
 class RolesCommandsCog(commands.Cog):
-    create = app_commands.Group(name="create", description="Создать сообщение или Embed")
+    embeds = app_commands.Group(name="embeds", description="Создать и изменить Embed-сообщения")
 
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
@@ -618,7 +661,7 @@ class RolesCommandsCog(commands.Cog):
         view.panel_interaction = interaction
         await interaction.response.send_message(embed=view.build_embed(), view=view, ephemeral=True)
 
-    @create.command(name="embed", description="Создать и опубликовать настраиваемый Embed")
+    @embeds.command(name="embed", description="Создать и опубликовать настраиваемый Embed")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(can_manage_roles)
@@ -630,14 +673,20 @@ class RolesCommandsCog(commands.Cog):
         color="HEX-цвет, например #5865F2",
         author="Подпись автора",
         author_url="Ссылка автора",
-        author_icon_url="Иконка автора",
+        author_icon_url="URL, если выбран собственный источник иконки автора",
+        author_icon_source="Источник иконки автора",
         footer="Текст нижней подписи",
-        footer_icon_url="Иконка нижней подписи",
+        footer_icon_url="URL, если выбран собственный источник иконки футера",
+        footer_icon_source="Источник иконки футера",
         image_url="URL основного изображения",
         thumbnail_url="URL миниатюры",
         fields_json="JSON-массив полей Embed",
         content="Текст вне Embed (до 2000 символов)",
         timestamp="Добавить текущую временную отметку",
+    )
+    @app_commands.choices(
+        author_icon_source=EMBED_ICON_CHOICES,
+        footer_icon_source=EMBED_ICON_CHOICES,
     )
     async def create_embed_message(
         self,
@@ -650,8 +699,10 @@ class RolesCommandsCog(commands.Cog):
         author: str = "",
         author_url: str = "",
         author_icon_url: str = "",
+        author_icon_source: str | None = None,
         footer: str = "",
         footer_icon_url: str = "",
+        footer_icon_source: str | None = None,
         image_url: str = "",
         thumbnail_url: str = "",
         fields_json: str = "",
@@ -678,6 +729,22 @@ class RolesCommandsCog(commands.Cog):
             return
         if len(hex_color) == 3:
             hex_color = "".join(c * 2 for c in hex_color)
+        try:
+            resolved_author_icon = _resolve_embed_icon_url(
+                interaction, author_icon_source, author_icon_url
+            )
+            resolved_footer_icon = _resolve_embed_icon_url(
+                interaction, footer_icon_source, footer_icon_url
+            )
+        except ValueError as exc:
+            await send_embed(interaction, self.bot, str(exc))
+            return
+        if resolved_author_icon and not author.strip():
+            await send_embed(interaction, self.bot, "Сначала укажи подпись автора, затем её иконку.")
+            return
+        if resolved_footer_icon and not footer.strip():
+            await send_embed(interaction, self.bot, "Сначала укажи текст футера, затем его иконку.")
+            return
         embed = discord.Embed(
             title=title,
             description=description,
@@ -689,12 +756,12 @@ class RolesCommandsCog(commands.Cog):
             embed.set_author(
                 name=author.strip()[:256],
                 url=author_url.strip() or None,
-                icon_url=author_icon_url.strip() or None,
+                icon_url=resolved_author_icon,
             )
         if footer.strip():
             embed.set_footer(
                 text=footer.strip()[:2048],
-                icon_url=footer_icon_url.strip() or None,
+                icon_url=resolved_footer_icon,
             )
         if image_url.strip():
             embed.set_image(url=image_url.strip())
@@ -765,7 +832,7 @@ class RolesCommandsCog(commands.Cog):
             return
         await send_embed(interaction, self.bot, f"✅ Embed опубликован: {message.jump_url}")
 
-    @create.command(name="image", description="Опубликовать изображение от лица бота без Embed")
+    @embeds.command(name="image", description="Опубликовать изображение от лица бота без Embed")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(can_manage_roles)
@@ -815,7 +882,7 @@ class RolesCommandsCog(commands.Cog):
             return
         await send_embed(interaction, self.bot, f"✅ Изображение опубликовано: {message.jump_url}")
 
-    @create.command(name="edit", description="Изменить Embed бота, сохранив остальные настройки")
+    @embeds.command(name="edit", description="Изменить Embed бота, сохранив остальные настройки")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     @app_commands.check(can_manage_roles)
@@ -828,13 +895,19 @@ class RolesCommandsCog(commands.Cog):
         color="Новый HEX-цвет",
         author="Новое имя автора; пустая строка удалит автора",
         author_url="Новая ссылка автора",
-        author_icon_url="Новая иконка автора",
+        author_icon_url="Новый URL, если выбран собственный источник иконки автора",
+        author_icon_source="Источник новой иконки автора; не выбрано — сохранить текущую",
         footer="Новый футер; пустая строка удалит футер",
-        footer_icon_url="Новая иконка футера",
+        footer_icon_url="Новый URL, если выбран собственный источник иконки футера",
+        footer_icon_source="Источник новой иконки футера; не выбрано — сохранить текущую",
         image_url="Новый URL изображения; пустая строка удалит изображение",
         thumbnail_url="Новый URL миниатюры; пустая строка удалит миниатюру",
         fields_json="Новый JSON-массив полей, заменяющий текущие",
         timestamp="Добавить или убрать временную отметку",
+    )
+    @app_commands.choices(
+        author_icon_source=EMBED_ICON_CHOICES,
+        footer_icon_source=EMBED_ICON_CHOICES,
     )
     async def edit_embed(
         self,
@@ -848,8 +921,10 @@ class RolesCommandsCog(commands.Cog):
         author: str | None = None,
         author_url: str | None = None,
         author_icon_url: str | None = None,
+        author_icon_source: str | None = None,
         footer: str | None = None,
         footer_icon_url: str | None = None,
+        footer_icon_source: str | None = None,
         image_url: str | None = None,
         thumbnail_url: str | None = None,
         fields_json: str | None = None,
@@ -912,39 +987,56 @@ class RolesCommandsCog(commands.Cog):
             if len(normalized) == 3:
                 normalized = "".join(char * 2 for char in normalized)
             embed.color = discord.Color(int(normalized, 16)) if normalized else None
-        if author is not None or author_url is not None or author_icon_url is not None:
+        if (
+            author is not None
+            or author_url is not None
+            or author_icon_url is not None
+            or author_icon_source is not None
+        ):
             old_author = embed.author
             author_name = author.strip() if author is not None else getattr(old_author, "name", "")
-            if author_name:
-                embed.set_author(
+            if not author_name:
+                await send_embed(interaction, self.bot, "Укажи имя автора, чтобы изменить его иконку или ссылку.")
+                return
+            try:
+                resolved_author_icon = (
+                    _resolve_embed_icon_url(interaction, author_icon_source, author_icon_url)
+                    if author_icon_source is not None or author_icon_url is not None
+                    else getattr(old_author, "icon_url", None)
+                )
+            except ValueError as exc:
+                await send_embed(interaction, self.bot, str(exc))
+                return
+            embed.set_author(
                     name=author_name[:256],
                     url=(
                         author_url.strip() or None
                         if author_url is not None
                         else getattr(old_author, "url", None)
                     ),
-                    icon_url=(
-                        author_icon_url.strip() or None
-                        if author_icon_url is not None
-                        else getattr(old_author, "icon_url", None)
-                    ),
+                    icon_url=resolved_author_icon,
                 )
             else:
                 embed.remove_author()
-        if footer is not None or footer_icon_url is not None:
+        if footer is not None or footer_icon_url is not None or footer_icon_source is not None:
             old_footer = embed.footer
             footer_text = footer.strip() if footer is not None else getattr(old_footer, "text", "")
-            if footer_text:
-                embed.set_footer(
-                    text=footer_text[:2048],
-                    icon_url=(
-                        footer_icon_url.strip() or None
-                        if footer_icon_url is not None
-                        else getattr(old_footer, "icon_url", None)
-                    ),
+            if not footer_text:
+                await send_embed(interaction, self.bot, "Укажи текст футера, чтобы изменить его иконку.")
+                return
+            try:
+                resolved_footer_icon = (
+                    _resolve_embed_icon_url(interaction, footer_icon_source, footer_icon_url)
+                    if footer_icon_source is not None or footer_icon_url is not None
+                    else getattr(old_footer, "icon_url", None)
                 )
-            else:
-                embed.remove_footer()
+            except ValueError as exc:
+                await send_embed(interaction, self.bot, str(exc))
+                return
+            embed.set_footer(
+                    text=footer_text[:2048],
+                    icon_url=resolved_footer_icon,
+                )
         if image_url is not None:
             if image_url.strip():
                 embed.set_image(url=image_url.strip())

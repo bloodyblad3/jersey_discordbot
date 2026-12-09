@@ -117,11 +117,7 @@ class AdminPanelView(discord.ui.View):
             channel_select.callback = self._channel_selected
             self.add_item(channel_select)
             clear = discord.ui.Button(
-                label=(
-                    "Отключить логирование"
-                    if self.section == "audit"
-                    else "Сбросить канал"
-                ),
+                label=("Отключить логирование" if self.section == "audit" else "Сбросить канал"),
                 style=discord.ButtonStyle.danger,
                 row=2,
             )

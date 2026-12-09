@@ -315,6 +315,7 @@ class RolesPanelView(discord.ui.View):
             return
 
         self.registered_roles = roles
+        self.bot.add_view(GameRoleView(self.bot, roles), message_id=message.id)
         self.panel_status = ("Название обновлено", f"{role.mention} теперь отображается как **{label}**.")
         await self._refresh_admin_panel(interaction)
 

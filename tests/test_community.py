@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
+
+import pytest
 
 import jersey.cogs.community as community
 
@@ -33,11 +36,32 @@ def test_game_role_view_is_persistent_and_uses_role_ids_as_values() -> None:
     assert [option.value for option in select.options] == ["123", "456"]
 
 
-def test_member_role_lock_is_shared_per_member_but_isolated_between_members() -> None:
-    first = community._member_role_lock(100, 200)
-    assert first is community._member_role_lock(100, 200)
-    assert first is not community._member_role_lock(100, 201)
-    assert first is not community._member_role_lock(101, 200)
+@pytest.mark.asyncio
+async def test_member_role_lock_serializes_same_member_without_blocking_others() -> None:
+    pool = community._MEMBER_ROLE_LOCKS
+    first_entered = asyncio.Event()
+    second_entered = asyncio.Event()
+    other_entered = asyncio.Event()
+    release_first = asyncio.Event()
+
+    async def hold(key: tuple[int, int], entered: asyncio.Event, release=None) -> None:
+        async with pool.hold(key):
+            entered.set()
+            if release is not None:
+                await release.wait()
+
+    first = asyncio.create_task(hold((100, 200), first_entered, release_first))
+    await asyncio.wait_for(first_entered.wait(), timeout=1)
+    second = asyncio.create_task(hold((100, 200), second_entered))
+    other = asyncio.create_task(hold((100, 201), other_entered))
+
+    await asyncio.wait_for(other_entered.wait(), timeout=1)
+    assert not second_entered.is_set()
+
+    release_first.set()
+    await asyncio.wait_for(second_entered.wait(), timeout=1)
+    await asyncio.gather(first, second, other)
+    assert pool.active_key_count == 0
 
 
 def test_panel_creation_summary_uses_real_line_breaks_and_clear_message_id() -> None:

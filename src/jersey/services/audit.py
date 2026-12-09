@@ -127,6 +127,9 @@ class AuditLogService:
                             exc_info=True,
                         )
                         continue
+                # The channel may have changed while fetch_channel was awaiting Discord.
+                if self._channels.get(guild_id) != channel_id:
+                    continue
                 if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id:
                     self._disable_channel_if_current(guild_id, channel_id)
                     log.warning(

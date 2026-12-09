@@ -13,6 +13,7 @@ from jersey.config import settings
 from jersey.database import close_db, get_session, init_db
 from jersey.models import RedditFeed
 from jersey.parsers.reddit.state import RedditStateStore
+from jersey.services.audit import AuditLogService
 from jersey.utils.embeds import send_embed
 from jersey.utils.subreddit import normalize_subreddit
 
@@ -38,6 +39,7 @@ class JerseyBot(commands.Bot):
     def __init__(self) -> None:
         intents = discord.Intents.none()
         intents.guilds = True
+        intents.guild_messages = True
         intents.members = True
         intents.voice_states = True
         super().__init__(
@@ -50,13 +52,16 @@ class JerseyBot(commands.Bot):
         self._closing = False
         self._closed = False
         self._backup_task: asyncio.Task[None] | None = None
+        self.audit_logs = AuditLogService(self)
         self.tree.on_error = self.on_app_command_error
 
     async def setup_hook(self) -> None:
         log.info("[04] Инициализация базы данных")
         await init_db()
         await asyncio.to_thread(RedditStateStore, settings.reddit_state_db)
-        log.info("[05] Основная БД и состояние Reddit готовы")
+        await self.audit_logs.load_config()
+        await self.audit_logs.start()
+        log.info("[05] Основная БД, состояние Reddit и аудит готовы")
         log.info("[06] Загрузка Reddit-лент из конфигурации")
         await self._seed_configured_feeds()
         log.info("[07] Загрузка расширений и команд")
@@ -123,6 +128,87 @@ class JerseyBot(commands.Bot):
             await session.commit()
             log.info("Конфигурация Reddit: добавлено %d новых лент", added)
 
+
+    async def on_member_join(self, member: discord.Member) -> None:
+        self.audit_logs.log_event(
+            member.guild.id,
+            "Участник присоединился",
+            f"**Участник:** {member.mention}\n**ID:** `{member.id}`",
+            timestamp=discord.utils.utcnow(),
+        )
+
+    async def on_member_remove(self, member: discord.Member) -> None:
+        self.audit_logs.log_event(
+            member.guild.id,
+            "Участник покинул сервер",
+            f"**Участник:** {discord.utils.escape_markdown(member.display_name)} "
+            f"(`{member.id}`)",
+            timestamp=discord.utils.utcnow(),
+        )
+
+    async def on_member_update(
+        self,
+        before: discord.Member,
+        after: discord.Member,
+    ) -> None:
+        before_roles = {role.id: role for role in before.roles if role.id != before.guild.id}
+        after_roles = {role.id: role for role in after.roles if role.id != after.guild.id}
+        added = [after_roles[key].name for key in after_roles.keys() - before_roles.keys()]
+        removed = [before_roles[key].name for key in before_roles.keys() - after_roles.keys()]
+        if not added and not removed:
+            return
+        details: list[str] = [
+            f"**Участник:** {after.mention}",
+            f"**ID:** `{after.id}`",
+        ]
+        if added:
+            names = ", ".join(discord.utils.escape_markdown(name) for name in sorted(added)[:20])
+            details.append(f"**Добавлены роли:** {names}")
+        if removed:
+            names = ", ".join(discord.utils.escape_markdown(name) for name in sorted(removed)[:20])
+            details.append(f"**Удалены роли:** {names}")
+        self.audit_logs.log_event(
+            after.guild.id,
+            "Изменение ролей участника",
+            "\n".join(details),
+            timestamp=discord.utils.utcnow(),
+        )
+
+    async def on_message(self, message: discord.Message) -> None:
+        # Deliberately do not read message.content, attachments or embeds.
+        if message.guild is not None and not message.author.bot:
+            self.audit_logs.log_event(
+                message.guild.id,
+                "Создано сообщение",
+                f"**Автор:** {message.author.mention} (`{message.author.id}`)\n"
+                f"**Канал:** <#{message.channel.id}>",
+                timestamp=message.created_at,
+            )
+        await self.process_commands(message)
+
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        if (
+            interaction.type is not discord.InteractionType.application_command
+            or interaction.guild_id is None
+            or getattr(interaction.user, "bot", False)
+        ):
+            return
+        command = interaction.command
+        command_name = (
+            command.qualified_name
+            if command is not None
+            else str((interaction.data or {}).get("name", "unknown"))
+        )
+        self.audit_logs.log_event(
+            interaction.guild_id,
+            "Использована slash-команда",
+            f"**Пользователь:** {interaction.user.mention} (`{interaction.user.id}`)\n"
+            f"**Команда:** `/{discord.utils.escape_markdown(command_name)}`\n"
+            f"**Сервер:** `{interaction.guild_id}`\n"
+            f"**Канал:** <#{interaction.channel_id}>",
+            timestamp=interaction.created_at,
+        )
+
     async def on_app_command_error(
         self,
         interaction: discord.Interaction,
@@ -165,6 +251,7 @@ class JerseyBot(commands.Bot):
                 self._backup_task.cancel()
                 await asyncio.gather(self._backup_task, return_exceptions=True)
                 self._backup_task = None
+            await self.audit_logs.close()
             for extension in reversed(EXTENSIONS):
                 if extension in self.extensions:
                     await self.unload_extension(extension)

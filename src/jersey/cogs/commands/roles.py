@@ -166,7 +166,9 @@ class RolesPanelView(discord.ui.View):
             inline=False,
         )
         if self.panel_status is not None:
-            embed.add_field(name=self.panel_status[0], value=self.panel_status[1][:1024], inline=False)
+            embed.add_field(
+                name=self.panel_status[0], value=self.panel_status[1][:1024], inline=False
+            )
         embed.set_footer(text="Jersey • Systems")
         return embed
 
@@ -270,7 +272,11 @@ class RolesPanelView(discord.ui.View):
             self.panel_status = ("Embed не найден", "Проверь ID сообщения. Название не изменено.")
             await self._refresh_admin_panel(interaction)
             return
-        if self.bot.user is None or message.author.id != self.bot.user.id or len(message.embeds) != 1:
+        if (
+            self.bot.user is None
+            or message.author.id != self.bot.user.id
+            or len(message.embeds) != 1
+        ):
             self.panel_status = (
                 "Неподходящее сообщение",
                 "Можно изменить название только у Embed Jersey.",
@@ -316,7 +322,10 @@ class RolesPanelView(discord.ui.View):
 
         self.registered_roles = roles
         self.bot.add_view(GameRoleView(self.bot, roles), message_id=message.id)
-        self.panel_status = ("Название обновлено", f"{role.mention} теперь отображается как **{label}**.")
+        self.panel_status = (
+            "Название обновлено",
+            f"{role.mention} теперь отображается как **{label}**.",
+        )
         await self._refresh_admin_panel(interaction)
 
     async def _refresh_admin_panel(self, interaction: discord.Interaction) -> None:
@@ -378,7 +387,10 @@ class RolesPanelView(discord.ui.View):
         selected_roles = [guild.get_role(role_id) for role_id in self.selected_role_ids]
         bot_member = guild.me
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            self.panel_status = ("Недостаточно прав", "Боту необходимо разрешение **Manage Roles**.")
+            self.panel_status = (
+                "Недостаточно прав",
+                "Боту необходимо разрешение **Manage Roles**.",
+            )
             await self._refresh_admin_panel(interaction)
             return
 
@@ -397,7 +409,9 @@ class RolesPanelView(discord.ui.View):
                 if len(new_roles) >= 25:
                     skipped.append(f"{role.mention} — достигнут лимит 25 ролей")
                     continue
-                new_roles.append({"id": role.id, "label": self.custom_labels.get(role.id, role.name)[:100]})
+                new_roles.append(
+                    {"id": role.id, "label": self.custom_labels.get(role.id, role.name)[:100]}
+                )
                 self.custom_labels.pop(role.id, None)
                 added.append(role.mention)
         else:
@@ -407,7 +421,10 @@ class RolesPanelView(discord.ui.View):
             ]
             new_roles = [item for item in new_roles if int(item["id"]) not in selected_ids]
             if not removed:
-                self.panel_status = ("Нечего удалять", "Среди выбранных ролей нет ролей из этой панели.")
+                self.panel_status = (
+                    "Нечего удалять",
+                    "Среди выбранных ролей нет ролей из этой панели.",
+                )
                 await self._refresh_admin_panel(interaction)
                 return
 

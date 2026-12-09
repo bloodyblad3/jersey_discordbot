@@ -395,7 +395,8 @@ def test_custom_footer_is_normalized_to_systems_branding() -> None:
 
 
 @pytest.mark.asyncio
-async def test_embed_color_autocomplete_offers_jersey_presets_and_keeps_custom_input_available() -> None:
+async def test_embed_color_autocomplete_offers_jersey_presets_and_keeps_custom_input_available(
+) -> None:
     from jersey.cogs.commands.roles import _embed_color_autocomplete
 
     choices = await _embed_color_autocomplete(_icon_interaction(), "")

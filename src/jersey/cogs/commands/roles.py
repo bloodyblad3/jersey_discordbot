@@ -22,6 +22,7 @@ from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
 
+
 async def _icon_source_autocomplete(
     interaction: discord.Interaction,
     current: str,

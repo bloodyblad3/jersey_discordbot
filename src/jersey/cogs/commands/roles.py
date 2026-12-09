@@ -18,9 +18,37 @@ from jersey.cogs.community import (
 from jersey.database import get_session
 from jersey.models import GameRolePanel, GuildJoinRole
 from jersey.permissions import can_manage_roles
-from jersey.utils.embeds import create_embed, send_embed
+from jersey.utils.embeds import (
+    JERSEY_ERROR,
+    JERSEY_INFO,
+    JERSEY_RED,
+    JERSEY_WARNING,
+    SYSTEMS_FOOTER,
+    create_embed,
+    send_embed,
+)
 
 log = logging.getLogger(__name__)
+
+
+async def _embed_color_autocomplete(
+    interaction: discord.Interaction,
+    current: str,
+) -> list[app_commands.Choice[str]]:
+    """Suggest Jersey's shared status palette while still accepting arbitrary HEX input."""
+    presets = (
+        ("Jersey Red", JERSEY_RED),
+        ("Jersey Warning", JERSEY_WARNING),
+        ("Jersey Error", JERSEY_ERROR),
+        ("Jersey Info", JERSEY_INFO),
+        ("Discord Blurple", 0x5865F2),
+    )
+    query = current.casefold().strip()
+    return [
+        app_commands.Choice(name=f"{label} · #{value:06X}", value=f"#{value:06X}")
+        for label, value in presets
+        if not query or query in label.casefold() or query in f"#{value:06x}"
+    ]
 
 
 async def _icon_source_autocomplete(
@@ -691,7 +719,7 @@ class RolesCommandsCog(commands.Cog):
         title="Заголовок (до 256 символов)",
         description="Описание (до 4096 символов)",
         url="Ссылка заголовка",
-        color="HEX-цвет, например #5865F2",
+        color="HEX-цвет; подсказки содержат палитру Jersey, можно указать свой HEX",
         author="Подпись автора",
         author_url="Ссылка автора",
         author_icon_url="URL, если выбран собственный источник иконки автора",
@@ -706,6 +734,7 @@ class RolesCommandsCog(commands.Cog):
         timestamp="Добавить текущую временную отметку",
     )
     @app_commands.autocomplete(
+        color=_embed_color_autocomplete,
         author_icon_source=_icon_source_autocomplete,
         footer_icon_source=_icon_source_autocomplete,
     )
@@ -716,12 +745,12 @@ class RolesCommandsCog(commands.Cog):
         title: str,
         description: str,
         url: str = "",
-        color: str = "#5865F2",
+        color: str = f"#{JERSEY_RED:06X}",
         author: str = "",
         author_url: str = "",
         author_icon_url: str = "",
         author_icon_source: str | None = None,
-        footer: str = "",
+        footer: str = SYSTEMS_FOOTER,
         footer_icon_url: str = "",
         footer_icon_source: str | None = None,
         image_url: str = "",

@@ -170,6 +170,7 @@ def test_poll_close_and_reminder_cancel_use_centralized_admin_policy() -> None:
 
 def test_admin_only_role_and_voice_setup_actions_are_not_slash_commands() -> None:
     from jersey.cogs.temporary_voice import TemporaryVoiceCog
+    from jersey.permissions import can_manage_roles
 
     roles = _command(RolesCommandsCog.__cog_app_commands__, "roles")
     assert isinstance(roles, app_commands.Command)

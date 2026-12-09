@@ -51,7 +51,9 @@ def _resolve_embed_icon_url(
             raise ValueError("URL изображения должен начинаться с https:// или http://.")
         return value
     if custom_url and custom_url.strip():
-        raise ValueError("Собственный URL можно указать только при выборе соответствующего источника.")
+        raise ValueError(
+            "Собственный URL можно указать только при выборе соответствующего источника."
+        )
     if source == "bot":
         user = interaction.client.user
         if user is None:
@@ -740,7 +742,9 @@ class RolesCommandsCog(commands.Cog):
             await send_embed(interaction, self.bot, str(exc))
             return
         if resolved_author_icon and not author.strip():
-            await send_embed(interaction, self.bot, "Сначала укажи подпись автора, затем её иконку.")
+            await send_embed(
+                interaction, self.bot, "Сначала укажи подпись автора, затем её иконку."
+            )
             return
         if resolved_footer_icon and not footer.strip():
             await send_embed(interaction, self.bot, "Сначала укажи текст футера, затем его иконку.")
@@ -997,7 +1001,9 @@ class RolesCommandsCog(commands.Cog):
             author_name = author.strip() if author is not None else getattr(old_author, "name", "")
             if not author_name:
                 if author_icon_source is not None or author_icon_url is not None:
-                    await send_embed(interaction, self.bot, "Укажи имя автора, чтобы изменить его иконку.")
+                    await send_embed(
+                        interaction, self.bot, "Укажи имя автора, чтобы изменить его иконку."
+                    )
                     return
                 embed.remove_author()
             else:
@@ -1024,7 +1030,9 @@ class RolesCommandsCog(commands.Cog):
             footer_text = footer.strip() if footer is not None else getattr(old_footer, "text", "")
             if not footer_text:
                 if footer_icon_source is not None or footer_icon_url is not None:
-                    await send_embed(interaction, self.bot, "Укажи текст футера, чтобы изменить его иконку.")
+                    await send_embed(
+                        interaction, self.bot, "Укажи текст футера, чтобы изменить его иконку."
+                    )
                     return
                 embed.remove_footer()
             else:

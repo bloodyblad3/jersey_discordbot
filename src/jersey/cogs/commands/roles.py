@@ -22,12 +22,27 @@ from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
 
-EMBED_ICON_CHOICES = [
-    app_commands.Choice(name="Без иконки", value="none"),
-    app_commands.Choice(name="Аватар бота", value="bot"),
-    app_commands.Choice(name="Иконка сервера", value="server"),
-    app_commands.Choice(name="Собственный URL", value="custom"),
-]
+async def _icon_source_autocomplete(
+    interaction: discord.Interaction,
+    current: str,
+) -> list[app_commands.Choice[str]]:
+    """Offer only icon sources available in the invoking guild and bot session."""
+    options = [
+        app_commands.Choice(name="Без иконки", value="none"),
+        app_commands.Choice(name="Собственный URL", value="custom"),
+    ]
+    user = interaction.client.user
+    if user is not None and user.avatar is not None:
+        options.append(app_commands.Choice(name="Аватар бота", value="bot"))
+    guild = interaction.guild
+    if guild is not None and guild.icon is not None:
+        options.append(app_commands.Choice(name="Иконка сервера", value="server"))
+    query = current.casefold().strip()
+    return [
+        option
+        for option in options
+        if not query or query in option.name.casefold() or query in option.value
+    ]
 
 
 def _resolve_embed_icon_url(
@@ -56,8 +71,8 @@ def _resolve_embed_icon_url(
         )
     if source == "bot":
         user = interaction.client.user
-        if user is None:
-            raise ValueError("Аватар бота сейчас недоступен.")
+        if user is None or user.avatar is None:
+            raise ValueError("У бота не установлен собственный аватар.")
         return user.display_avatar.url
     if source == "server":
         guild = interaction.guild
@@ -686,9 +701,9 @@ class RolesCommandsCog(commands.Cog):
         content="Текст вне Embed (до 2000 символов)",
         timestamp="Добавить текущую временную отметку",
     )
-    @app_commands.choices(
-        author_icon_source=EMBED_ICON_CHOICES,
-        footer_icon_source=EMBED_ICON_CHOICES,
+    @app_commands.autocomplete(
+        author_icon_source=_icon_source_autocomplete,
+        footer_icon_source=_icon_source_autocomplete,
     )
     async def create_embed_message(
         self,
@@ -909,9 +924,9 @@ class RolesCommandsCog(commands.Cog):
         fields_json="Новый JSON-массив полей, заменяющий текущие",
         timestamp="Добавить или убрать временную отметку",
     )
-    @app_commands.choices(
-        author_icon_source=EMBED_ICON_CHOICES,
-        footer_icon_source=EMBED_ICON_CHOICES,
+    @app_commands.autocomplete(
+        author_icon_source=_icon_source_autocomplete,
+        footer_icon_source=_icon_source_autocomplete,
     )
     async def edit_embed(
         self,

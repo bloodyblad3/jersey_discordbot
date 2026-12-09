@@ -151,7 +151,6 @@ class JerseyBot(commands.Bot):
             await session.commit()
             log.info("Конфигурация Reddit: добавлено %d новых лент", added)
 
-
     async def on_member_join(self, member: discord.Member) -> None:
         self.audit_logs.log_event(
             member.guild.id,
@@ -164,8 +163,7 @@ class JerseyBot(commands.Bot):
         self.audit_logs.log_event(
             member.guild.id,
             "Участник покинул сервер",
-            f"**Участник:** {discord.utils.escape_markdown(member.display_name)} "
-            f"(`{member.id}`)",
+            f"**Участник:** {discord.utils.escape_markdown(member.display_name)} (`{member.id}`)",
             timestamp=discord.utils.utcnow(),
         )
 

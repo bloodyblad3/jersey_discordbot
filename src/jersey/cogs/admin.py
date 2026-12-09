@@ -48,6 +48,10 @@ class AdminPanelView(discord.ui.View):
             "📊 Polls",
             "Канал, в котором участники открывают панель и публикуют голосования.",
         ),
+        "audit": (
+            "🧾 Аудит-логи",
+            "События сервера и команды Discord без содержимого обычных сообщений.",
+        ),
         "voice": (
             "🎧 Voice",
             "Настройка категории, в которой создаются временные голосовые комнаты.",
@@ -98,14 +102,14 @@ class AdminPanelView(discord.ui.View):
         section_select.callback = self._section_selected
         self.add_item(section_select)
 
-        if self.section in {"reminders", "polls"}:
+        if self.section in {"reminders", "polls", "audit"}:
             channel_select = discord.ui.ChannelSelect(
                 channel_types=[discord.ChannelType.text],
-                placeholder=(
-                    "Выбрать канал напоминаний"
-                    if self.section == "reminders"
-                    else "Выбрать канал голосований"
-                ),
+                placeholder={
+                    "reminders": "Выбрать канал напоминаний",
+                    "polls": "Выбрать канал голосований",
+                    "audit": "Выбрать канал аудит-логов",
+                }[self.section],
                 min_values=1,
                 max_values=1,
                 row=1,
@@ -113,7 +117,13 @@ class AdminPanelView(discord.ui.View):
             channel_select.callback = self._channel_selected
             self.add_item(channel_select)
             clear = discord.ui.Button(
-                label="Сбросить канал", style=discord.ButtonStyle.danger, row=2
+                label=(
+                    "Отключить логирование"
+                    if self.section == "audit"
+                    else "Сбросить канал"
+                ),
+                style=discord.ButtonStyle.danger,
+                row=2,
             )
             clear.callback = self._clear_channel
             self.add_item(clear)
@@ -267,7 +277,13 @@ class AdminPanelView(discord.ui.View):
             )
             role = f"<@&{join_role.role_id}>" if join_role is not None else "не установлена"
             embed.add_field(name="⏰ Reminders", value=f"Канал: {reminders}", inline=False)
+            audit_channel = (
+                f"<#{config.audit_log_channel_id}>"
+                if config is not None and config.audit_log_channel_id
+                else "выключено"
+            )
             embed.add_field(name="📊 Polls", value=f"Канал: {polls}", inline=False)
+            embed.add_field(name="🧾 Аудит-логи", value=f"Канал: {audit_channel}", inline=False)
             embed.add_field(
                 name="🎧 Voice",
                 value=f"Категория: {category}\nЛимит: {limit}",
@@ -277,16 +293,26 @@ class AdminPanelView(discord.ui.View):
         else:
             label, purpose = self.SECTIONS[self.section]
             description = purpose
-            if self.section in {"reminders", "polls"}:
+            if self.section in {"reminders", "polls", "audit"}:
                 channel_id = None
                 if config is not None:
-                    channel_id = (
-                        config.reminders_channel_id
-                        if self.section == "reminders"
-                        else config.polls_channel_id
-                    )
-                current_channel = f"<#{channel_id}>" if channel_id else "не настроен"
+                    channel_id = {
+                        "reminders": config.reminders_channel_id,
+                        "polls": config.polls_channel_id,
+                        "audit": config.audit_log_channel_id,
+                    }[self.section]
+                current_channel = (
+                    f"<#{channel_id}>"
+                    if channel_id
+                    else ("выключено" if self.section == "audit" else "не настроен")
+                )
                 description += f"\n\n**Текущий канал:** {current_channel}"
+                if self.section == "audit":
+                    description += (
+                        "\n\nЛогируются вход и выход участников, изменения их ролей, "
+                        "slash-команды и метаданные создания сообщений. "
+                        "Содержимое сообщений и вложения не собираются."
+                    )
             elif self.section == "clear":
                 channel = (
                     f"<#{self.clear_channel_id}>"
@@ -388,10 +414,16 @@ class AdminPanelView(discord.ui.View):
                 config = GuildChannelConfig(guild_id=self.guild_id)
             if self.section == "reminders":
                 config.reminders_channel_id = channel.id
-            else:
+            elif self.section == "polls":
                 config.polls_channel_id = channel.id
+            else:
+                config.audit_log_channel_id = channel.id
             session.add(config)
             await session.commit()
+        if self.section == "audit":
+            audit_logs = getattr(self.bot, "audit_logs", None)
+            if audit_logs is not None:
+                audit_logs.set_channel(self.guild_id, channel.id)
         await interaction.response.edit_message(
             embed=self.build_embed(config),
             view=self,
@@ -403,10 +435,16 @@ class AdminPanelView(discord.ui.View):
             if config is not None:
                 if self.section == "reminders":
                     config.reminders_channel_id = None
-                else:
+                elif self.section == "polls":
                     config.polls_channel_id = None
+                else:
+                    config.audit_log_channel_id = None
                 session.add(config)
                 await session.commit()
+        if self.section == "audit":
+            audit_logs = getattr(self.bot, "audit_logs", None)
+            if audit_logs is not None:
+                audit_logs.set_channel(self.guild_id, None)
         await interaction.response.edit_message(embed=self.build_embed(config), view=self)
 
     async def _clear_channel_selected(self, interaction: discord.Interaction) -> None:

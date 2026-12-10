@@ -12,7 +12,7 @@ This repository currently uses **Discord bot authentication** and the **Redliste
 | `REDDIT_FEEDS_JSON` | Initial Reddit feed definitions; `Settings.feeds` | No | Ordinary JSON; defaults to `[]` |
 | `DATABASE_URL` | Main SQLModel/SQLAlchemy database | No | Ordinary configuration; defaults to local SQLite |
 | `REDDIT_STATE_DB` | Standalone Reddit queue database | No | Ordinary path; defaults to `./data/reddit_state.sqlite3` |
-| `REDDIT_POLL_INTERVAL_MINUTES` | Reddit polling cadence | No | Integer; defaults to 48, validated 1–1440 |
+| `REDDIT_POLL_INTERVAL_MINUTES` | Reddit polling cadence | No | Integer; defaults to 46, validated 1–1440 |
 | `REDDIT_PARSER_TIMEOUT_SECONDS` | Reddit parser subprocess timeout | No | Integer; defaults to 120, validated 5–600 |
 | `SENTRY_DSN` | Optional Sentry telemetry | No | Treat as secret; unset disables Sentry |
 | `LOG_LEVEL` | Application logging verbosity | No | Ordinary configuration; defaults to `INFO` |

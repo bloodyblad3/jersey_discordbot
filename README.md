@@ -209,7 +209,7 @@ jersey_discordbot/
 │   └── workflows/              # CI, интеграционные проверки, uv lock
 ├── docs/                       # Архитектура, права, backup/restore, secrets
 ├── migrations/
-│   └── versions/               # Alembic revisions 0001–0013
+│   └── versions/               # Alembic revisions 0001–0014
 ├── scripts/                    # Интеграционные smoke-проверки
 ├── src/jersey/
 │   ├── cogs/                   # Discord UI, slash-команды и Gateway events
@@ -393,7 +393,7 @@ Jersey использует две локальные SQLite-базы:
 | \`data/jersey.db\` | Серверные настройки, каналы, Reddit delivery ledger, роли, панели, голосования и голоса, legacy reminders, planner items, временные комнаты, Game News sources и delivery ledger |
 | \`data/reddit_state.sqlite3\` | RSS cursors/cache, очередь Reddit, lease, monthly request usage и состояние отдельного парсера |
 
-Основная база управляется Alembic. При старте выполняется \`alembic upgrade head\`; текущая последовательность миграций — \`0001\`–\`0013\`. Для неизвестной или частично изменённой legacy-схемы приложение останавливает миграцию вместо автоматического удаления или пересоздания пользовательских данных. SQLite foreign keys включены; для файловой базы включается WAL.
+Основная база управляется Alembic. При старте выполняется \`alembic upgrade head\`; текущая последовательность миграций — \`0001\`–\`0014\`. Для неизвестной или частично изменённой legacy-схемы приложение останавливает миграцию вместо автоматического удаления или пересоздания пользовательских данных. SQLite foreign keys включены; для файловой базы включается WAL.
 
 Не удаляй вручную \`alembic_version\`, таблицы или файлы \`-wal\` / \`-shm\` работающего процесса. Перед обновлением схемы сделай резервную копию обеих баз.
 

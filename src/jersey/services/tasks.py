@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
 from functools import wraps
 from typing import Any, ParamSpec, Protocol
 
@@ -12,7 +12,7 @@ P = ParamSpec("P")
 def continue_loop_on_error(
     logger: logging.Logger,
     task_name: str,
-) -> Callable[[Callable[P, Awaitable[None]]], Callable[P, Awaitable[None]]]:
+) -> Callable[[Callable[P, Coroutine[Any, Any, None]]], Callable[P, Coroutine[Any, Any, None]]]:
     """Keep a periodic discord.py task alive after unexpected iteration failures.
 
     Cancellation is deliberately propagated so cog unload and graceful shutdown
@@ -20,7 +20,7 @@ def continue_loop_on_error(
     """
 
     def decorator(
-        callback: Callable[P, Awaitable[None]],
+        callback: Callable[P, Coroutine[Any, Any, None]],
     ) -> Callable[P, Awaitable[None]]:
         @wraps(callback)
         async def guarded(*args: P.args, **kwargs: P.kwargs) -> None:

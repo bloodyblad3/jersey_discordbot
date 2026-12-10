@@ -154,6 +154,40 @@ def test_retry_limit_moves_record_to_failed_without_deleting_payload(tmp_path) -
     assert '"post_id": "post-1"' in row[1]
 
 
+
+def test_expired_lease_at_retry_limit_is_marked_failed_after_worker_crash(tmp_path) -> None:
+    import sqlite3
+    from datetime import UTC, datetime
+
+    database = tmp_path / "reddit.sqlite3"
+    store = RedditStateStore(database)
+    assert store.enqueue("42:example", post())
+
+    # Simulate a worker crashing after its final permitted claim.
+    claimed = store.claim_pending(lease_seconds=1, max_attempts=1)
+    assert len(claimed) == 1
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE reddit_post_queue SET lease_until = '2000-01-01T00:00:00+00:00'"
+        )
+
+    # The exhausted, expired lease is not delivered again, but must become terminal.
+    assert store.claim_pending(max_attempts=1) == []
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT status, claim_token, lease_until, status_changed_at, last_error "
+            "FROM reddit_post_queue WHERE post_id = 'post-1'"
+        ).fetchone()
+
+    assert row is not None
+    assert row[0] == "failed"
+    assert row[1] is None
+    assert row[2] is None
+    assert isinstance(row[3], str)
+    assert datetime.fromisoformat(row[3]).tzinfo is not None
+    assert row[4] == "Maximum delivery attempts exceeded"
+
+
 def test_poll_group_rotation_persists_across_store_instances(tmp_path) -> None:
     database = tmp_path / "scheduler.sqlite3"
     first = RedditStateStore(database)

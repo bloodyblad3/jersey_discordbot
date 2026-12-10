@@ -426,7 +426,7 @@ class RedditStateStore:
                 )
                 AND (? IS NULL OR feed_key IN (SELECT value FROM json_each(?)))
                 """,
-                (max_attempts, cutoff, cutoff, feed_json, feed_json),
+                (cutoff, max_attempts, cutoff, feed_json, feed_json),
             )
             rows = connection.execute(
                 """

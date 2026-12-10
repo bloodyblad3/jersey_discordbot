@@ -61,7 +61,6 @@ async def test_cancel_loop_handles_a_loop_that_never_started() -> None:
     assert loop.cancelled
 
 
-
 @pytest.mark.asyncio
 async def test_continue_loop_on_error_logs_failure_and_allows_next_iteration(
     caplog: pytest.LogCaptureFixture,

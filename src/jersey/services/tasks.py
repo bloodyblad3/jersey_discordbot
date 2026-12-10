@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from functools import wraps
-import logging
 from typing import Any, ParamSpec, Protocol
-
 
 P = ParamSpec("P")
 

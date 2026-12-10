@@ -15,7 +15,7 @@ from jersey.database import get_session
 from jersey.models import GuildChannelConfig, Poll, PollVote
 from jersey.permissions import is_guild_admin
 from jersey.services.keyed_lock import KeyedLockPool
-from jersey.services.tasks import cancel_loop
+from jersey.services.tasks import cancel_loop, continue_loop_on_error
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_int_list, load_json_string_list
 
@@ -1122,6 +1122,7 @@ class PollsCog(commands.Cog):
         await send_embed(interaction, self.bot, "✅ Голосование завершено.")
 
     @tasks.loop(seconds=30)
+    @continue_loop_on_error(log, "Poll expiration loop")
     async def expire_due_polls(self) -> None:
         now = datetime.now(UTC)
         async with get_session() as session:

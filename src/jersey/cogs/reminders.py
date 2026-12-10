@@ -17,7 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from jersey.database import get_session
 from jersey.models import GuildChannelConfig, PlannerItem, Reminder
 from jersey.permissions import is_guild_admin
-from jersey.services.tasks import cancel_loop
+from jersey.services.tasks import cancel_loop, continue_loop_on_error
 from jersey.utils.embeds import create_embed, send_embed
 
 log = logging.getLogger(__name__)
@@ -1481,6 +1481,7 @@ class RemindersCog(commands.Cog):
         await send_embed(interaction, self.bot, f"✅ Напоминание `#{reminder_id}` отменено.")
 
     @tasks.loop(seconds=30)
+    @continue_loop_on_error(log, "Legacy reminder delivery loop")
     async def dispatch_due_reminders(self) -> None:
         now = datetime.now(UTC)
         lease_token = uuid.uuid4().hex
@@ -1628,6 +1629,7 @@ class RemindersCog(commands.Cog):
             await session.commit()
 
     @tasks.loop(seconds=30)
+    @continue_loop_on_error(log, "Planner delivery loop")
     async def dispatch_due_planner_items(self) -> None:
         now = datetime.now(UTC)
         token = uuid.uuid4().hex

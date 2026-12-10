@@ -16,7 +16,7 @@ from sqlmodel import select
 from jersey.database import get_session
 from jersey.models import GuildVoiceConfig, TemporaryVoiceRoom, VoicePreferences
 from jersey.permissions import can_manage_voice
-from jersey.services.tasks import cancel_loop
+from jersey.services.tasks import cancel_loop, continue_loop_on_error
 from jersey.utils.embeds import create_embed, send_embed
 from jersey.utils.json_data import load_json_bool_map
 
@@ -1118,6 +1118,7 @@ class TemporaryVoiceCog(commands.Cog):
                 await session.commit()
 
     @tasks.loop(seconds=60)
+    @continue_loop_on_error(log, "Temporary voice cleanup loop")
     async def cleanup_rooms(self) -> None:
         async with get_session() as session:
             rooms = (await session.exec(select(TemporaryVoiceRoom))).all()

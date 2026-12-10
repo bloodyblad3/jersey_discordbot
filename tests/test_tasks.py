@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import pytest
 
-from jersey.services.tasks import cancel_loop
+from jersey.services.tasks import cancel_loop, continue_loop_on_error
 
 
 class FakeLoop:
@@ -58,3 +59,44 @@ async def test_cancel_loop_handles_a_loop_that_never_started() -> None:
     loop = EmptyLoop()
     await cancel_loop(loop)
     assert loop.cancelled
+
+
+
+@pytest.mark.asyncio
+async def test_continue_loop_on_error_logs_failure_and_allows_next_iteration(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    logger = logging.getLogger("jersey.tests.background_tasks")
+    attempts = 0
+
+    async def worker() -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("temporary database outage")
+
+    guarded_worker = continue_loop_on_error(logger, "Test worker")(worker)
+
+    with caplog.at_level(logging.ERROR, logger=logger.name):
+        await guarded_worker()
+
+    assert attempts == 1
+    assert "Test worker failed" in caplog.text
+    assert "next scheduled iteration will retry" in caplog.text
+
+    await guarded_worker()
+    assert attempts == 2
+
+
+@pytest.mark.asyncio
+async def test_continue_loop_on_error_propagates_cancellation() -> None:
+    async def worker() -> None:
+        raise asyncio.CancelledError
+
+    guarded_worker = continue_loop_on_error(
+        logging.getLogger("jersey.tests.background_tasks"),
+        "Cancelled worker",
+    )(worker)
+
+    with pytest.raises(asyncio.CancelledError):
+        await guarded_worker()

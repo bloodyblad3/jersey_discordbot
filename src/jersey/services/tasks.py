@@ -21,7 +21,7 @@ def continue_loop_on_error(
 
     def decorator(
         callback: Callable[P, Coroutine[Any, Any, None]],
-    ) -> Callable[P, Awaitable[None]]:
+    ) -> Callable[P, Coroutine[Any, Any, None]]:
         @wraps(callback)
         async def guarded(*args: P.args, **kwargs: P.kwargs) -> None:
             try:

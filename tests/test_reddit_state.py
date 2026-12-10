@@ -166,9 +166,7 @@ def test_expired_lease_at_retry_limit_is_marked_failed_after_worker_crash(tmp_pa
     claimed = store.claim_pending(lease_seconds=1, max_attempts=1)
     assert len(claimed) == 1
     with sqlite3.connect(database) as connection:
-        connection.execute(
-            "UPDATE reddit_post_queue SET lease_until = '2000-01-01T00:00:00+00:00'"
-        )
+        connection.execute("UPDATE reddit_post_queue SET lease_until = '2000-01-01T00:00:00+00:00'")
 
     # The exhausted, expired lease is not delivered again, but must become terminal.
     assert store.claim_pending(max_attempts=1) == []

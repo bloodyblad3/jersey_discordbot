@@ -77,7 +77,7 @@ def test_fetch_health_keeps_last_success_after_a_failed_attempt(tmp_path) -> Non
 
 
 def test_monthly_request_budget_keeps_reserved_requests(tmp_path) -> None:
-    from datetime import UTC, datetime
+    from datetime import datetime
 
     store = RedditStateStore(tmp_path / "reddit.sqlite3")
     now = datetime(2026, 12, 3, tzinfo=UTC)
@@ -152,7 +152,6 @@ def test_retry_limit_moves_record_to_failed_without_deleting_payload(tmp_path) -
         ).fetchone()
     assert row[0] == "failed"
     assert '"post_id": "post-1"' in row[1]
-
 
 
 def test_expired_lease_at_retry_limit_is_marked_failed_after_worker_crash(tmp_path) -> None:

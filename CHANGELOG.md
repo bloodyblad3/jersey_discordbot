@@ -33,7 +33,7 @@ All notable changes to Jersey are documented in this file.
 
 ### Проверки релиза
 
-- 452 автоматических теста пройдены.
+- 453 автоматических теста пройдены.
 - Ruff lint и format, basedpyright, pip-audit, Bandit и Gitleaks завершились успешно.
 - Docker image собран, конфигурация Docker Compose проверена.
 - Владелец проекта подтвердил корректную работу функций в Discord.

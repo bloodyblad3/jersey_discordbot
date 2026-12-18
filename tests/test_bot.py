@@ -286,3 +286,14 @@ def test_permissions_documentation_matches_registered_admin_panels() -> None:
     assert "| `/roles` |" in documentation
     assert "`/reddit add/list/remove/status`" not in documentation
     assert "`/roles game add/remove`" not in documentation
+
+
+def test_release_version_matches_changelog_heading() -> None:
+    import tomllib
+    from pathlib import Path
+
+    root = Path(__file__).parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    version = project["project"]["version"]
+    assert f"## [{version}]" in changelog

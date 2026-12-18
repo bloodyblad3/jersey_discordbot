@@ -264,3 +264,25 @@ def test_audit_command_name_includes_subcommands_without_reading_values() -> Non
     }
     assert _interaction_command_name(payload) == "embeds create"
     assert _interaction_command_name({"name": "poll"}) == "poll"
+
+
+
+def test_help_uses_current_slash_command_entry_points() -> None:
+    import inspect
+
+    source = inspect.getsource(OwnerCommandsCog.help)
+    assert "`/roles` · панель настройки игровых ролей" in source
+    assert "`/roles game add/remove`" not in source
+
+
+def test_permissions_documentation_matches_registered_admin_panels() -> None:
+    from pathlib import Path
+
+    documentation = (Path(__file__).parents[1] / "docs" / "permissions.md").read_text(
+        encoding="utf-8"
+    )
+    assert "| `/reddit` |" in documentation
+    assert "| `/news` |" in documentation
+    assert "| `/roles` |" in documentation
+    assert "`/reddit add/list/remove/status`" not in documentation
+    assert "`/roles game add/remove`" not in documentation

@@ -20,11 +20,12 @@ Authorization is enforced in Python, not solely by Discord's command visibility 
 | `/bot restart` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
 | `/bot shutdown` | Discord Application Owner | Whole process; callable from a guild or DM; never granted to Guild Owners or Guild Administrators |
 | `/voice panel` | Any guild member | Personal room controls; callbacks validate the room owner |
-| `/reddit add/list/remove/status` | Guild Owner or Guild Administrator | Only the current guild's feeds |
+| `/reddit` | Guild Owner or Guild Administrator | Manage Reddit feeds and filters for the current guild |
 | `/embeds create` | Guild Owner or Guild Administrator | Creates and publishes an Embed |
 | `/embeds edit` | Guild Owner or Guild Administrator | Edits an Embed published by this bot |
 | `/embeds image` | Guild Owner or Guild Administrator | Publishes an image without an Embed |
-| `/roles game add/remove` | Guild Owner or Guild Administrator | Current guild role configuration |
+| `/news` | Guild Owner or Guild Administrator | Manage official Game News sources for the current guild |
+| `/roles` | Guild Owner or Guild Administrator | Manage game-role panels for the current guild |
 | `/poll` | Any guild member | Opens the private poll panel; server management controls are enabled only for administrators |
 | `/remind` | Any guild member | Opens the private planner for personal notes, timers, reminders and events |
 

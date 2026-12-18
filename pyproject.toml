@@ -1,6 +1,6 @@
 [project]
 name = "jersey"
-version = "0.2.0"
+version = "1.0.0"
 description = "Jersey Discord bot with independent Reddit and RSS parsers"
 requires-python = ">=3.12"
 dependencies = [

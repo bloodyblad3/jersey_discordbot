@@ -488,7 +488,7 @@ GitHub Actions запускает CI при push и pull request в \`dev\` и \
 | [docs/hosting-operations.md](docs/hosting-operations.md) | Проверенные лимиты Free, резервные точки, перезапуск и ручное продление |
 | [docs/github-secrets.md](docs/github-secrets.md) | GitHub Secrets и ручные интеграционные smoke-тесты |
 | [.env.example](.env.example) | Полный пример конфигурации |
-| [CHANGELOG.md](CHANGELOG.md) | История изменений и заметки к релизам |
+| [CHANGELOG.md](CHANGELOG.md) | История изменений и заметки к релизам (на английском) |
 | [pyproject.toml](pyproject.toml) | Зависимости, инструменты качества и настройки тестов |
 
 ## Ограничения и известные особенности

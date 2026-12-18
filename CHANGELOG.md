@@ -4,38 +4,38 @@ All notable changes to Jersey are documented in this file.
 
 ## [1.0.0] - 2026-12-18
 
-Первый стабильный выпуск Jersey Discord Bot.
+The first stable release of Jersey Discord Bot.
 
-### Основные возможности
+### Core features
 
-- Reddit News: несколько источников на сервер, фильтрация по смыслу и flair, очередь доставки, дедупликация, статистика и диагностика.
-- Game News: независимый сбор новостей Steam и Fortnite/Epic Games, расписание, резервная RSS-лента, публикация Embed и Reply-упоминания настроенной роли.
-- Игровые роли: интерактивные панели самостоятельного выбора, множественный выбор, переключение отдельных ролей и редактирование подписей.
-- Embed-конструктор: создание, редактирование и публикация Embed, фирменные цвета, изображения, миниатюры, поля и источники иконок.
-- Голосования: одиночный и множественный выбор, изменение голоса, результаты, досрочное и автоматическое завершение.
-- Планировщик: личные заметки, таймеры, напоминания и события, временные зоны, повторения, предварительные уведомления и доставка в DM/настроенный канал.
-- Временные голосовые комнаты: создание персональной комнаты и управление её настройками и участниками.
-- Единая административная панель: настройки каналов, ролей, голосовых комнат и Discord audit logs.
+- Reddit News: multiple sources per server, semantic and flair-based filtering, delivery queue, deduplication, statistics, and diagnostics.
+- Game News: independent Steam and Fortnite/Epic Games news collection, scheduling, fallback RSS feed, embed publishing, and reply-based role mentions.
+- Game roles: interactive self-service panels, multi-select, individual role toggles, and editable labels.
+- Embed builder: create, edit, and publish embeds; branded colors, images, thumbnails, fields, and configurable icon sources.
+- Polls: single-choice and multiple-choice voting, vote changes, results, early close, and automatic close.
+- Planner: private notes, timers, reminders and events, time zones, recurrence, advance notifications, and delivery by DM/configured channel.
+- Temporary voice rooms: create a personal room and manage its settings and members.
+- Unified administration panel: channel, role, voice-room, and Discord audit-log settings.
 
-### Надёжность и эксплуатация
+### Reliability and operations
 
-- SQLite с Alembic-миграциями, ограничениями целостности, WAL и защитой от небезопасного автоматического пересоздания пользовательских данных.
-- Ограниченные локальные резервные копии обеих баз с проверкой целостности и контролируемым восстановлением.
-- Изолированные процессы Reddit и Game News, обработка таймаутов, повторных попыток и дедупликация доставки.
-- Healthcheck, структурированное логирование, graceful shutdown и необязательная Sentry-телеметрия.
+- SQLite with Alembic migrations, integrity constraints, WAL, and safeguards against unsafe automatic recreation of user data.
+- Bounded local backups of both databases, integrity verification, and controlled restore procedures.
+- Isolated Reddit and Game News processes, timeout handling, retries, and delivery deduplication.
+- Healthcheck, structured logging, graceful shutdown, and optional Sentry telemetry.
 
-### Безопасность и разрешения
+### Security and permissions
 
-- Централизованная проверка полномочий владельца Discord-сервера и администратора.
-- Глобальные restart/shutdown доступны только владельцу Discord-приложения.
-- Проверка прав в интерактивных компонентах и повторная валидация опасных операций.
-- Защищённые интеграционные smoke-тесты без передачи production credentials обычному CI.
+- Centralized authorization for Discord server owners and administrators.
+- Global restart/shutdown commands restricted to the Discord application owner.
+- Permission checks in interactive components and revalidation before sensitive operations.
+- Protected integration smoke tests that keep production credentials out of regular CI.
 
-### Проверки релиза
+### Release checks
 
-- 453 автоматических теста пройдены.
-- Ruff lint и format, basedpyright, pip-audit, Bandit и Gitleaks завершились успешно.
-- Docker image собран, конфигурация Docker Compose проверена.
-- Владелец проекта подтвердил корректную работу функций в Discord.
+- All 453 automated tests passed.
+- Ruff lint and format, basedpyright, pip-audit, Bandit, and Gitleaks completed successfully.
+- Docker image built successfully and Docker Compose configuration validated.
+- The project owner confirmed that the bot's Discord features work correctly.
 
-Покрытие автоматическими тестами на момент выпуска: 42%. Это показатель покрытия кода, а не доля успешных тестов.
+Automated test coverage at release time: 42%. This is code coverage, not the percentage of passing tests.

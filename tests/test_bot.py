@@ -269,9 +269,10 @@ def test_audit_command_name_includes_subcommands_without_reading_values() -> Non
 def test_help_uses_current_slash_command_entry_points() -> None:
     import inspect
 
-    source = inspect.getsource(OwnerCommandsCog.help)
+    source = inspect.getsource(OwnerCommandsCog.help.callback)
     assert "`/roles` · панель настройки игровых ролей" in source
     assert "`/roles game add/remove`" not in source
+    assert "`/admin` · настройки Reminders, Polls, Audit Logs, Voice и Roles" in source
 
 
 def test_permissions_documentation_matches_registered_admin_panels() -> None:

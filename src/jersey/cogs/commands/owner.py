@@ -97,7 +97,7 @@ class OwnerCommandsCog(commands.Cog):
                     "`/reddit` · панель Reddit-лент\n"
                     "`/news` · панель официальных новостей игр\n"
                     "`/roles` · панель настройки игровых ролей\n"
-                    "`/admin` · настройки Reminders, Polls, Voice и Roles\n"
+                    "`/admin` · настройки Reminders, Polls, Audit Logs, Voice и Roles\n"
                     "`/embeds create`, `/embeds edit` · создать или изменить Embed-сообщение\n"
                     "`/embeds image` · опубликовать изображение без Embed"
                 ),

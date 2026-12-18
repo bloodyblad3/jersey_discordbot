@@ -266,7 +266,6 @@ def test_audit_command_name_includes_subcommands_without_reading_values() -> Non
     assert _interaction_command_name({"name": "poll"}) == "poll"
 
 
-
 def test_help_uses_current_slash_command_entry_points() -> None:
     import inspect
 

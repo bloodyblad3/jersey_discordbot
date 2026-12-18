@@ -500,9 +500,7 @@ def test_planner_timezone_is_a_select_not_a_modal_text_field() -> None:
     assert len(text_inputs) == 3
     assert [item.max_length for item in text_inputs] == [180, 50, 1000]
     assert [item.required for item in text_inputs] == [True, True, False]
-    assert text_inputs[1].placeholder == (
-        "завтра 09:00 / 11.12.2026 20:00 / через час"
-    )
+    assert text_inputs[1].placeholder == "завтра 09:00 / 11.12.2026 20:00 / через час"
 
 
 def test_planner_uses_distinct_setup_views_and_kind_specific_controls() -> None:

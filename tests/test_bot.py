@@ -28,6 +28,7 @@ def _command(group: app_commands.Group, name: str) -> app_commands.Command:
 def test_bot_requests_only_required_gateway_intents() -> None:
     bot = JerseyBot()
     assert bot.intents.guilds
+    assert bot.intents.guild_messages
     assert not bot.intents.message_content
     assert bot.intents.members
     assert bot.tree.on_error == bot.on_app_command_error
@@ -206,6 +207,7 @@ def test_admin_panel_home_shows_configured_sections_and_voice_autosave() -> None
     assert [field.name for field in embed.fields] == [
         "⏰ Reminders",
         "📊 Polls",
+        "🧾 Аудит-логи",
         "🎧 Voice",
         "🎭 Roles",
     ]
@@ -245,3 +247,53 @@ def test_message_delete_listeners_clean_only_their_owned_message_references() ->
     assert "Poll" in polls
     assert "poll.message_id = None" in polls
     assert "poll.is_closed = True" in polls
+
+
+def test_audit_command_name_includes_subcommands_without_reading_values() -> None:
+    from jersey.bot import _interaction_command_name
+
+    payload = {
+        "name": "embeds",
+        "options": [
+            {
+                "name": "create",
+                "type": 1,
+                "options": [{"name": "title", "type": 3, "value": "private value"}],
+            }
+        ],
+    }
+    assert _interaction_command_name(payload) == "embeds create"
+    assert _interaction_command_name({"name": "poll"}) == "poll"
+
+
+def test_help_uses_current_slash_command_entry_points() -> None:
+    import inspect
+
+    source = inspect.getsource(OwnerCommandsCog.help.callback)
+    assert "`/roles` · панель настройки игровых ролей" in source
+    assert "`/roles game add/remove`" not in source
+    assert "`/admin` · настройки Reminders, Polls, Audit Logs, Voice и Roles" in source
+
+
+def test_permissions_documentation_matches_registered_admin_panels() -> None:
+    from pathlib import Path
+
+    documentation = (Path(__file__).parents[1] / "docs" / "permissions.md").read_text(
+        encoding="utf-8"
+    )
+    assert "| `/reddit` |" in documentation
+    assert "| `/news` |" in documentation
+    assert "| `/roles` |" in documentation
+    assert "`/reddit add/list/remove/status`" not in documentation
+    assert "`/roles game add/remove`" not in documentation
+
+
+def test_release_version_matches_changelog_heading() -> None:
+    import tomllib
+    from pathlib import Path
+
+    root = Path(__file__).parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    version = project["project"]["version"]
+    assert f"## [{version}]" in changelog

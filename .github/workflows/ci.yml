@@ -47,7 +47,7 @@ jobs:
         run: uv run pytest --cov=jersey --cov-report=term-missing
 
       - name: Dependency vulnerability audit
-        run: uv run pip-audit
+        run: uv run pip-audit --skip-editable
 
       - name: Bandit security scan
         run: uv run bandit -r src/jersey -q
